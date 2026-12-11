@@ -1163,6 +1163,24 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged)
 
             bindAlphaFaceShaderAndUniforms(state, params, mat, initialized_lighting, light_enabled);
 
+            const bool disable_preskin = (params.mAvatar != nullptr && LLVertexBuffer::isRiggedPreSkinActive());
+            if (disable_preskin)
+            {
+                LLVertexBuffer::setRiggedPreSkinActive(false);
+                state.last_vb = nullptr;
+            }
+            struct RestorePreSkin
+            {
+                bool active;
+                ~RestorePreSkin()
+                {
+                    if (active)
+                    {
+                        LLVertexBuffer::setRiggedPreSkinActive(true);
+                    }
+                }
+            } restore_preskin{ disable_preskin };
+
             if (params.mAvatar && !uploadMatrixPalette(params.mAvatar, params.mSkinInfo, state.lastAvatar, state.lastMeshId, state.lastAvatarShader, state.skipLastSkin))
             {
                 continue;

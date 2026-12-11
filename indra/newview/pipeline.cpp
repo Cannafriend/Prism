@@ -4993,7 +4993,13 @@ void LLPipeline::renderGeomPostDeferred(LLCamera& camera)
     U32 water_haze_pass = LLDrawPool::POOL_ALPHA_PRE_WATER;
 
     calcNearbyLights(camera);
-    setupHWLights();
+    if (!LLPipeline::sRenderingHUDs && !LLPipeline::sImpostorRender)
+    {
+        gGLLastMatrix = nullptr;
+        gGL.matrixMode(LLRender::MM_MODELVIEW);
+        gGL.loadMatrix(gGLModelView);
+    }
+    setupHWLights(true);
 
     gGL.setSceneBlendType(LLRender::BT_ALPHA);
     gGL.setColorMask(true, false);
@@ -6753,7 +6759,7 @@ void LLPipeline::calcNearbyLights(LLCamera& camera)
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL;
     assertInitialized();
 
-    if (LLPipeline::sReflectionRender || gCubeSnapshot || LLPipeline::sRenderingHUDs || LLApp::isExiting())
+    if (LLPipeline::sReflectionRender || gCubeSnapshot || LLPipeline::sRenderingHUDs || LLPipeline::sImpostorRender || LLApp::isExiting())
     {
         return;
     }
@@ -6955,10 +6961,15 @@ struct HWLightCandidate
     F32         primary_score;
     F32         secondary_score;
     LLUUID      id;
+    bool        in_frustum;
 };
 
 bool compareHWLightCandidates(const HWLightCandidate& a, const HWLightCandidate& b)
 {
+    if (a.in_frustum != b.in_frustum)
+    {
+        return a.in_frustum;
+    }
     if (a.primary_score != b.primary_score)
     {
         return a.primary_score > b.primary_score;
@@ -7050,8 +7061,16 @@ void setupPrimarySkyLight(LLPipeline& pipeline, LLColor4& hw_light0, LLEnvironme
     light->setSpotCutoff(180.f);
 }
 
-void computeHWLightReferencePoints(LLViewerCamera* cam, LLVector3& cam_pos, LLVector3& focus_pos, LLVector3& mid_pos)
+void computeHWLightReferencePoints(
+    LLViewerCamera* cam,
+    bool stabilize,
+    LLVector3& cam_pos,
+    LLVector3& focus_pos,
+    LLVector3& mid_pos,
+    LLVector3& avatar_pos,
+    bool& has_avatar_pos)
 {
+    has_avatar_pos = false;
     if (cam)
     {
         cam_pos = cam->getOrigin();
@@ -7068,6 +7087,60 @@ void computeHWLightReferencePoints(LLViewerCamera* cam, LLVector3& cam_pos, LLVe
         mid_pos = (focus_dist > 0.001f)
             ? (cam_pos + cam_to_focus * (llmin(focus_dist * 0.5f, 4.0f) / focus_dist))
             : cam_pos;
+
+        if (isAgentAvatarValid())
+        {
+            const LLVector3 head_anchor = gAgentAvatarp->getPositionAgent() + LLVector3(0.f, 0.f, 0.5f);
+            if (dist_vec_squared(head_anchor, cam_pos) < 24.f * 24.f)
+            {
+                avatar_pos = head_anchor;
+                has_avatar_pos = true;
+            }
+        }
+
+        if (stabilize)
+        {
+            // Deadzone-latch reference points so sub-decimeter idle breathing/animation sway
+            // on a stationary camera produces zero score drift frame to frame.
+            constexpr F32 DEADZONE_SQ = 0.15f * 0.15f;
+            static bool sRefPrimed = false;
+            static LLVector3 sLatchedCam;
+            static LLVector3 sLatchedFocus;
+            static LLVector3 sLatchedMid;
+            static LLVector3 sLatchedAvatar;
+            static bool sHasLatchedAvatar = false;
+
+            if (!sRefPrimed || dist_vec_squared(cam_pos, sLatchedCam) > DEADZONE_SQ)
+            {
+                sLatchedCam = cam_pos;
+            }
+            if (!sRefPrimed || dist_vec_squared(focus_pos, sLatchedFocus) > DEADZONE_SQ)
+            {
+                sLatchedFocus = focus_pos;
+            }
+            if (!sRefPrimed || dist_vec_squared(mid_pos, sLatchedMid) > DEADZONE_SQ)
+            {
+                sLatchedMid = mid_pos;
+            }
+            if (has_avatar_pos)
+            {
+                if (!sHasLatchedAvatar || dist_vec_squared(avatar_pos, sLatchedAvatar) > DEADZONE_SQ)
+                {
+                    sLatchedAvatar = avatar_pos;
+                }
+                sHasLatchedAvatar = true;
+                avatar_pos = sLatchedAvatar;
+            }
+            else
+            {
+                sHasLatchedAvatar = false;
+            }
+
+            sRefPrimed = true;
+            cam_pos = sLatchedCam;
+            focus_pos = sLatchedFocus;
+            mid_pos = sLatchedMid;
+        }
     }
     else
     {
@@ -7087,8 +7160,7 @@ inline F32 evaluateHWLightPointContrib(
     const LLVector3& sample_pos,
     F32 r_sq,
     F32 inv_r,
-    F32 inv_fa,
-    F32 luma_weight)
+    F32 inv_fa)
 {
     const F32 d_sq = dist_vec_squared(light_pos, sample_pos);
     if (d_sq >= r_sq)
@@ -7097,7 +7169,7 @@ inline F32 evaluateHWLightPointContrib(
     }
     const F32 norm_d = sqrtf(d_sq) * inv_r;
     const F32 atten = llclamp((1.f - norm_d) * inv_fa, 0.f, 1.f);
-    return (atten * atten) * luma_weight;
+    return atten * atten;
 }
 
 template <typename LightSet>
@@ -7106,12 +7178,15 @@ void collectHWLightCandidates(
     F32 light_scale,
     F32 fade_step,
     LLViewerCamera* cam,
+    const std::vector<HWLightSlotState>* active_slots,
     std::vector<HWLightCandidate>& out_candidates)
 {
     LLVector3 cam_pos;
     LLVector3 focus_pos;
     LLVector3 mid_pos;
-    computeHWLightReferencePoints(cam, cam_pos, focus_pos, mid_pos);
+    LLVector3 avatar_pos;
+    bool has_avatar_pos = false;
+    computeHWLightReferencePoints(cam, active_slots != nullptr, cam_pos, focus_pos, mid_pos, avatar_pos, has_avatar_pos);
 
     out_candidates.clear();
     out_candidates.reserve(nearby_lights.size());
@@ -7130,6 +7205,20 @@ void collectHWLightCandidates(
         if (light->isAttachment() && !LLPipeline::sRenderAttachedLights)
         {
             continue;
+        }
+
+        const LLUUID& light_id = light->getID();
+        bool is_slotted = false;
+        if (active_slots)
+        {
+            for (const auto& slot : *active_slots)
+            {
+                if (slot.id == light_id)
+                {
+                    is_slotted = true;
+                    break;
+                }
+            }
         }
 
         // Send linear light color to shader
@@ -7154,7 +7243,7 @@ void collectHWLightCandidates(
             light_color *= fade;
         }
 
-        if (light_color.magVecSquared() < 0.001f)
+        if (!is_slotted && light_color.magVecSquared() < 0.001f)
         {
             continue;
         }
@@ -7167,39 +7256,45 @@ void collectHWLightCandidates(
 
         const LLVector3 light_pos(light->getRenderPosition());
 
+        bool in_frustum = true;
         if (cam)
         {
             LLVector4a center;
             center.load3(light_pos.mV);
             LLVector4a sa;
-            sa.splat(adjusted_radius);
-            if (cam->AABBInFrustumNoFarClip(center, sa) == 0)
+            // Give currently slotted lights a 20% frustum hysteresis margin to prevent
+            // single-frame popping when a light sphere grazes a frustum plane.
+            sa.splat(is_slotted ? (adjusted_radius * 1.20f) : adjusted_radius);
+            in_frustum = (cam->AABBInFrustumNoFarClip(center, sa) != 0);
+            if (!in_frustum && !is_slotted)
             {
                 continue;
             }
         }
 
-        const F32 luma = 0.2126f * light_color.mV[0] + 0.7152f * light_color.mV[1] + 0.0722f * light_color.mV[2];
-        // Dampen luma influence so pulsing/flickering world lights cannot collapse in rank
-        // and swap other lights in/out of the forward light slots.
-        const F32 luma_weight = 0.25f + 0.75f * llclamp(luma, 0.f, 1.f);
+        // Rank strictly by stable geometric attenuation (independent of instantaneous flickering
+        // light color/luma or fade) so pulsing lights never reshuffle forward alpha slots.
         const F32 fa = light->getLightFalloff(DEFERRED_LIGHT_FALLOFF) + 1.f;
         const F32 inv_r = 1.f / adjusted_radius;
         const F32 inv_fa = 1.f / llmax(fa, 0.001f);
         const F32 r_sq = adjusted_radius * adjusted_radius;
 
-        F32 primary = evaluateHWLightPointContrib(light_pos, focus_pos, r_sq, inv_r, inv_fa, luma_weight) * 4.f
-            + evaluateHWLightPointContrib(light_pos, mid_pos, r_sq, inv_r, inv_fa, luma_weight) * 2.f
-            + evaluateHWLightPointContrib(light_pos, cam_pos, r_sq, inv_r, inv_fa, luma_weight);
+        F32 primary = evaluateHWLightPointContrib(light_pos, focus_pos, r_sq, inv_r, inv_fa) * 4.f
+            + evaluateHWLightPointContrib(light_pos, mid_pos, r_sq, inv_r, inv_fa) * 2.f
+            + evaluateHWLightPointContrib(light_pos, cam_pos, r_sq, inv_r, inv_fa);
+        if (has_avatar_pos)
+        {
+            primary += evaluateHWLightPointContrib(light_pos, avatar_pos, r_sq, inv_r, inv_fa) * 4.f;
+        }
         if (light->isSelected())
         {
             primary += 1000.f;
         }
 
-        const F32 d_focus = dist_vec(light_pos, focus_pos);
-        const F32 secondary = luma_weight * adjusted_radius / (llmax(d_focus - adjusted_radius, 0.f) + 1.f);
+        const F32 d_anchor = has_avatar_pos ? llmin(dist_vec(light_pos, focus_pos), dist_vec(light_pos, avatar_pos)) : dist_vec(light_pos, focus_pos);
+        const F32 secondary = adjusted_radius / (llmax(d_anchor - adjusted_radius, 0.f) + 1.f);
 
-        out_candidates.push_back({ drawable, light, light_color, light_pos, adjusted_radius, primary, secondary, light->getID() });
+        out_candidates.push_back({ drawable, light, light_color, light_pos, adjusted_radius, primary, secondary, light_id, in_frustum });
     }
 }
 
@@ -7248,7 +7343,7 @@ void updateHWLightSlots(
     std::vector<HWLightCandidate>& candidates,
     S32 max_hw_lights)
 {
-    constexpr F32 SLOT_HYSTERESIS = 1.35f;
+    constexpr F32 SLOT_HYSTERESIS = 1.50f;
     constexpr F32 SLOT_FADE_TIME = 0.25f;
 
     const bool advance_slots = (last_frame != gFrameCount) || !slots_primed;
@@ -7263,7 +7358,15 @@ void updateHWLightSlots(
     last_frame = gFrameCount;
 
     const size_t max_slots = static_cast<size_t>(max_hw_lights);
-    const size_t desired_count = llmin(candidates.size(), max_slots);
+    size_t in_frustum_count = 0;
+    for (const auto& cand : candidates)
+    {
+        if (cand.in_frustum)
+        {
+            ++in_frustum_count;
+        }
+    }
+    const size_t desired_count = llmin(in_frustum_count, max_slots);
 
     if (!slots_primed)
     {
@@ -7279,11 +7382,11 @@ void updateHWLightSlots(
         return;
     }
 
-    // Apply hysteresis to currently active slots and prune vanished/off-frustum lights
+    // Apply hysteresis to currently active slots and prune lights that vanished from mNearbyLights
     applyHysteresisAndPruneSlots(slots, candidates, SLOT_HYSTERESIS);
     sortTopHWLightCandidates(candidates, desired_count);
 
-    // Smoothly fade active slots in and evicted slots out before releasing their slot
+    // Smoothly fade active slots in and evicted/off-frustum slots out before releasing their slot
     const F32 fade_delta = slot_dt / SLOT_FADE_TIME;
     size_t write_idx = 0;
     for (size_t s = 0; s < slots.size(); ++s)
@@ -7455,7 +7558,7 @@ void clearUnusedHWLights(S32 cur_light, LLColor4* hw_light_colors, U32& light_ma
 }
 }
 
-void LLPipeline::setupHWLights()
+void LLPipeline::setupHWLights(bool advance_slots)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL;
     assertInitialized();
@@ -7465,11 +7568,19 @@ void LLPipeline::setupHWLights()
         return;
     }
 
-    // This runs several times a frame (deferred, post deferred, lighting and probe passes),
-    // so only the first call of a frame moves the light fades forward
+    const bool is_main_camera = (!gCubeSnapshot && !sReflectionRender && !sImpostorRender);
+
+    // Only advance per-light nearby fade timers once per frame on the main camera post-deferred pass
+    // (after calcNearbyLights has updated mNearbyLights), so probe/impostor/early passes cannot
+    // consume the frame's fade step or desynchronize slot updates.
     static U32 last_fade_frame = 0;
-    const F32 fade_step = last_fade_frame != gFrameCount ? gFrameIntervalSeconds.value() : 0.f;
-    last_fade_frame = gFrameCount;
+    const F32 fade_step = (is_main_camera && advance_slots && last_fade_frame != gFrameCount)
+        ? gFrameIntervalSeconds.value()
+        : 0.f;
+    if (is_main_camera && advance_slots)
+    {
+        last_fade_frame = gFrameCount;
+    }
 
     F32 light_scale = 1.f;
     if (gCubeSnapshot)
@@ -7488,12 +7599,11 @@ void LLPipeline::setupHWLights()
     mLightMovingMask = 0;
 
     static LLCachedControl<S32> local_light_count(gSavedSettings, "RenderLocalLightCount", 256);
+    static LLCachedControl<bool> freeze_hw_lights(gSavedSettings, "RenderFreezeHWLights", false);
     static std::vector<HWLightSlotState> sHWLightSlots;
     static U32 sHWLightSlotLastFrame = 0;
     static bool sHWLightSlotsPrimed = false;
     static std::vector<HWLightCandidate> sHWLightCandidates;
-
-    const bool is_main_camera = (!gCubeSnapshot && !sReflectionRender);
 
     if (local_light_count >= 1 && !mNearbyLights.empty())
     {
@@ -7502,14 +7612,27 @@ void LLPipeline::setupHWLights()
             ? LLViewerCamera::getInstance()
             : nullptr;
 
-        collectHWLightCandidates(mNearbyLights, light_scale, fade_step, cam, sHWLightCandidates);
+        collectHWLightCandidates(
+            mNearbyLights,
+            light_scale,
+            fade_step,
+            cam,
+            is_main_camera ? &sHWLightSlots : nullptr,
+            sHWLightCandidates);
 
         if (is_main_camera)
         {
-            updateHWLightSlots(sHWLightSlots, sHWLightSlotsPrimed, sHWLightSlotLastFrame, sHWLightCandidates, max_hw_lights);
+            if (advance_slots && (!freeze_hw_lights || !sHWLightSlotsPrimed))
+            {
+                updateHWLightSlots(sHWLightSlots, sHWLightSlotsPrimed, sHWLightSlotLastFrame, sHWLightCandidates, max_hw_lights);
+            }
 
             for (const auto& slot : sHWLightSlots)
             {
+                if (cur_light - 2 >= max_hw_lights)
+                {
+                    break;
+                }
                 for (const auto& cand : sHWLightCandidates)
                 {
                     if (cand.id == slot.id)
@@ -7531,7 +7654,7 @@ void LLPipeline::setupHWLights()
             }
         }
     }
-    else if (is_main_camera)
+    else if (is_main_camera && advance_slots)
     {
         sHWLightSlots.clear();
         sHWLightSlotsPrimed = false;
