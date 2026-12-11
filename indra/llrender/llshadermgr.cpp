@@ -663,22 +663,30 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
                 // Only inject sampleBindless2D into fragment shader objects that actually call it.
                 // Linked programs attach multiple GL_FRAGMENT_SHADER objects (e.g. mirrorClipF, srgbF,
                 // main shader), so defining a function in every object causes duplicate-symbol link errors.
+                const bool bindless_excluded = (defines != nullptr)
+                    && (defines->find("IS_HUD") != defines->end()
+                        || defines->find("IS_AVATAR_SKIN") != defines->end()
+                        || defines->find("FOR_IMPOSTOR") != defines->end());
                 bool needs_bindless_helper = false;
-                while (nullptr != fgets((char *)buff, sizeof(buff), file))
+                if (!bindless_excluded)
                 {
-                    if (nullptr != strstr((const char*)buff, "sampleBindless2D"))
+                    while (nullptr != fgets((char *)buff, sizeof(buff), file))
                     {
-                        needs_bindless_helper = true;
-                        break;
+                        if (nullptr != strstr((const char*)buff, "sampleBindless2D"))
+                        {
+                            needs_bindless_helper = true;
+                            break;
+                        }
                     }
+                    rewind(file);
                 }
-                rewind(file);
 
                 if (needs_bindless_helper)
                 {
                     // Single source of truth for RiggedDrawData SSBO layout (must match LLVertexBuffer::RiggedDrawData).
                     static_assert(sizeof(LLVertexBuffer::RiggedDrawData) == 64, "RiggedDrawData layout mismatch with GLSL");
                     extra_code_text[extra_code_count++] = strdup(
+                        "#if !defined(IS_HUD) && !defined(IS_AVATAR_SKIN) && !defined(FOR_IMPOSTOR)\n"
                         "struct RiggedDrawData\n"
                         "{\n"
                         "    uvec2 diffuseHandle;\n"
@@ -713,12 +721,14 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
                             "        }\n"
                             "    }\n"
                             "    return res;\n"
-                            "}\n");
+                            "}\n"
+                            "#endif\n");
                     }
                     else
                     {
                         extra_code_text[extra_code_count++] = strdup(
-                            "vec4 sampleBindless2D(uvec2 h, vec2 uv) { return texture(sampler2D(h), uv); }\n");
+                            "vec4 sampleBindless2D(uvec2 h, vec2 uv) { return texture(sampler2D(h), uv); }\n"
+                            "#endif\n");
                     }
                 }
             }

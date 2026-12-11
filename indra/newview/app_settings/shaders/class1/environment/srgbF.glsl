@@ -83,7 +83,7 @@ vec3 linear_to_srgb(vec3 cl)
 vec3 legacyGamma(vec3 color, float gamma_val)
 {
     vec3 c = 1. - clamp(color, vec3(0.), vec3(1.));
-    c = 1. - pow(c, vec3(gamma_val)); // s/b inverted already CPU-side
+    c = 1. - pow(c, vec3(max(gamma_val, 1e-4))); // s/b inverted already CPU-side
 
     return c;
 }

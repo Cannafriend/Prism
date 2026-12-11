@@ -249,7 +249,7 @@ struct MaterialPassState
         return next->mTexture == lastDiffuse
             && (normChannel <= -1 || next->mNormalMap == lastNormalMap)
             && (specChannel <= -1 || next->mSpecularMap == lastSpecMap)
-            && (specular <= -1 || next->mSpecColor == lastSpecular)
+            && (specular <= -1 || !(next->mSpecColor != lastSpecular))
             && (intensity == -1 || next->mEnvIntensity == lastIntensity)
             && (minAlpha <= -1 || next->mAlphaMaskCutoff == lastMinimumAlpha)
             && (brightness <= -1 || (next->mFullbright ? 1.f : 0.f) == lastFullbright);

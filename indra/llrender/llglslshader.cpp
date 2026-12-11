@@ -424,10 +424,26 @@ void bindUniformBlocks(LLGLSLShader& shader)
         }
     }
 
-    shader.mHasRiggedBindless = gGLManager.mHasRiggedSSBO
-        && gGLManager.mHasBindlessTexture
-        && glGetProgramResourceIndex != nullptr
-        && (glGetProgramResourceIndex(shader.mProgramObject, GL_SHADER_STORAGE_BLOCK, "RiggedDrawDataSSBO") != GL_INVALID_INDEX);
+    bool has_rigged_bindless = false;
+    if (gGLManager.mHasRiggedSSBO && gGLManager.mHasBindlessTexture && glGetProgramResourceIndex != nullptr)
+    {
+        const GLuint ssbo_idx = glGetProgramResourceIndex(shader.mProgramObject, GL_SHADER_STORAGE_BLOCK, "RiggedDrawDataSSBO");
+        if (ssbo_idx != GL_INVALID_INDEX)
+        {
+            if (glGetProgramResourceiv != nullptr)
+            {
+                const GLenum prop = GL_REFERENCED_BY_FRAGMENT_SHADER;
+                GLint referenced = GL_FALSE;
+                glGetProgramResourceiv(shader.mProgramObject, GL_SHADER_STORAGE_BLOCK, ssbo_idx, 1, &prop, 1, nullptr, &referenced);
+                has_rigged_bindless = (referenced == GL_TRUE);
+            }
+            else
+            {
+                has_rigged_bindless = true;
+            }
+        }
+    }
+    shader.mHasRiggedBindless = has_rigged_bindless;
 }
 
 inline S32 resolveTextureChannel(const LLGLSLShader& shader, S32 uniform)
@@ -1979,7 +1995,7 @@ LLUUID LLGLSLShader::hash()
     hash_obj.update(gGLManager.mGLVendor);
     hash_obj.update(gGLManager.mGLRenderer);
     hash_obj.update(gGLManager.mGLVersionString);
-    static const std::string sShaderCacheSalt("bella-firestorm-r29");
+    static const std::string sShaderCacheSalt("bella-firestorm-r30");
     hash_obj.update(sShaderCacheSalt);
     return hash_obj.digest();
 }
