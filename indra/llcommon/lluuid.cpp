@@ -50,72 +50,9 @@ const LLUUID LLUUID::null;
 const LLTransactionID LLTransactionID::tnull;
 
 // static
-LLMutex* LLUUID::mMutex = NULL;
+LLMutex* LLUUID::mMutex = nullptr;
 
 static const U8 nullUUID[UUID_BYTES] = {};
-
-/*
-
-NOT DONE YET!!!
-
-static char BASE85_TABLE[] = {
-    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9',
-    'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J',
-    'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T',
-    'U', 'V', 'W', 'X', 'Y', 'Z', 'a', 'b', 'c', 'd',
-    'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n',
-    'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x',
-    'y', 'z', '!', '#', '$', '%', '&', '(', ')', '*',
-    '+', '-', ';', '[', '=', '>', '?', '@', '^', '_',
-    '`', '{', '|', '}', '~', '\0'
-};
-
-
-void encode( char * fiveChars, unsigned int word ) throw( )
-{
-for( int ix = 0; ix < 5; ++ix ) {
-fiveChars[4-ix] = encodeTable[ word % 85];
-word /= 85;
-}
-}
-
-To decode:
-unsigned int decode( char const * fiveChars ) throw( bad_input_data )
-{
-unsigned int ret = 0;
-for( int ix = 0; ix < 5; ++ix ) {
-char * s = strchr( encodeTable, fiveChars[ ix ] );
-if( s == 0 ) LLTHROW(bad_input_data());
-ret = ret * 85 + (s-encodeTable);
-}
-return ret;
-}
-
-void LLUUID::toBase85(char* out)
-{
-    U32* me = (U32*)&(mData[0]);
-    for(S32 i = 0; i < 4; ++i)
-    {
-        char* o = &out[i*i];
-        for(S32 j = 0; j < 5; ++j)
-        {
-            o[4-j] = BASE85_TABLE[ me[i] % 85];
-            word /= 85;
-        }
-    }
-}
-
-unsigned int decode( char const * fiveChars ) throw( bad_input_data )
-{
-    unsigned int ret = 0;
-    for( S32 ix = 0; ix < 5; ++ix )
-    {
-        char * s = strchr( encodeTable, fiveChars[ ix ] );
-        ret = ret * 85 + (s-encodeTable);
-    }
-    return ret;
-}
-*/
 
 #define LL_USE_JANKY_RANDOM_NUMBER_GENERATOR 0
 #if LL_USE_JANKY_RANDOM_NUMBER_GENERATOR
@@ -524,7 +461,7 @@ S32 LLUUID::getNodeID(unsigned char* node_id)
         Ncb.ncb_command = NCBASTAT;
         Ncb.ncb_lana_num = lenum.lana[i];
 
-        strcpy((char*)Ncb.ncb_callname, "*              ");     /* Flawfinder: ignore */
+        snprintf(reinterpret_cast<char*>(Ncb.ncb_callname), sizeof(Ncb.ncb_callname), "*              ");
         Ncb.ncb_buffer = (unsigned char*)&Adapter;
         Ncb.ncb_length = sizeof(Adapter);
 
@@ -558,7 +495,7 @@ S32 LLUUID::getNodeID(unsigned char* node_id)
 S32 LLUUID::getNodeID(unsigned char* node_id)
 {
     int i;
-    unsigned char* a = NULL;
+    unsigned char* a = nullptr;
     struct ifaddrs* ifap, * ifa;
     int rv;
     S32 result = 0;
@@ -567,14 +504,14 @@ S32 LLUUID::getNodeID(unsigned char* node_id)
     {
         return -1;
     }
-    if (ifap == NULL)
+    if (ifap == nullptr)
     {
         return -1;
     }
 
-    for (ifa = ifap; ifa != NULL; ifa = ifa->ifa_next)
+    for (ifa = ifap; ifa != nullptr; ifa = ifa->ifa_next)
     {
-        if (ifa->ifa_addr == NULL)
+        if (ifa->ifa_addr == nullptr)
         {
             continue;
         }
@@ -684,7 +621,9 @@ S32 LLUUID::getNodeID(unsigned char* node_id)
     n = ifc.ifc_len;
     for (i = 0; i < n; i += ifreq_size(*ifr)) {
         ifrp = (struct ifreq*)((char*)ifc.ifc_buf + i);
-        strncpy(ifr.ifr_name, ifrp->ifr_name, IFNAMSIZ);        /* Flawfinder: ignore */
+        memset(&ifr, 0, sizeof(ifr));
+        memcpy(ifr.ifr_name, ifrp->ifr_name, sizeof(ifr.ifr_name) - 1);
+        ifr.ifr_name[sizeof(ifr.ifr_name) - 1] = '\0';
 #ifdef SIOCGIFHWADDR
         if (ioctl(sd, SIOCGIFHWADDR, &ifr) < 0)
             continue;
@@ -927,7 +866,7 @@ U32 LLUUID::getRandomSeed()
 
 bool LLUUID::parseUUID(const std::string& buf, LLUUID* value)
 {
-    if (buf.empty() || value == NULL)
+    if (buf.empty() || value == nullptr)
     {
         return false;
     }

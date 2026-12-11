@@ -79,13 +79,149 @@ bool LLCrashLock::isProcessAlive(U32 pid, const std::string& pname)
 }
 
 #else   //Everyone Else
+#include <cerrno>
+#include <fstream>
+#include <limits>
+#include <signal.h>
+#include <sstream>
+#include <sys/wait.h>
+#include <unistd.h>
+
 bool LLCrashLock::isProcessAlive(U32 pid, const std::string& pname)
 {
-    //Will boost.process ever become a reality?
-    std::stringstream cmd;
+    if (pid == 0 || pname.empty() || static_cast<U64>(pid) > static_cast<U64>(std::numeric_limits<pid_t>::max()))
+    {
+        return false;
+    }
 
-    cmd << "pgrep '" << pname << "' | grep '^" << pid << "$'";
-    return (!system(cmd.str().c_str()));
+    const pid_t target_pid = static_cast<pid_t>(pid);
+    if (target_pid <= 0)
+    {
+        return false;
+    }
+
+    if (kill(target_pid, 0) != 0 && errno != EPERM)
+    {
+        return false;
+    }
+
+#if LL_LINUX
+    const std::string proc_base = "/proc/" + std::to_string(pid);
+
+    std::ifstream cmdline_file(proc_base + "/cmdline", std::ios::in | std::ios::binary);
+    if (cmdline_file.is_open())
+    {
+        std::string argv0;
+        if (std::getline(cmdline_file, argv0, '\0') && !argv0.empty())
+        {
+            if (argv0.find(pname) != std::string::npos)
+            {
+                return true;
+            }
+        }
+    }
+
+    std::ifstream comm_file(proc_base + "/comm");
+    if (comm_file.is_open())
+    {
+        std::string comm;
+        if (std::getline(comm_file, comm))
+        {
+            if (!comm.empty() && comm.back() == '\r')
+            {
+                comm.pop_back();
+            }
+            if (!comm.empty() && comm.find(pname) != std::string::npos)
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
+#else
+    int pipefd[2];
+    if (pipe(pipefd) != 0)
+    {
+        return false;
+    }
+
+    const pid_t child = fork();
+    if (child < 0)
+    {
+        close(pipefd[0]);
+        close(pipefd[1]);
+        return false;
+    }
+
+    if (child == 0)
+    {
+        close(pipefd[0]);
+        if (dup2(pipefd[1], STDOUT_FILENO) < 0)
+        {
+            _exit(127);
+        }
+        close(pipefd[1]);
+
+        char* const argv[] = {
+            const_cast<char*>("pgrep"),
+            const_cast<char*>("--"),
+            const_cast<char*>(pname.c_str()),
+            nullptr
+        };
+        execvp("pgrep", argv);
+        _exit(127);
+    }
+
+    close(pipefd[1]);
+
+    std::string output;
+    char buf[256];
+    for (;;)
+    {
+        const ssize_t n = read(pipefd[0], buf, sizeof(buf));
+        if (n > 0)
+        {
+            output.append(buf, static_cast<size_t>(n));
+        }
+        else if (n < 0 && errno == EINTR)
+        {
+            continue;
+        }
+        else
+        {
+            break;
+        }
+    }
+    close(pipefd[0]);
+
+    int status = 0;
+    while (waitpid(child, &status, 0) < 0 && errno == EINTR)
+    {
+    }
+
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
+    {
+        return false;
+    }
+
+    const std::string target_pid_str = std::to_string(pid);
+    std::istringstream iss(output);
+    std::string line;
+    while (std::getline(iss, line))
+    {
+        if (!line.empty() && line.back() == '\r')
+        {
+            line.pop_back();
+        }
+        if (line == target_pid_str)
+        {
+            return true;
+        }
+    }
+
+    return false;
+#endif
 }
 #endif //Everyone else.
 

@@ -96,8 +96,8 @@ void LLNameValue::baseInit()
 {
     mNVNameTable = &gNVNameTable;
 
-    mName = NULL;
-    mNameValueReference.string = NULL;
+    mName = nullptr;
+    mNameValueReference.string = nullptr;
 
     mType = NVT_NULL;
     mStringType = NameValueTypeStrings[NVT_NULL];
@@ -119,28 +119,14 @@ void LLNameValue::init(const char *name, const char *data, const char *type, con
     mStringType = mNVNameTable->addString(type);
     if (!strcmp(mStringType, "STRING"))
     {
-        S32 string_length = (S32)strlen(data);      /*Flawfinder: Ignore*/
+        const size_t string_length = strlen(data);      /*Flawfinder: Ignore*/
         mType = NVT_STRING;
 
         delete[] mNameValueReference.string;
 
-        // two options here. . .  data can either look like foo or "foo"
-        // WRONG! - this is a poorly implemented and incomplete escape
-        // mechanism. For example, using this scheme, there is no way
-        // to tell an intentional double quotes from a zero length
-        // string. This needs to excised. Phoenix
-        //if (strchr(data, '\"'))
-        //{
-        //  string_length -= 2;
-        //  mNameValueReference.string = new char[string_length + 1];;
-        //  strncpy(mNameValueReference.string, data + 1, string_length);
-        //}
-        //else
-        //{
-        mNameValueReference.string = new char[string_length + 1];;
-        strncpy(mNameValueReference.string, data, string_length);       /*Flawfinder: Ignore*/
-        //}
-        mNameValueReference.string[string_length] = 0;
+        mNameValueReference.string = new char[string_length + 1];
+        memcpy(mNameValueReference.string, data, string_length);
+        mNameValueReference.string[string_length] = '\0';
     }
     else if (!strcmp(mStringType, "F32"))
     {
@@ -150,7 +136,9 @@ void LLNameValue::init(const char *name, const char *data, const char *type, con
     else if (!strcmp(mStringType, "S32"))
     {
         mType = NVT_S32;
-        mNameValueReference.s32 = new S32(atoi(data));
+        S32 val = 0;
+        LLStringUtil::convertToS32(ll_safe_string(data), val);
+        mNameValueReference.s32 = new S32(val);
     }
     else if (!strcmp(mStringType, "U64"))
     {
@@ -160,7 +148,7 @@ void LLNameValue::init(const char *name, const char *data, const char *type, con
     else if (!strcmp(mStringType, "VEC3"))
     {
         mType = NVT_VEC3;
-        F32 t1, t2, t3;
+        F32 t1 = 0.f, t2 = 0.f, t3 = 0.f;
 
         // two options here. . .  data can either look like 0, 1, 2 or <0, 1, 2>
 
@@ -186,32 +174,21 @@ void LLNameValue::init(const char *name, const char *data, const char *type, con
     else if (!strcmp(mStringType, "U32"))
     {
         mType = NVT_U32;
-        mNameValueReference.u32 = new U32(atoi(data));
+        U32 val = 0;
+        LLStringUtil::convertToU32(ll_safe_string(data), val);
+        mNameValueReference.u32 = new U32(val);
     }
     else if(!strcmp(mStringType, (const char*)NameValueTypeStrings[NVT_ASSET]))
     {
         // assets are treated like strings, except that the name has
         // meaning to an LLAssetInfo object
-        S32 string_length = (S32)strlen(data);      /*Flawfinder: Ignore*/
+        const size_t string_length = strlen(data);      /*Flawfinder: Ignore*/
         mType = NVT_ASSET;
 
-        // two options here. . .  data can either look like foo or "foo"
-        // WRONG! - this is a poorly implemented and incomplete escape
-        // mechanism. For example, using this scheme, there is no way
-        // to tell an intentional double quotes from a zero length
-        // string. This needs to excised. Phoenix
-        //if (strchr(data, '\"'))
-        //{
-        //  string_length -= 2;
-        //  mNameValueReference.string = new char[string_length + 1];;
-        //  strncpy(mNameValueReference.string, data + 1, string_length);
-        //}
-        //else
-        //{
-        mNameValueReference.string = new char[string_length + 1];;
-        strncpy(mNameValueReference.string, data, string_length);       /*Flawfinder: Ignore*/
-        //}
-        mNameValueReference.string[string_length] = 0;
+        delete[] mNameValueReference.string;
+        mNameValueReference.string = new char[string_length + 1];
+        memcpy(mNameValueReference.string, data, string_length);
+        mNameValueReference.string[string_length] = '\0';
     }
     else
     {
@@ -303,37 +280,37 @@ LLNameValue::LLNameValue(const char *name, const char *type, const char *nvclass
     if (!strcmp(mStringType, "STRING"))
     {
         mType = NVT_STRING;
-        mNameValueReference.string = NULL;
+        mNameValueReference.string = nullptr;
     }
     else if (!strcmp(mStringType, "F32"))
     {
         mType = NVT_F32;
-        mNameValueReference.f32 = NULL;
+        mNameValueReference.f32 = nullptr;
     }
     else if (!strcmp(mStringType, "S32"))
     {
         mType = NVT_S32;
-        mNameValueReference.s32 = NULL;
+        mNameValueReference.s32 = nullptr;
     }
     else if (!strcmp(mStringType, "VEC3"))
     {
         mType = NVT_VEC3;
-        mNameValueReference.vec3 = NULL;
+        mNameValueReference.vec3 = nullptr;
     }
     else if (!strcmp(mStringType, "U32"))
     {
         mType = NVT_U32;
-        mNameValueReference.u32 = NULL;
+        mNameValueReference.u32 = nullptr;
     }
     else if (!strcmp(mStringType, "U64"))
     {
         mType = NVT_U64;
-        mNameValueReference.u64 = NULL;
+        mNameValueReference.u64 = nullptr;
     }
     else if(!strcmp(mStringType, (const char*)NameValueTypeStrings[NVT_ASSET]))
     {
         mType = NVT_ASSET;
-        mNameValueReference.string = NULL;
+        mNameValueReference.string = nullptr;
     }
     else
     {
@@ -481,8 +458,7 @@ LLNameValue::LLNameValue(const char *data)
     else
     {
         // no type argument given, default to read-write
-        strncpy(nvclass, "READ_WRITE", sizeof(nvclass) -1);     /* Flawfinder: ignore */
-        nvclass[sizeof(nvclass) -1] = '\0';
+        LLStringUtil::copy(nvclass, "READ_WRITE", sizeof(nvclass));
     }
 
     // Do we have a sendto argument?
@@ -523,16 +499,12 @@ LLNameValue::LLNameValue(const char *data)
     else
     {
         // no sendto argument given, default to sim only
-        strncpy(nvsendto, "SIM", sizeof(nvsendto) -1);      /* Flawfinder: ignore */
-        nvsendto[sizeof(nvsendto) -1] ='\0';
+        LLStringUtil::copy(nvsendto, "SIM", sizeof(nvsendto));
     }
 
 
-    // copy the rest character by character into data
-    length = 0;
-
-    while ( (*(nvdata + length++) = *(data + character_count++)) )
-        ;
+    // copy the rest safely into nvdata
+    LLStringUtil::copy(nvdata, data + character_count, sizeof(nvdata));
 
     init(name, nvdata, type, nvclass, nvsendto);
 }
@@ -541,41 +513,41 @@ LLNameValue::LLNameValue(const char *data)
 LLNameValue::~LLNameValue()
 {
     mNVNameTable->removeString(mName);
-    mName = NULL;
+    mName = nullptr;
 
     switch(mType)
     {
     case NVT_STRING:
     case NVT_ASSET:
         delete [] mNameValueReference.string;
-        mNameValueReference.string = NULL;
+        mNameValueReference.string = nullptr;
         break;
     case NVT_F32:
         delete mNameValueReference.f32;
-        mNameValueReference.string = NULL;
+        mNameValueReference.string = nullptr;
         break;
     case NVT_S32:
         delete mNameValueReference.s32;
-        mNameValueReference.string = NULL;
+        mNameValueReference.string = nullptr;
         break;
     case NVT_VEC3:
         delete mNameValueReference.vec3;
-        mNameValueReference.string = NULL;
+        mNameValueReference.string = nullptr;
         break;
     case NVT_U32:
         delete mNameValueReference.u32;
-        mNameValueReference.u32 = NULL;
+        mNameValueReference.u32 = nullptr;
         break;
     case NVT_U64:
         delete mNameValueReference.u64;
-        mNameValueReference.u64 = NULL;
+        mNameValueReference.u64 = nullptr;
         break;
     default:
         break;
     }
 
     delete[] mNameValueReference.string;
-    mNameValueReference.string = NULL;
+    mNameValueReference.string = nullptr;
 }
 
 char    *LLNameValue::getString()
@@ -587,7 +559,7 @@ char    *LLNameValue::getString()
     else
     {
         LL_ERRS() << mName << " not a string!" << LL_ENDL;
-        return NULL;
+        return nullptr;
     }
 }
 
@@ -600,7 +572,7 @@ const char *LLNameValue::getAsset() const
     else
     {
         LL_ERRS() << mName << " not an asset!" << LL_ENDL;
-        return NULL;
+        return nullptr;
     }
 }
 
@@ -613,7 +585,7 @@ F32     *LLNameValue::getF32()
     else
     {
         LL_ERRS() << mName << " not a F32!" << LL_ENDL;
-        return NULL;
+        return nullptr;
     }
 }
 
@@ -626,7 +598,7 @@ S32     *LLNameValue::getS32()
     else
     {
         LL_ERRS() << mName << " not a S32!" << LL_ENDL;
-        return NULL;
+        return nullptr;
     }
 }
 
@@ -639,7 +611,7 @@ U32     *LLNameValue::getU32()
     else
     {
         LL_ERRS() << mName << " not a U32!" << LL_ENDL;
-        return NULL;
+        return nullptr;
     }
 }
 
@@ -652,7 +624,7 @@ U64     *LLNameValue::getU64()
     else
     {
         LL_ERRS() << mName << " not a U64!" << LL_ENDL;
-        return NULL;
+        return nullptr;
     }
 }
 
@@ -677,7 +649,7 @@ LLVector3   *LLNameValue::getVec3()
     else
     {
         LL_ERRS() << mName << " not a Vec3!" << LL_ENDL;
-        return NULL;
+        return nullptr;
     }
 }
 
@@ -707,15 +679,14 @@ LLNameValue &LLNameValue::operator=(const LLNameValue &a)
     {
     case NVT_STRING:
     case NVT_ASSET:
-        if (mNameValueReference.string)
-            delete [] mNameValueReference.string;
-
-        mNameValueReference.string = new char [strlen(a.mNameValueReference.string) + 1];       /* Flawfinder: ignore */
-        if(mNameValueReference.string != NULL)
-        {
-            strcpy(mNameValueReference.string, a.mNameValueReference.string);       /* Flawfinder: ignore */
-        }
+    {
+        const size_t len = strlen(a.mNameValueReference.string) + 1;
+        char* copy = new char[len];
+        memcpy(copy, a.mNameValueReference.string, len);
+        delete[] mNameValueReference.string;
+        mNameValueReference.string = copy;
         break;
+    }
     case NVT_F32:
         *mNameValueReference.f32 = *a.mNameValueReference.f32;
         break;
@@ -749,16 +720,11 @@ void LLNameValue::setString(const char *a)
     case NVT_STRING:
         if (a)
         {
-            if (mNameValueReference.string)
-            {
-                delete [] mNameValueReference.string;
-            }
-
-            mNameValueReference.string = new char [strlen(a) + 1];      /* Flawfinder: ignore */
-            if(mNameValueReference.string != NULL)
-            {
-                strcpy(mNameValueReference.string,  a);     /* Flawfinder: ignore */
-            }
+            const size_t len = strlen(a) + 1;
+            char* copy = new char[len];
+            memcpy(copy, a, len);
+            delete[] mNameValueReference.string;
+            mNameValueReference.string = copy;
         }
         else
         {
@@ -787,15 +753,11 @@ void LLNameValue::setAsset(const char *a)
     case NVT_ASSET:
         if (a)
         {
-            if (mNameValueReference.string)
-            {
-                delete [] mNameValueReference.string;
-            }
-            mNameValueReference.string = new char [strlen(a) + 1];          /* Flawfinder: ignore */
-            if(mNameValueReference.string != NULL)
-            {
-                strcpy(mNameValueReference.string,  a);     /* Flawfinder: ignore */
-            }
+            const size_t len = strlen(a) + 1;
+            char* copy = new char[len];
+            memcpy(copy, a, len);
+            delete[] mNameValueReference.string;
+            mNameValueReference.string = copy;
         }
         else
         {
