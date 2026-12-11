@@ -443,6 +443,14 @@ protected:
 
 private:
     bool lodOrSculptChanged(LLDrawable *drawable, bool &compiled, bool &shouldUpdateOctreeBounds);
+    void prepareTextureAnimation();
+    void clearTextureAnimation();
+    bool handleInvalidUpdateData(const char* what, bool enforce_strict_check);
+    bool processFullUpdate(LLMessageSystem* mesgsys, U32 block_num, EObjectUpdateType update_type,
+                           const LLUUID& sculpt_id, U8 sculpt_type, bool enforce_strict_check, U32& retval);
+    bool processCompressedUpdate(LLDataPacker& dp, const LLUUID& sculpt_id, U8 sculpt_type,
+                                 bool enforce_strict_check, U32& retval);
+    void processTerseImprovedTE(LLMessageSystem* mesgsys, U32 block_num, U32& retval);
 
 public:
 
