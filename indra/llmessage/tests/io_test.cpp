@@ -30,6 +30,7 @@
 #include "lltut.h"
 
 #include <iterator>
+#include <random>
 
 #include "apr_pools.h"
 #include "apr_file_io.h" // </FS:Beq> Local pipe descriptors for pollset lifetime regression tests.
@@ -51,7 +52,7 @@ namespace tut
 {
     struct heap_buffer_data
     {
-        heap_buffer_data() : mBuffer(NULL) {}
+        heap_buffer_data() : mBuffer(nullptr) {}
         ~heap_buffer_data() { if(mBuffer) delete mBuffer; }
         LLHeapBuffer* mBuffer;
     };
@@ -159,7 +160,7 @@ namespace tut
         const S32 str_len = static_cast<S32>(strlen(HELLO_WORLD));
         LLChannelDescriptors ch = mBuffer.nextChannel();
         mBuffer.append(ch.in(), (U8*)HELLO_WORLD, str_len);
-        S32 count = mBuffer.countAfter(ch.in(), NULL);
+        S32 count = mBuffer.countAfter(ch.in(), nullptr);
         ensure_equals("total append size", count, str_len);
         LLBufferArray::segment_iterator_t it = mBuffer.beginSegment();
         U8* first = (*it).data();
@@ -175,7 +176,7 @@ namespace tut
         LLChannelDescriptors ch = mBuffer.nextChannel();
         mBuffer.append(ch.in(), (U8*)HELLO_WORLD, str_len);
         mBuffer.append(ch.in(), (U8*)HELLO_WORLD, str_len);
-        S32 count = mBuffer.countAfter(ch.in(), NULL);
+        S32 count = mBuffer.countAfter(ch.in(), nullptr);
         ensure_equals("total append size", count, 2 * str_len);
         LLBufferArray::segment_iterator_t it = mBuffer.beginSegment();
         U8* first = (*it).data();
@@ -195,7 +196,7 @@ namespace tut
         mBuffer.append(ch.in(), (U8*)TWO, 3);
         char buffer[255];   /* Flawfinder: ignore */
         S32 len = 6;
-        mBuffer.readAfter(ch.in(), NULL, (U8*)buffer, len);
+        mBuffer.readAfter(ch.in(), nullptr, (U8*)buffer, len);
         ensure_equals(len, 6);
         buffer[len] = '\0';
         std::string actual(buffer);
@@ -214,7 +215,7 @@ namespace tut
         mBuffer.prepend(ch.in(), (U8*)ONE, 3);
         char buffer[255];   /* Flawfinder: ignore */
         S32 len = 6;
-        mBuffer.readAfter(ch.in(), NULL, (U8*)buffer, len);
+        mBuffer.readAfter(ch.in(), nullptr, (U8*)buffer, len);
         ensure_equals(len, 6);
         buffer[len] = '\0';
         std::string actual(buffer);
@@ -252,7 +253,7 @@ namespace tut
         LLChannelDescriptors ch = mBuffer.nextChannel();
         mBuffer.append(ch.in(), (U8*)request.c_str(), static_cast<S32>(request.length()));
         mBuffer.append(ch.out(), (U8*)response.c_str(), static_cast<S32>(response.length()));
-        S32 count = mBuffer.countAfter(ch.out(), NULL);
+        S32 count = mBuffer.countAfter(ch.out(), nullptr);
         std::ostringstream header;
         header << "ContentLength: " << count << "\r\n\r\n";
         std::string head(header.str());
@@ -260,7 +261,7 @@ namespace tut
         char buffer[1024];  /* Flawfinder: ignore */
         S32 len = static_cast<S32>(response.size() + head.length());
         ensure_equals("same length", len, (S32)expected.str().length());
-        mBuffer.readAfter(ch.out(), NULL, (U8*)buffer, len);
+        mBuffer.readAfter(ch.out(), nullptr, (U8*)buffer, len);
         buffer[len] = '\0';
         std::string actual(buffer);
         ensure_equals("threaded writes", actual, expected.str());
@@ -287,7 +288,7 @@ namespace tut
         const S32 BUFFER_LEN = 1024;
         char buf[BUFFER_LEN];
         S32 len;
-        U8* last = NULL;
+        U8* last = nullptr;
         std::string last_line;
         for(i = 0; i < LINE_COUNT; ++i)
         {
@@ -314,10 +315,10 @@ namespace tut
         buffer.append(ch.in(), (U8*)"2", 1);
         mBuffer.takeContents(buffer);
         mBuffer.append(ch.in(), (U8*)"3", 1);
-        S32 count = mBuffer.countAfter(ch.in(), NULL);
+        S32 count = mBuffer.countAfter(ch.in(), nullptr);
         ensure_equals("buffer size", count, 3);
         U8* temp = new U8[count];
-        mBuffer.readAfter(ch.in(), NULL, temp, count);
+        mBuffer.readAfter(ch.in(), nullptr, temp, count);
         ensure("buffer content", (0 == memcmp(temp, (void*)"123", 3)));
         delete[] temp;
     }
@@ -333,7 +334,7 @@ namespace tut
         mBuffer.append(ch.in(), temp, capacity - 1);
         capacity = mBuffer.capacity();
         ensure("has capacity when full", capacity > 0);
-        S32 used = mBuffer.countAfter(ch.in(), NULL);
+        S32 used = mBuffer.countAfter(ch.in(), nullptr);
         ensure_equals("used equals capacity", used, capacity);
 
         LLBufferArray::segment_iterator_t iter = mBuffer.beginSegment();
@@ -342,7 +343,7 @@ namespace tut
             mBuffer.eraseSegment(iter++);
         }
 
-        used = mBuffer.countAfter(ch.in(), NULL);
+        used = mBuffer.countAfter(ch.in(), nullptr);
         ensure_equals("used is zero", used, 0);
         S32 capacity2 = mBuffer.capacity();
         ensure_equals("capacity the same after erase", capacity2, capacity);
@@ -352,43 +353,6 @@ namespace tut
 
         delete[] temp;
     }
-
-#if 0
-    template<> template<>
-    void buffer_object::test<9>()
-    {
-        char buffer[1024];  /* Flawfinder: ignore */
-        S32 size = sprintf(buffer,
-                        "%d|%d|%s|%s|%s|%s|%s|%x|%x|%x|%x|%x|%s|%s|%d|%d|%x",
-                        7,
-                        7,
-                        "Hang Glider INFO",
-                        "18e84d1e-04a4-4c0d-8cb6-6c73477f0a9a",
-                        "0e346d8b-4433-4d66-a6b0-fd37083abc4c",
-                        "0e346d8b-4433-4d66-a6b0-fd37083abc4c",
-                        "00000000-0000-0000-0000-000000000000",
-                        0x7fffffff,
-                        0x7fffffff,
-                        0,
-                        0,
-                        0x7fffffff,
-                        "69e0d357-2e7c-8990-a2bc-7f61c868e5a3",
-                        "2004-06-04 16:09:17 note card",
-                        0,
-                        10,
-                        0) + 1;
-
-        //const char* expected = "7|7|Hang Glider INFO|18e84d1e-04a4-4c0d-8cb6-6c73477f0a9a|0e346d8b-4433-4d66-a6b0-fd37083abc4c|0e346d8b-4433-4d66-a6b0-fd37083abc4c|00000000-0000-0000-0000-000000000000|7fffffff|7fffffff|0|0|7fffffff|69e0d357-2e7c-8990-a2bc-7f61c868e5a3|2004-06-04 16:09:17 note card|0|10|0\0";
-
-        LLSD* bin_bucket = LLIMInfo::buildSDfrombuffer((U8*)buffer,size);
-
-        char post_buffer[1024];
-        U32 post_size;
-        LLIMInfo::getBinaryBucket(bin_bucket,(U8*)post_buffer,post_size);
-        ensure_equals("Buffer sizes",size,(S32)post_size);
-        ensure("Buffer content",!strcmp(buffer,post_buffer));
-    }
-#endif
 
     /*
     template<> template<>
@@ -480,7 +444,7 @@ namespace tut
         const S32 BUF_LEN = 128;
         char buf[BUF_LEN];
         S32 len = 7;
-        U8* last = mBuffer.readAfter(CHANNEL, NULL, (U8*)buf, len);
+        U8* last = mBuffer.readAfter(CHANNEL, nullptr, (U8*)buf, len);
         mBuffer.splitAfter(last);
         LLBufferArray::segment_iterator_t it = mBuffer.beginSegment();
         LLBufferArray::segment_iterator_t end = mBuffer.endSegment();
@@ -508,7 +472,7 @@ namespace tut
         char buf[BUF_LEN];
         S32 actual_len = BUF_LEN;
         S32 expected_len = static_cast<S32>(h1.size() + h2.size());
-        (void) mBuffer.readAfter(ch.out(), NULL, (U8*)buf, actual_len);
+        (void) mBuffer.readAfter(ch.out(), nullptr, (U8*)buf, actual_len);
         ensure_equals("streamed size", actual_len, expected_len);
         buf[actual_len] = '\0';
         std::string actual(buf);
@@ -552,7 +516,7 @@ namespace tut
         const S32 BUF_LEN = 512;
         char buf[BUF_LEN];      /* Flawfinder: ignore */
         S32 actual_len = BUF_LEN;
-        (void) mBuffer.readAfter(ch.out(), NULL, (U8*)buf, actual_len);
+        (void) mBuffer.readAfter(ch.out(), nullptr, (U8*)buf, actual_len);
         buf[actual_len] = '\0';
         std::string actual(buf);
         std::string expected(ostr.str());
@@ -567,19 +531,19 @@ namespace tut
         LLBufferStream bstr(ch, &mBuffer);
         bstr << "1";
         bstr.flush();
-        S32 count = mBuffer.countAfter(ch.out(), NULL);
+        S32 count = mBuffer.countAfter(ch.out(), nullptr);
         ensure_equals("buffer size 1", count, 1);
         LLBufferArray buffer;
         buffer.append(ch.out(), (U8*)"2", 1);
         mBuffer.takeContents(buffer);
-        count = mBuffer.countAfter(ch.out(), NULL);
+        count = mBuffer.countAfter(ch.out(), nullptr);
         ensure_equals("buffer size 2", count, 2);
         bstr << "3";
         bstr.flush();
-        count = mBuffer.countAfter(ch.out(), NULL);
+        count = mBuffer.countAfter(ch.out(), nullptr);
         ensure_equals("buffer size 3", count, 3);
         U8* temp = new U8[count];
-        mBuffer.readAfter(ch.out(), NULL, temp, count);
+        mBuffer.readAfter(ch.out(), nullptr, temp, count);
         ensure("buffer content", (0 == memcmp(temp, (void*)"123", 3)));
         delete[] temp;
     }
@@ -604,12 +568,14 @@ namespace tut
                 ++total_size;
             }
             need_comma = true;
-            srand(69 + i);  /* Flawfinder: ignore */
-            S32 size = rand() % 1000 + 1000;
+            std::mt19937 rng(static_cast<U32>(69 + i));
+            std::uniform_int_distribution<S32> size_dist(1000, 1999);
+            std::uniform_int_distribution<U32> byte_dist(0, 255);
+            S32 size = size_dist(rng);
             std::generate_n(
                 std::back_insert_iterator<buf_t>(source),
                 size,
-                rand);
+                [&]() { return static_cast<U8>(byte_dist(rng)); });
             actual.push_back(source);
             ostr << "b(" << size << ")\"";
             total_size += 8;
@@ -625,7 +591,7 @@ namespace tut
 
         // now that we have a bunch of data on a stream, parse it all.
         ch = mBuffer.nextChannel();
-        S32 count = mBuffer.countAfter(ch.in(), NULL);
+        S32 count = mBuffer.countAfter(ch.in(), nullptr);
         ensure_equals("size of buffer", count, total_size);
         LLBufferStream istr(ch, &mBuffer);
         LLSD data;
@@ -670,12 +636,14 @@ namespace tut
             need_comma = true;
             ostr << "'" << i << "':";
             total_size += 7;
-            srand(69 + i);      /* Flawfinder: ignore */
-            S32 size = rand() % 1000 + 1000;
+            std::mt19937 rng(static_cast<U32>(69 + i));
+            std::uniform_int_distribution<S32> size_dist(1000, 1999);
+            std::uniform_int_distribution<U32> byte_dist(0, 255);
+            S32 size = size_dist(rng);
             std::generate_n(
                 std::back_insert_iterator<buf_t>(source),
                 size,
-                rand);
+                [&]() { return static_cast<U8>(byte_dist(rng)); });
             ostr << "b(" << size << ")\"";
             total_size += 8;
             ostr.write((const char*)(&source[0]), size);
@@ -690,7 +658,7 @@ namespace tut
 
         // now that we have a bunch of data on a stream, parse it all.
         ch = mBuffer.nextChannel();
-        S32 count = mBuffer.countAfter(ch.in(), NULL);
+        S32 count = mBuffer.countAfter(ch.in(), nullptr);
         ensure_equals("size of buffer", count, total_size);
         LLBufferStream istr(ch, &mBuffer);
         LLSD data;
@@ -830,7 +798,7 @@ namespace tut
     public:
         PumpAndChainTestData()
         {
-            apr_pool_create(&mPool, NULL);
+            apr_pool_create(&mPool, nullptr);
             mPump = new LLPumpIO(mPool);
         }
 
@@ -982,7 +950,7 @@ namespace tut
         pipe_and_pump_fitness()
         {
             LLFrameTimer::updateFrameTime();
-            apr_pool_create(&mPool, NULL);
+            apr_pool_create(&mPool, nullptr);
             mPump = new LLPumpIO(mPool);
             mSocket = LLSocket::create(
                 mPool,

@@ -105,9 +105,9 @@ bool LLFloaterLagMeter::postBuild()
 
 //  mShrunk = false;
     config_string = getString("max_width_px", mStringArgs);
-    mMaxWidth = atoi( config_string.c_str() );
+    mMaxWidth = static_cast<S32>(std::strtol(config_string.c_str(), nullptr, 10));
     config_string = getString("min_width_px", mStringArgs);
-    mMinWidth = atoi( config_string.c_str() );
+    mMinWidth = static_cast<S32>(std::strtol(config_string.c_str(), nullptr, 10));
 
     mStringArgs["[CLIENT_FRAME_RATE_CRITICAL]"] = getString("client_frame_rate_critical_fps");
     mStringArgs["[CLIENT_FRAME_RATE_WARNING]"] = getString("client_frame_rate_warning_fps");

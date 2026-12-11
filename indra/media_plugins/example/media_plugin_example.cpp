@@ -34,7 +34,22 @@
 #include "llpluginmessageclasses.h"
 #include "media_plugin_base.h"
 
+#include <random>
 #include <time.h>
+
+namespace
+{
+    int randomInt(int min_val, int max_val)
+    {
+        thread_local std::mt19937 rng(std::random_device{}());
+        if (max_val <= min_val)
+        {
+            return min_val;
+        }
+        std::uniform_int_distribution<int> dist(min_val, max_val);
+        return dist(rng);
+    }
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 //
@@ -152,7 +167,7 @@ void mediaPluginExample::receiveMessage(const char* message_string)
                     if (mPixels == iter->second.mAddress)
                     {
                         // This is the currently active pixel buffer.  Make sure we stop drawing to it.
-                        mPixels = NULL;
+                        mPixels = nullptr;
                         mTextureSegmentName.clear();
                     }
                     mSharedSegments.erase(iter);
@@ -261,22 +276,22 @@ void mediaPluginExample::update(F64 milliseconds)
     {
         for (int n = 0; n < ENumObjects; ++n)
         {
-            mXpos[n] = (mWidth / 2) + rand() % (mWidth / 16) - (mWidth / 32);
-            mYpos[n] = (mHeight / 2) + rand() % (mHeight / 16) - (mHeight / 32);
+            mXpos[n] = (mWidth / 2) + randomInt(0, (mWidth / 16) - 1) - (mWidth / 32);
+            mYpos[n] = (mHeight / 2) + randomInt(0, (mHeight / 16) - 1) - (mHeight / 32);
 
-            mColorR[n] = rand() % 0x60 + 0x60;
-            mColorG[n] = rand() % 0x60 + 0x60;
-            mColorB[n] = rand() % 0x60 + 0x60;
+            mColorR[n] = randomInt(0x60, 0xBF);
+            mColorG[n] = randomInt(0x60, 0xBF);
+            mColorB[n] = randomInt(0x60, 0xBF);
 
             mXInc[n] = 0;
             while (mXInc[n] == 0)
-                mXInc[n] = rand() % 7 - 3;
+                mXInc[n] = randomInt(-3, 3);
 
             mYInc[n] = 0;
             while (mYInc[n] == 0)
-                mYInc[n] = rand() % 9 - 4;
+                mYInc[n] = randomInt(-4, 4);
 
-            mBlockSize[n] = rand() % 0x30 + 0x10;
+            mBlockSize[n] = randomInt(0x10, 0x3F);
         };
 
         delete[] mBackgroundPixels;
@@ -286,15 +301,15 @@ void mediaPluginExample::update(F64 milliseconds)
         mFirstTime = false;
     };
 
-    if (time(NULL) > mLastUpdateTime + 3)
+    if (time(nullptr) > mLastUpdateTime + 3)
     {
-        const int num_squares = rand() % 20 + 4;
-        int sqr1_r = rand() % 0x80 + 0x20;
-        int sqr1_g = rand() % 0x80 + 0x20;
-        int sqr1_b = rand() % 0x80 + 0x20;
-        int sqr2_r = rand() % 0x80 + 0x20;
-        int sqr2_g = rand() % 0x80 + 0x20;
-        int sqr2_b = rand() % 0x80 + 0x20;
+        const int num_squares = randomInt(4, 23);
+        int sqr1_r = randomInt(0x20, 0x9F);
+        int sqr1_g = randomInt(0x20, 0x9F);
+        int sqr1_b = randomInt(0x20, 0x9F);
+        int sqr2_r = randomInt(0x20, 0x9F);
+        int sqr2_g = randomInt(0x20, 0x9F);
+        int sqr2_b = randomInt(0x20, 0x9F);
 
         for (int y1 = 0; y1 < num_squares; ++y1)
         {
@@ -335,15 +350,15 @@ void mediaPluginExample::update(F64 milliseconds)
 
     for (int n = 0; n < ENumObjects; ++n)
     {
-        if (rand() % 50 == 0)
+        if (randomInt(0, 49) == 0)
         {
             mXInc[n] = 0;
             while (mXInc[n] == 0)
-                mXInc[n] = rand() % 7 - 3;
+                mXInc[n] = randomInt(-3, 3);
 
             mYInc[n] = 0;
             while (mYInc[n] == 0)
-                mYInc[n] = rand() % 9 - 4;
+                mYInc[n] = randomInt(-4, 4);
         };
 
         if (mXpos[n] + mXInc[n] < 0 || mXpos[n] + mXInc[n] >= mWidth - mBlockSize[n])

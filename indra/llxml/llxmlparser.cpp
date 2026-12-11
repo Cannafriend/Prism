@@ -37,13 +37,13 @@
 
 LLXmlParser::LLXmlParser()
     :
-    mParser( NULL ),
+    mParser( nullptr ),
     mDepth( 0 )
 {
     mAuxErrorString = "no error";
 
     // Override the document's declared encoding.
-    mParser = XML_ParserCreate(NULL);
+    mParser = XML_ParserCreate(nullptr);
 
     XML_SetUserData(mParser, this);
     XML_SetElementHandler(                  mParser,    startElementHandler, endElementHandler);
@@ -318,11 +318,8 @@ public:
     {
         tabs();
 
-        char* str = new char[len+1];
-        strncpy( str, s, len );
-        str[len] = '\0';
-        printf("CharacterData %s\n", str);
-        delete str;
+        std::string str(s, len);
+        printf("CharacterData %s\n", str.c_str());
     }
 
     virtual void processingInstruction(const char *target, const char *data)
@@ -352,11 +349,8 @@ public:
     {
         tabs();
 
-        char* str = new char[len+1];
-        strncpy( str, s, len );
-        str[len] = '\0';
-        printf("defaultData %s\n", str);
-        delete str;
+        std::string str(s, len);
+        printf("defaultData %s\n", str.c_str());
     }
 
     virtual void unparsedEntityDecl(

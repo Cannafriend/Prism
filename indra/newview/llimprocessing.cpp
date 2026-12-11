@@ -631,9 +631,9 @@ void inventory_offer_handler(LLOfferInfo* info)
         // <FS:Ansariel> Show offered inventory also if auto-accept is enabled (FIRE-5101)
         if (bAutoAccept && gSavedSettings.getBOOL("ShowNewInventory"))
         {
-            LLViewerInventoryCategory* catp = NULL;
+            LLViewerInventoryCategory* catp = nullptr;
             catp = (LLViewerInventoryCategory*)gInventory.getCategory(info->mObjectID);
-            LLViewerInventoryItem* itemp = NULL;
+            LLViewerInventoryItem* itemp = nullptr;
             if(!catp)
             {
                 itemp = (LLViewerInventoryItem*)gInventory.getItem(info->mObjectID);
@@ -872,7 +872,7 @@ void LLIMProcessing::processNewMessage(LLUUID from_id,
         // object IMs contain sender object id in session_id (STORM-1209)
         || (dialog == IM_FROM_TASK && LLMuteList::getInstance()->isMuted(session_id));
     bool is_owned_by_me = false;
-    bool is_friend = LLAvatarTracker::instance().getBuddyInfo(from_id) != NULL;
+    bool is_friend = LLAvatarTracker::instance().getBuddyInfo(from_id) != nullptr;
     static LLCachedControl<bool> accept_im_from_only_friend(gSavedPerAccountSettings, "VoiceCallsFriendsOnly");
     //bool is_linden = chat.mSourceType != CHAT_SOURCE_OBJECT &&
     //      LLMuteList::isLinden(name); <:FS:TM> Bear compile fix - is_linden not referenced
@@ -1370,7 +1370,7 @@ void LLIMProcessing::processNewMessage(LLUUID from_id,
                     tokenizer tokens(str_bucket, sep);
                     tokenizer::iterator iter = tokens.begin();
 
-                    asset_type = (LLAssetType::EType)(atoi((*(iter++)).c_str()));
+                    asset_type = static_cast<U8>(static_cast<LLAssetType::EType>(std::strtol((*(iter++)).c_str(), nullptr, 10)));
                     iter++; // wearable type if applicable, otherwise asset type
                     item_name = std::string((*(iter++)).c_str());
                 }
@@ -1439,7 +1439,7 @@ void LLIMProcessing::processNewMessage(LLUUID from_id,
             }
 
             // If there is inventory, give the user the inventory offer.
-            LLOfferInfo* info = NULL;
+            LLOfferInfo* info = nullptr;
 
             if (has_inventory)
             {

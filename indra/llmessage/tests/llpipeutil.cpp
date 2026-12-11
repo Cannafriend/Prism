@@ -107,7 +107,7 @@ LLIOPipe::EStatus LLIOFuzz::process_impl(
         std::generate_n(
             std::back_insert_iterator< std::vector<U8> >(data),
             size,
-            rand);
+            []() { return static_cast<U8>(ll_rand(256)); });
         buffer->append(channels.out(), &data[0], size);
         mByteCount -= size;
     }
@@ -119,10 +119,7 @@ struct random_ascii_generator
     random_ascii_generator() {}
     U8 operator()()
     {
-        int rv = rand();
-        rv %= (127 - 32);
-        rv += 32;
-        return rv;
+        return static_cast<U8>(ll_rand(127 - 32) + 32);
     }
 };
 

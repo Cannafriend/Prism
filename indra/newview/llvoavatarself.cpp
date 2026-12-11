@@ -81,7 +81,7 @@
 
 #include <boost/lexical_cast.hpp>
 
-LLPointer<LLVOAvatarSelf> gAgentAvatarp = NULL;
+LLPointer<LLVOAvatarSelf> gAgentAvatarp = nullptr;
 
 bool isAgentAvatarValid()
 {
@@ -128,9 +128,9 @@ struct LocalTextureData
     LocalTextureData() :
         mIsBakedReady(false),
         mDiscard(MAX_DISCARD_LEVEL+1),
-        mImage(NULL),
+        mImage(nullptr),
         mWearableID(IMG_DEFAULT_AVATAR),
-        mTexEntry(NULL)
+        mTexEntry(nullptr)
     {}
     LLPointer<LLViewerFetchedTexture> mImage;
     bool mIsBakedReady;
@@ -169,9 +169,9 @@ LLVOAvatarSelf::LLVOAvatarSelf(const LLUUID& id,
                                LLViewerRegion* regionp) :
     LLVOAvatar(id, pcode, regionp),
 // [RLVa:KB] - Checked: 2012-07-28 (RLVa-1.4.7)
-    mAttachmentSignal(NULL),
+    mAttachmentSignal(nullptr),
 // [/RLVa:KB]
-    mScreenp(NULL),
+    mScreenp(nullptr),
     mLastRegionHandle(0),
     mRegionCrossingCount(0),
     mIsCrossingRegion(false), // <FS:Ansariel> FIRE-12004: Attachments getting lost on TP
@@ -339,7 +339,7 @@ bool LLVOAvatarSelf::checkStuckAppearance()
 // virtual
 void LLVOAvatarSelf::markDead()
 {
-    mBeam = NULL;
+    mBeam = nullptr;
     LLVOAvatar::markDead();
 }
 
@@ -381,7 +381,7 @@ bool LLVOAvatarSelf::loadAvatarSelf()
 bool LLVOAvatarSelf::buildSkeletonSelf(const LLAvatarSkeletonInfo *info)
 {
     // add special-purpose "screen" joint
-    mScreenp = new LLViewerJoint("mScreen", NULL);
+    mScreenp = new LLViewerJoint("mScreen", nullptr);
     // for now, put screen at origin, as it is only used during special
     // HUD rendering mode
     F32 aspect = LLViewerCamera::getInstance()->getAspect();
@@ -399,7 +399,7 @@ bool LLVOAvatarSelf::buildMenus()
     //-------------------------------------------------------------------------
     // build the attach and detach menus
     //-------------------------------------------------------------------------
-    gAttachBodyPartPieMenus[0] = NULL;
+    gAttachBodyPartPieMenus[0] = nullptr;
 
     LLContextMenu::Params params;
     params.label(LLTrans::getString("BodyPartsRightArm"));
@@ -415,7 +415,7 @@ bool LLVOAvatarSelf::buildMenus()
     params.name(params.label);
     gAttachBodyPartPieMenus[3] = LLUICtrlFactory::create<LLContextMenu> (params);
 
-    gAttachBodyPartPieMenus[4] = NULL;
+    gAttachBodyPartPieMenus[4] = nullptr;
 
     params.label(LLTrans::getString("BodyPartsLeftLeg"));
     params.name(params.label);
@@ -433,7 +433,7 @@ bool LLVOAvatarSelf::buildMenus()
     params.name(params.label);
     gAttachBodyPartPieMenus[8] = LLUICtrlFactory::create<LLContextMenu>(params);
 
-    gDetachBodyPartPieMenus[0] = NULL;
+    gDetachBodyPartPieMenus[0] = nullptr;
 
     params.label(LLTrans::getString("BodyPartsRightArm"));
     params.name(params.label);
@@ -447,7 +447,7 @@ bool LLVOAvatarSelf::buildMenus()
     params.name(params.label);
     gDetachBodyPartPieMenus[3] = LLUICtrlFactory::create<LLContextMenu> (params);
 
-    gDetachBodyPartPieMenus[4] = NULL;
+    gDetachBodyPartPieMenus[4] = nullptr;
 
     params.label(LLTrans::getString("BodyPartsLeftLeg"));
     params.name(params.label);
@@ -472,7 +472,7 @@ bool LLVOAvatarSelf::buildMenus()
     PieMenu::Params pieParams;
     pieParams.visible(false);
 
-    gPieAttachBodyPartMenus[0] = NULL;
+    gPieAttachBodyPartMenus[0] = nullptr;
 
     pieParams.label(LLTrans::getString("BodyPartsRightArm"));
     pieParams.name(pieParams.label);
@@ -486,7 +486,7 @@ bool LLVOAvatarSelf::buildMenus()
     pieParams.name(pieParams.label);
     gPieAttachBodyPartMenus[3] = LLUICtrlFactory::create<PieMenu> (pieParams);
 
-    gPieAttachBodyPartMenus[4] = NULL;
+    gPieAttachBodyPartMenus[4] = nullptr;
 
     pieParams.label(LLTrans::getString("BodyPartsLeftLeg"));
     pieParams.name(pieParams.label);
@@ -500,7 +500,7 @@ bool LLVOAvatarSelf::buildMenus()
     pieParams.name(pieParams.label);
     gPieAttachBodyPartMenus[7] = LLUICtrlFactory::create<PieMenu> (pieParams);
 
-    gPieDetachBodyPartMenus[0] = NULL;
+    gPieDetachBodyPartMenus[0] = nullptr;
 
     pieParams.label(LLTrans::getString("BodyPartsRightArm"));
     pieParams.name(pieParams.label);
@@ -514,7 +514,7 @@ bool LLVOAvatarSelf::buildMenus()
     pieParams.name(pieParams.label);
     gPieDetachBodyPartMenus[3] = LLUICtrlFactory::create<PieMenu> (pieParams);
 
-    gPieDetachBodyPartMenus[4] = NULL;
+    gPieDetachBodyPartMenus[4] = nullptr;
 
     pieParams.label(LLTrans::getString("BodyPartsLeftLeg"));
     pieParams.name(pieParams.label);
@@ -873,7 +873,7 @@ bool LLVOAvatarSelf::buildMenus()
             }
             // </FS:Ansariel>
 
-            LLViewerJointAttachment* attachment = get_if_there(mAttachmentPoints, attach_index, (LLViewerJointAttachment*)NULL);
+            LLViewerJointAttachment* attachment = get_if_there(mAttachmentPoints, attach_index, (LLViewerJointAttachment*)nullptr);
             if (attachment)
             {
                 LLMenuItemCallGL::Params item_params;
@@ -936,7 +936,7 @@ bool LLVOAvatarSelf::buildMenus()
             }
             // </FS:Ansariel>
 
-            LLViewerJointAttachment* attachment = get_if_there(mAttachmentPoints, attach_index, (LLViewerJointAttachment*)NULL);
+            LLViewerJointAttachment* attachment = get_if_there(mAttachmentPoints, attach_index, (LLViewerJointAttachment*)nullptr);
             if (attachment)
             {
                 PieSlice::Params slice_params;
@@ -968,8 +968,8 @@ void LLVOAvatarSelf::cleanup()
 {
     markDead();
     delete mScreenp;
-    mScreenp = NULL;
-    mRegionp = NULL;
+    mScreenp = nullptr;
+    mRegionp = nullptr;
 }
 
 LLVOAvatarSelf::~LLVOAvatarSelf()
@@ -1008,7 +1008,7 @@ bool LLVOAvatarSelf::isValid() const
 {
     // <FS:Ansariel> Skip unregistering attachments during shutdown
     //return ((getRegion() != NULL) && !isDead());
-    return ((getRegion() != NULL) && !isDead() && !LLApp::isExiting());
+    return ((getRegion() != nullptr) && !isDead() && !LLApp::isExiting());
 }
 
 // virtual
@@ -1389,7 +1389,7 @@ void LLVOAvatarSelf::idleUpdateTractorBeam()
     if (!needsRenderBeam() || !isBuilt() || private_pointat)
     // </FS:Ansariel>
     {
-        mBeam = NULL;
+        mBeam = nullptr;
         gLggBeamMaps.stopBeamChat();
     }
     else if (!mBeam || mBeam->isDead())
@@ -1420,7 +1420,7 @@ void LLVOAvatarSelf::idleUpdateTractorBeam()
         }
         else
         {
-            mBeam->setTargetObject(NULL);
+            mBeam->setTargetObject(nullptr);
             LLTool *tool = LLToolMgr::getInstance()->getCurrentTool();
             if (tool->isEditing())
             {
@@ -1612,7 +1612,7 @@ LLViewerObject* LLVOAvatarSelf::getWornAttachment(const LLUUID& inv_item_id)
             return attached_object;
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 // [RLVa:KB] - Checked: 2012-07-28 (RLVa-1.4.7)
@@ -1633,7 +1633,7 @@ LLViewerJointAttachment* LLVOAvatarSelf::getWornAttachmentPoint(const LLUUID& id
         if (pAttachPt->getAttachedObject(idItemBase))
             return pAttachPt;
     }
-    return NULL;
+    return nullptr;
 }
 // [/RLVa:KB]
 
@@ -1736,7 +1736,7 @@ bool LLVOAvatarSelf::detachObject(LLViewerObject *viewer_object)
     //      if (pAttachPt->isObjectAttached(viewer_object))
     //      {
     // <FS:TT> Client LSL Bridge - moving the rlv check to get the pAttachPt for the bridge
-    const LLViewerJointAttachment* pAttachPt = NULL;
+    const LLViewerJointAttachment* pAttachPt = nullptr;
     for (attachment_map_t::const_iterator itAttachPt = mAttachmentPoints.begin(); itAttachPt != mAttachmentPoints.end(); ++itAttachPt)
     {
         pAttachPt = itAttachPt->second;
@@ -1888,7 +1888,7 @@ void LLVOAvatarSelf::localTextureLoaded(bool success, LLViewerFetchedTexture *sr
     LLLocalTextureObject *local_tex_obj = getLocalTextureObject(index, 0);
 
     // fix for EXT-268. Preventing using of NULL pointer
-    if(NULL == local_tex_obj)
+    if(nullptr == local_tex_obj)
     {
         LL_WARNS("TAG") << "There is no Local Texture Object with index: " << index
             << ", final: " << final
@@ -1898,7 +1898,7 @@ void LLVOAvatarSelf::localTextureLoaded(bool success, LLViewerFetchedTexture *sr
     if (success)
     {
         if (!local_tex_obj->getBakedReady() &&
-            local_tex_obj->getImage() != NULL &&
+            local_tex_obj->getImage() != nullptr &&
             (local_tex_obj->getID() == src_id) &&
             discard_level < local_tex_obj->getDiscard())
         {
@@ -1915,7 +1915,7 @@ void LLVOAvatarSelf::localTextureLoaded(bool success, LLViewerFetchedTexture *sr
     {
         // Failed: asset is missing
         if (!local_tex_obj->getBakedReady() &&
-            local_tex_obj->getImage() != NULL &&
+            local_tex_obj->getImage() != nullptr &&
             local_tex_obj->getImage()->getID() == src_id)
         {
             local_tex_obj->setDiscard(0);
@@ -1928,7 +1928,7 @@ void LLVOAvatarSelf::localTextureLoaded(bool success, LLViewerFetchedTexture *sr
 // virtual
 bool LLVOAvatarSelf::getLocalTextureGL(ETextureIndex type, LLViewerTexture** tex_pp, U32 index) const
 {
-    *tex_pp = NULL;
+    *tex_pp = nullptr;
 
     if (!isIndexLocalTexture(type)) return false;
     if (getLocalTextureID(type, index) == IMG_DEFAULT_AVATAR) return true;
@@ -1946,13 +1946,13 @@ LLViewerFetchedTexture* LLVOAvatarSelf::getLocalTextureGL(LLAvatarAppearanceDefi
 {
     if (!isIndexLocalTexture(type))
     {
-        return NULL;
+        return nullptr;
     }
 
     const LLLocalTextureObject *local_tex_obj = getLocalTextureObject(type, index);
     if (!local_tex_obj)
     {
-        return NULL;
+        return nullptr;
     }
     if (local_tex_obj->getID() == IMG_DEFAULT_AVATAR)
     {
@@ -1966,7 +1966,7 @@ const LLUUID& LLVOAvatarSelf::getLocalTextureID(ETextureIndex type, U32 index) c
     if (!isIndexLocalTexture(type)) return IMG_DEFAULT_AVATAR;
 
     const LLLocalTextureObject *local_tex_obj = getLocalTextureObject(type, index);
-    if (local_tex_obj && local_tex_obj->getImage() != NULL)
+    if (local_tex_obj && local_tex_obj->getImage() != nullptr)
     {
         return local_tex_obj->getImage()->getID();
     }
@@ -2377,7 +2377,7 @@ void LLVOAvatarSelf::setLocalTexture(ETextureIndex type, LLViewerTexture* src_te
                 }
                 else
                 {
-                    tex->setLoadedCallback(onLocalTextureLoaded, desired_discard, true, false, new LLAvatarTexData(getID(), type), NULL);
+                    tex->setLoadedCallback(onLocalTextureLoaded, desired_discard, true, false, new LLAvatarTexData(getID(), type), nullptr);
                 }
             }
             tex->setMinDiscardLevel(desired_discard);
@@ -2432,7 +2432,7 @@ void LLVOAvatarSelf::dumpLocalTextures() const
             LL_INFOS() << "LocTex " << name << ": Baked " << getTEImage(baked_equiv)->getID() << LL_ENDL;
 #endif
         }
-        else if (local_tex_obj && local_tex_obj->getImage() != NULL)
+        else if (local_tex_obj && local_tex_obj->getImage() != nullptr)
         {
             if (local_tex_obj->getImage()->getID() == IMG_DEFAULT_AVATAR)
             {
@@ -3103,7 +3103,7 @@ LLLocalTextureObject* LLVOAvatarSelf::getLocalTextureObject(LLAvatarAppearanceDe
         return wearable->getLocalTextureObject(i);
     }
 
-    return NULL;
+    return nullptr;
 }
 
 //-----------------------------------------------------------------------------
@@ -3269,7 +3269,7 @@ LLViewerTexLayerSet* LLVOAvatarSelf::getLayerSet(ETextureIndex index) const
                const EBakedTextureIndex baked_index = texture_dict->mBakedTextureIndex;
                return getLayerSet(baked_index);
        }
-       return NULL;
+       return nullptr;
 }
 
 LLViewerTexLayerSet* LLVOAvatarSelf::getLayerSet(EBakedTextureIndex baked_index) const
@@ -3285,7 +3285,7 @@ LLViewerTexLayerSet* LLVOAvatarSelf::getLayerSet(EBakedTextureIndex baked_index)
        {
            return  getTexLayerSet(baked_index);
        }
-       return NULL;
+       return nullptr;
 }
 
 
@@ -3394,7 +3394,8 @@ bool LLVOAvatarSelf::sendAppearanceMessage(LLMessageSystem *mesgsys) const
     //You edit this to change the tag in your client. Yes.
     const char* tag_client = "Firestorm";
     LLUUID client_name;
-    strncpy((char*)&client_name.mData[0], tag_client, UUID_BYTES);
+    const size_t tag_len = llmin(std::strlen(tag_client), static_cast<size_t>(UUID_BYTES));
+    std::memcpy(client_name.mData, tag_client, tag_len);
     static LLCachedControl<LLColor4> tag_color(gSavedPerAccountSettings, "FirestormTagColor", LLColor4(1,0,1,1));
     entry->setColor(tag_color);
     //This glow is used to tell if the tag color is set or not.

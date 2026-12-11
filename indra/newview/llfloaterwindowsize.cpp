@@ -46,8 +46,8 @@ bool extractWindowSizeFromString(const std::string& instr, U32 *width, U32 *heig
     const boost::regex expression("([0-9]+)[^0-9]+([0-9]+)");
     if (ll_regex_match(instr.c_str(), what, expression))
     {
-        *width = atoi(what[1].first);
-        *height = atoi(what[2].first);
+        *width = static_cast<U32>(std::strtol(what[1].first, nullptr, 10));
+        *height = static_cast<U32>(std::strtol(what[2].first, nullptr, 10));
         return true;
     }
 

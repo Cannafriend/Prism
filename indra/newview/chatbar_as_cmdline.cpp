@@ -1285,7 +1285,7 @@ bool cmd_line_chat(std::string_view revised_text, EChatType type, bool from_gest
                     std::string url;
 
                     url = llformat("secondlife:///app/teleport/%s/%d/%d/%d", region_name.c_str(), agent_x, agent_y, agent_z);
-                    LLURLDispatcher::dispatch(url, "clicked", NULL, true);
+                    LLURLDispatcher::dispatch(url, "clicked", nullptr, true);
                 }
                 return false;
             }
@@ -1306,8 +1306,8 @@ bool cmd_line_chat(std::string_view revised_text, EChatType type, bool from_gest
                     while (boost::regex_search(expr.c_str(), random_nums, expression) && loop_attempts < 5) // No more than five rand() in one expression please (performance)
                     {
                         ++loop_attempts;
-                        S32 random_min = atoi(random_nums[1].first);
-                        S32 random_max = atoi(random_nums[2].first);
+                        S32 random_min = static_cast<S32>(std::strtol(random_nums[1].first, nullptr, 10));
+                        S32 random_max = static_cast<S32>(std::strtol(random_nums[2].first, nullptr, 10));
                         std::string look_for = "RAND(" + llformat("%d", random_min) + "," + llformat("%d", random_max) + ")";
                         auto random_string_pos = expr.find(look_for);
                         if (random_string_pos != std::string::npos)
@@ -1318,7 +1318,7 @@ bool cmd_line_chat(std::string_view revised_text, EChatType type, bool from_gest
                                 S32 random_calculated = (random_max - random_min) + 1;
                                 if (random_calculated != 0) // Don't divide by zero
                                 {
-                                    random_number = random_min + (rand() % random_calculated);
+                                    random_number = random_min + ll_rand(random_calculated);
                                 }
                             }
                             else
@@ -1979,7 +1979,7 @@ bool cmd_line_chat(std::string_view revised_text, EChatType type, bool from_gest
                         while (die_iter <= dice)
                         {
                             // Each die may have a different value rolled
-                            result_per_die = 1 + (rand() % faces);
+                            result_per_die = 1 + ll_rand(faces);
                             if (die_penetrated == 1)
                             {
                                 result_per_die -= 1;
@@ -2082,7 +2082,7 @@ bool cmd_line_chat(std::string_view revised_text, EChatType type, bool from_gest
                     // Roll a default die, if no parameters were provided
                     dice = 1;
                     faces = 6;
-                    result = 1 + (rand() % 6);
+                    result = 1 + ll_rand(6);
                 }
                 LLStringUtil::format_map_t args;
                 args["DICE"] = llformat("%d", dice);

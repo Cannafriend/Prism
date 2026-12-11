@@ -26,6 +26,7 @@
 
 #include "linden_common.h"
 #include "llmessagetemplateparser.h"
+#include <cstdlib>
 #include <boost/tokenizer.hpp>
 
 
@@ -429,10 +430,10 @@ LLTemplateParser::message_iterator LLTemplateParser::getMessagesEnd() const
 // static
 LLMessageTemplate * LLTemplateParser::parseMessage(LLTemplateTokenizer & tokens)
 {
-    LLMessageTemplate   *templatep = NULL;
+    LLMessageTemplate   *templatep = nullptr;
     if(!tokens.want("{"))
     {
-        return NULL;
+        return nullptr;
     }
 
     // name first
@@ -465,7 +466,7 @@ LLMessageTemplate * LLTemplateParser::parseMessage(LLTemplateTokenizer & tokens)
     }
 
     // TODO more explicit checking here pls
-    U32 message_number = strtoul(tokens.next().c_str(),NULL,0);
+    U32 message_number = strtoul(tokens.next().c_str(),nullptr,0);
 
     switch (frequency) {
     case MFT_HIGH:
@@ -553,11 +554,11 @@ LLMessageTemplate * LLTemplateParser::parseMessage(LLTemplateTokenizer & tokens)
 // static
 LLMessageBlock * LLTemplateParser::parseBlock(LLTemplateTokenizer & tokens)
 {
-    LLMessageBlock * blockp = NULL;
+    LLMessageBlock * blockp = nullptr;
 
     if(!tokens.want("{"))
     {
-        return NULL;
+        return nullptr;
     }
 
     // name first
@@ -593,7 +594,7 @@ LLMessageBlock * LLTemplateParser::parseBlock(LLTemplateTokenizer & tokens)
         // ok, we can create a block
         blockp = new LLMessageBlock(block_name.c_str(),
                                     MBT_MULTIPLE,
-                                    atoi(repeats.c_str()));
+                                    static_cast<S32>(std::strtol(repeats.c_str(), nullptr, 10)));
     }
     else if (block_type == "Variable")
     {
@@ -627,10 +628,10 @@ LLMessageBlock * LLTemplateParser::parseBlock(LLTemplateTokenizer & tokens)
 // static
 LLMessageVariable * LLTemplateParser::parseVariable(LLTemplateTokenizer & tokens)
 {
-    LLMessageVariable * varp = NULL;
+    LLMessageVariable * varp = nullptr;
     if(!tokens.want("{"))
     {
-        return NULL;
+        return nullptr;
     }
 
     std::string var_name = tokens.next();
@@ -744,7 +745,7 @@ LLMessageVariable * LLTemplateParser::parseVariable(LLTemplateTokenizer & tokens
         varp = new LLMessageVariable(
             var_name.c_str(),
             type_enum,
-            atoi(variable_size.c_str()));
+            static_cast<S32>(std::strtol(variable_size.c_str(), nullptr, 10)));
     }
     else
     {

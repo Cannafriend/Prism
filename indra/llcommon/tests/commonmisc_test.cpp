@@ -35,6 +35,7 @@
 #include <algorithm>
 #include <iomanip>
 #include <iterator>
+#include <random>
 
 #include "linden_common.h"
 
@@ -111,12 +112,14 @@ namespace tut
             // gen up a starting point
             typedef std::vector<U8> buf_t;
             buf_t source;
-            srand(i);       /* Flawfinder: ignore */
-            S32 size = rand() % 1000 + 10;
+            std::mt19937 rng(static_cast<U32>(i));
+            std::uniform_int_distribution<S32> size_dist(10, 1009);
+            std::uniform_int_distribution<U32> byte_dist(0, 255);
+            S32 size = size_dist(rng);
             std::generate_n(
                 std::back_insert_iterator<buf_t>(source),
                 size,
-                rand);
+                [&]() { return static_cast<U8>(byte_dist(rng)); });
             LLSD sd(source);
             std::stringstream str;
             S32 count = LLSDSerialize::toNotation(sd, str);
@@ -162,12 +165,14 @@ namespace tut
             // gen up a starting point
             typedef std::vector<U8> buf_t;
             buf_t source;
-            srand(666 + i);     /* Flawfinder: ignore */
-            S32 size = rand() % 1000 + 10;
+            std::mt19937 rng(static_cast<U32>(666 + i));
+            std::uniform_int_distribution<S32> size_dist(10, 1009);
+            std::uniform_int_distribution<U32> byte_dist(0, 255);
+            S32 size = size_dist(rng);
             std::generate_n(
                 std::back_insert_iterator<buf_t>(source),
                 size,
-                rand);
+                [&]() { return static_cast<U8>(byte_dist(rng)); });
             std::stringstream str;
             str << "b(" << size << ")\"";
             str.write((const char*)&source[0], size);
@@ -318,12 +323,14 @@ namespace tut
         {
             // gen up a starting point
             std::string expected;
-            srand(1337 + i);        /* Flawfinder: ignore */
-            S32 size = rand() % 30 + 5;
+            std::mt19937 rng(static_cast<U32>(1337 + i));
+            std::uniform_int_distribution<S32> size_dist(5, 34);
+            std::uniform_int_distribution<int> char_dist(0, 255);
+            S32 size = size_dist(rng);
             std::generate_n(
                 std::back_insert_iterator<std::string>(expected),
                 size,
-                rand);
+                [&]() { return static_cast<char>(char_dist(rng)); });
             std::stringstream str;
             str << "'" << LLSDNotationFormatter::escapeString(expected) << "'";
             LLSD sd;
@@ -652,11 +659,11 @@ namespace tut
         ensure("Hashes from identical strings should be equal", hash1 == same_as_hash1);
 
         char str[100];
-        strcpy( str, "Another test" );
+        snprintf(str, sizeof(str), "Another test");
 
         size_t hash2 = llhash(str);
 
-        strcpy( str, "Different string, same pointer" );
+        snprintf(str, sizeof(str), "Different string, same pointer");
 
         size_t hash3 = llhash(str);
 

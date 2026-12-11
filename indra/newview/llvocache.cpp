@@ -185,7 +185,7 @@ LLVOCacheEntry::LLVOCacheEntry()
     mHitCount(0),
     mDupeCount(0),
     mCRCChangeCount(0),
-    mBuffer(NULL),
+    mBuffer(nullptr),
     mState(INACTIVE),
     mSceneContrib(0.f),
     mValid(true),
@@ -197,7 +197,7 @@ LLVOCacheEntry::LLVOCacheEntry()
 
 LLVOCacheEntry::LLVOCacheEntry(LLAPRFile* apr_file)
 :   LLViewerOctreeEntryData(LLViewerOctreeEntry::LLVOCACHEENTRY),
-    mBuffer(NULL),
+    mBuffer(nullptr),
     mUpdateFlags(-1),
     mState(INACTIVE),
     mSceneContrib(0.f),
@@ -245,7 +245,7 @@ LLVOCacheEntry::LLVOCacheEntry(LLAPRFile* apr_file)
             // Improve logging around vocache
             LL_WARNS() << "Error loading cache entry for " << mLocalID << ", size " << size << " aborting!" << LL_ENDL;
             delete[] mBuffer ;
-            mBuffer = NULL ;
+            mBuffer = nullptr ;
         }
     }
 
@@ -256,8 +256,8 @@ LLVOCacheEntry::LLVOCacheEntry(LLAPRFile* apr_file)
         mHitCount = 0;
         mDupeCount = 0;
         mCRCChangeCount = 0;
-        mBuffer = NULL;
-        mEntry = NULL;
+        mBuffer = nullptr;
+        mEntry = nullptr;
         mState = INACTIVE;
     }
 }
@@ -362,9 +362,9 @@ void LLVOCacheEntry::setState(U32 state)
 
 void LLVOCacheEntry::addChild(LLVOCacheEntry* entry)
 {
-    llassert(entry != NULL);
+    llassert(entry != nullptr);
     llassert(entry->getParentID() == mLocalID);
-    llassert(entry->getEntry() != NULL);
+    llassert(entry->getEntry() != nullptr);
 
     if(!entry || !entry->getEntry() || entry->getParentID() != mLocalID)
     {
@@ -374,7 +374,7 @@ void LLVOCacheEntry::addChild(LLVOCacheEntry* entry)
     mChildrenList.insert(entry);
 
     //update parent bbox
-    if(getEntry() != NULL && isState(INACTIVE))
+    if(getEntry() != nullptr && isState(INACTIVE))
     {
         updateParentBoundingInfo(entry);
         resetVisible();
@@ -395,7 +395,7 @@ void LLVOCacheEntry::removeChild(LLVOCacheEntry* entry)
 //remove the first child, and return it.
 LLVOCacheEntry* LLVOCacheEntry::getChild()
 {
-    LLVOCacheEntry* child = NULL;
+    LLVOCacheEntry* child = nullptr;
     vocache_entry_set_t::iterator iter = mChildrenList.begin();
     if(iter != mChildrenList.end())
     {
@@ -411,7 +411,7 @@ LLDataPackerBinaryBuffer *LLVOCacheEntry::getDP()
     if (mDP.getBufferSize() == 0)
     {
         //LL_INFOS() << "Not getting cache entry, invalid!" << LL_ENDL;
-        return NULL;
+        return nullptr;
     }
 
     return &mDP;
@@ -809,7 +809,7 @@ bool LLVOCachePartition::addEntry(LLViewerOctreeEntry* entry)
 
 void LLVOCachePartition::removeEntry(LLViewerOctreeEntry* entry)
 {
-    entry->getVOCacheEntry()->setGroup(NULL);
+    entry->getVOCacheEntry()->setGroup(nullptr);
 
     llassert(!entry->getGroup());
 }
@@ -1438,7 +1438,7 @@ void LLVOCache::readCacheHeader()
 
         if(success)
         {
-            HeaderEntryInfo* entry = NULL ;
+            HeaderEntryInfo* entry = nullptr ;
             mNumEntries = 0 ;
             U32 num_read = 0 ;
             while(num_read++ < MAX_NUM_OBJECT_ENTRIES)
@@ -1453,7 +1453,7 @@ void LLVOCache::readCacheHeader()
                 {
                     LL_WARNS() << "Error reading cache header entry. (entry_index=" << mNumEntries << ")" << LL_ENDL;
                     delete entry ;
-                    entry = NULL ;
+                    entry = nullptr ;
                     break ;
                 }
                 else if(entry->mTime == INVALID_TIME)
@@ -1464,7 +1464,7 @@ void LLVOCache::readCacheHeader()
                 entry->mIndex = mNumEntries++ ;
                 mHeaderEntryQueue.insert(entry) ;
                 mHandleEntryMap[entry->mHandle] = entry ;
-                entry = NULL ;
+                entry = nullptr ;
             }
             if(entry)
             {
@@ -1660,9 +1660,7 @@ void LLVOCache::readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCac
     std::string filename(getObjectCacheExtrasFilename(handle));
     // <FS:Beq> Material Override Cache caused long delays
 	#ifdef TRACY_ENABLE
-	static char extra_filename[256];
-	strncpy(extra_filename, filename.c_str(), 256);
-	LL_PROFILE_ZONE_TEXT(extra_filename,256);
+	LL_PROFILE_ZONE_TEXT(filename.c_str(), filename.size());
 	#endif
     // </FS:Beq>
     llifstream in(filename, std::ios::in | std::ios::binary);
@@ -1821,7 +1819,7 @@ void LLVOCache::writeToCache(U64 handle, const LLUUID& id, const LLVOCacheEntry:
 
         entry = new HeaderEntryInfo();
         entry->mHandle = handle ;
-        entry->mTime = (U32)time(NULL) ;
+        entry->mTime = (U32)time(nullptr) ;
         entry->mIndex = mNumEntries++;
         mHeaderEntryQueue.insert(entry) ;
         mHandleEntryMap[handle] = entry ;
@@ -1834,7 +1832,7 @@ void LLVOCache::writeToCache(U64 handle, const LLUUID& id, const LLVOCacheEntry:
         //resort
         mHeaderEntryQueue.erase(entry) ;
 
-        entry->mTime = (U32)time(NULL) ;
+        entry->mTime = (U32)time(nullptr) ;
         mHeaderEntryQueue.insert(entry) ;
     }
 

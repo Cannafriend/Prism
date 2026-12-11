@@ -58,6 +58,7 @@ typedef U32 uint32_t;
 #include "stringize.h"
 #include "StringVec.h"
 #include <functional>
+#include <random>
 
 typedef std::function<void(const LLSD& data, std::ostream& str)> FormatterFunction;
 typedef std::function<bool(std::istream& istr, LLSD& data, llssize max_bytes)> ParserFunction;
@@ -1808,12 +1809,14 @@ namespace tut
         buf_t val;
         for(int ii = 0; ii < 100; ++ii)
         {
-            srand(ii);      /* Flawfinder: ignore */
-            S32 size = rand() % 100 + 10;
+            std::mt19937 rng(static_cast<U32>(ii));
+            std::uniform_int_distribution<S32> size_dist(10, 109);
+            std::uniform_int_distribution<U32> byte_dist(0, 255);
+            S32 size = size_dist(rng);
             std::generate_n(
                 std::back_insert_iterator<buf_t>(val),
                 size,
-                rand);
+                [&]() { return static_cast<U8>(byte_dist(rng)); });
         }
         test = val;
         ensureBinaryAndNotation("binary", test);
@@ -1862,7 +1865,7 @@ namespace tut
         std::string qPYTHON(q + PYTHON + q);
         std::string qscript(q + scriptfile.getPath().string() + q);
         int rc = (int)_spawnl(_P_WAIT, PYTHON.c_str(), qPYTHON.c_str(), qscript.c_str(),
-                         std::forward<ARGS>(args)..., NULL);
+                         std::forward<ARGS>(args)..., nullptr);
         if (rc == -1)
         {
             char buffer[256];

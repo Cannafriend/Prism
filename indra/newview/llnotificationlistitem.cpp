@@ -43,12 +43,12 @@
 
 LLNotificationListItem::LLNotificationListItem(const Params& p) : LLPanel(p),
     mParams(p),
-    mTitleBox(NULL),
-    mExpandBtn(NULL),
-    mCondenseBtn(NULL),
-    mCloseBtn(NULL),
-    mCondensedViewPanel(NULL),
-    mExpandedViewPanel(NULL),
+    mTitleBox(nullptr),
+    mExpandBtn(nullptr),
+    mCondenseBtn(nullptr),
+    mCloseBtn(nullptr),
+    mCondensedViewPanel(nullptr),
+    mExpandedViewPanel(nullptr),
     mCondensedHeight(0),
     mExpandedHeight(0),
     mExpandedHeightResize(0),
@@ -97,8 +97,8 @@ bool LLNotificationListItem::postBuild()
     std::string expanded_height_str = getString("item_expanded_height");
     std::string condensed_height_str = getString("item_condensed_height");
 
-    mExpandedHeight = (S32)atoi(expanded_height_str.c_str());
-    mCondensedHeight = (S32)atoi(condensed_height_str.c_str());
+    mExpandedHeight = static_cast<S32>(std::strtol(expanded_height_str.c_str(), nullptr, 10));
+    mCondensedHeight = static_cast<S32>(std::strtol(condensed_height_str.c_str(), nullptr, 10));
 
     setExpanded(false);
 
@@ -301,7 +301,7 @@ std::set<std::string> LLTransactionNotificationListItem::getTypes()
 
 LLGroupNotificationListItem::LLGroupNotificationListItem(const Params& p)
     : LLNotificationListItem(p),
-    mSenderOrFeeBox(NULL)
+    mSenderOrFeeBox(nullptr)
 {
 }
 
@@ -334,7 +334,7 @@ bool LLGroupInviteNotificationListItem::postBuild()
     mInfoBtn->setClickedCallback(boost::bind(&LLGroupInviteNotificationListItem::onClickInfoBtn,this));
 
     std::string expanded_height_resize_str = getString("expanded_height_resize_for_attachment");
-    mExpandedHeightResize = (S32)atoi(expanded_height_resize_str.c_str());
+    mExpandedHeightResize = static_cast<S32>(std::strtol(expanded_height_resize_str.c_str(), nullptr, 10));
 
     return rv;
 }
@@ -377,11 +377,11 @@ void LLGroupInviteNotificationListItem::setFee(S32 fee)
 
 LLGroupNoticeNotificationListItem::LLGroupNoticeNotificationListItem(const Params& p)
     : LLGroupNotificationListItem(p),
-    mAttachmentPanel(NULL),
-    mAttachmentTextBox(NULL),
-    mAttachmentIcon(NULL),
-    mAttachmentIconExp(NULL),
-    mInventoryOffer(NULL)
+    mAttachmentPanel(nullptr),
+    mAttachmentTextBox(nullptr),
+    mAttachmentIcon(nullptr),
+    mAttachmentIconExp(nullptr),
+    mInventoryOffer(nullptr)
 {
     if (mParams.inventory_offer.isDefined())
     {
@@ -421,7 +421,7 @@ bool LLGroupNoticeNotificationListItem::postBuild()
     }
     setSender(mParams.sender);
 
-    if (mInventoryOffer != NULL)
+    if (mInventoryOffer != nullptr)
     {
         mAttachmentTextBox->setValue(mInventoryOffer->mDesc);
         mAttachmentTextBox->setVisible(true);
@@ -436,7 +436,7 @@ bool LLGroupNoticeNotificationListItem::postBuild()
             &LLGroupNoticeNotificationListItem::onClickAttachment, this));
 
         std::string expanded_height_resize_str = getString("expanded_height_resize_for_attachment");
-        mExpandedHeightResize = (S32)atoi(expanded_height_resize_str.c_str());
+        mExpandedHeightResize = static_cast<S32>(std::strtol(expanded_height_resize_str.c_str(), nullptr, 10));
 
         mAttachmentPanel->setVisible(true);
     }
@@ -567,16 +567,16 @@ void LLGroupNoticeNotificationListItem::close()
     // The group notice dialog may be an inventory offer.
     // If it has an inventory save button and that button is still enabled
     // Then we need to send the inventory declined message
-    if (mInventoryOffer != NULL)
+    if (mInventoryOffer != nullptr)
     {
         mInventoryOffer->forceResponse(IOR_DECLINE);
-        mInventoryOffer = NULL;
+        mInventoryOffer = nullptr;
     }
 }
 
 void LLGroupNoticeNotificationListItem::onClickAttachment()
 {
-    if (mInventoryOffer != NULL) {
+    if (mInventoryOffer != nullptr) {
         static const LLUIColor textColor = LLUIColorTable::instance().getColor(
             "GroupNotifyDimmedTextColor");
         mAttachmentTextBox->setColor(textColor);
@@ -587,7 +587,7 @@ void LLGroupNoticeNotificationListItem::onClickAttachment()
             LLNotifications::instance().add("AttachmentSaved", LLSD(), LLSD());
         }
         mInventoryOffer->forceResponse(IOR_ACCEPT);
-        mInventoryOffer = NULL;
+        mInventoryOffer = nullptr;
     }
 }
 
@@ -610,7 +610,7 @@ bool LLGroupNoticeNotificationListItem::isAttachmentOpenable(LLAssetType::EType 
 
 LLTransactionNotificationListItem::LLTransactionNotificationListItem(const Params& p)
     : LLNotificationListItem(p),
-    mAvatarIcon(NULL)
+    mAvatarIcon(nullptr)
 {
     buildFromFile("panel_notification_list_item.xml");
 }
@@ -691,7 +691,7 @@ bool LLTransactionNotificationListItem::postBuild()
 
 LLSystemNotificationListItem::LLSystemNotificationListItem(const Params& p)
     : LLNotificationListItem(p),
-    mSystemNotificationIcon(NULL),
+    mSystemNotificationIcon(nullptr),
     mIsCaution(false)
 {
     buildFromFile("panel_notification_list_item.xml");

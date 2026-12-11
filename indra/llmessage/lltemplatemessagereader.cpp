@@ -43,8 +43,8 @@
 LLTemplateMessageReader::LLTemplateMessageReader(message_template_number_map_t&
                                                  number_template_map) :
     mReceiveSize(0),
-    mCurrentRMessageTemplate(NULL),
-    mCurrentRMessageData(NULL),
+    mCurrentRMessageTemplate(nullptr),
+    mCurrentRMessageData(nullptr),
     mMessageNumbers(number_template_map)
 {
 }
@@ -53,16 +53,16 @@ LLTemplateMessageReader::LLTemplateMessageReader(message_template_number_map_t&
 LLTemplateMessageReader::~LLTemplateMessageReader()
 {
     delete mCurrentRMessageData;
-    mCurrentRMessageData = NULL;
+    mCurrentRMessageData = nullptr;
 }
 
 //virtual
 void LLTemplateMessageReader::clearMessage()
 {
     mReceiveSize = -1;
-    mCurrentRMessageTemplate = NULL;
+    mCurrentRMessageTemplate = nullptr;
     delete mCurrentRMessageData;
-    mCurrentRMessageData = NULL;
+    mCurrentRMessageData = nullptr;
 }
 
 void LLTemplateMessageReader::getData(const char *blockname, const char *varname, void *datap, S32 size, S32 blocknum, S32 max_size)
@@ -606,11 +606,13 @@ bool LLTemplateMessageReader::decodeData(const U8* buffer, const LLHost& sender 
             return false;
         }
 
-        LLMsgBlkData* cur_data_block = NULL;
+        LLMsgBlkData* cur_data_block = nullptr;
         // <FS:Beq> Tracy Message processing
 		LL_DEBUGS("LLMessage") << "Processing " << mbci->mName << " with " << repeat_number << " repetitions" << LL_ENDL;
 		#ifdef TRACY_ENABLE
-		strncpy(msgstr, mbci->mName, 35);
+		const size_t msg_len = llmin(std::strlen(mbci->mName), sizeof(msgstr) - 1);
+		std::memcpy(msgstr, mbci->mName, msg_len);
+		std::memset(msgstr + msg_len, 0, sizeof(msgstr) - msg_len);
 		LL_PROFILE_ZONE_TEXT(msgstr, 35);
 		#endif        
         // </FS:Beq>
@@ -847,7 +849,7 @@ bool LLTemplateMessageReader::isUdpBanned() const
 //virtual
 void LLTemplateMessageReader::copyToBuilder(LLMessageBuilder& builder) const
 {
-    if(NULL == mCurrentRMessageTemplate)
+    if(nullptr == mCurrentRMessageTemplate)
     {
         return;
     }

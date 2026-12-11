@@ -66,9 +66,9 @@ public:
     {
         if (strings.size() != 4) return false;
         LLUUID classified_id(strings[0]);
-        S32 teleport_clicks = atoi(strings[1].c_str());
-        S32 map_clicks = atoi(strings[2].c_str());
-        S32 profile_clicks = atoi(strings[3].c_str());
+        S32 teleport_clicks = static_cast<S32>(std::strtol(strings[1].c_str(), nullptr, 10));
+        S32 map_clicks = static_cast<S32>(std::strtol(strings[2].c_str(), nullptr, 10));
+        S32 profile_clicks = static_cast<S32>(std::strtol(strings[3].c_str(), nullptr, 10));
 
         LLPanelClassifiedInfo::setClickThrough(
             classified_id, teleport_clicks, map_clicks, profile_clicks, false);
@@ -85,8 +85,8 @@ static LLDispatchClassifiedClickThrough sClassifiedClickThrough;
 LLPanelClassifiedInfo::LLPanelClassifiedInfo()
  : LLPanel()
  , mInfoLoaded(false)
- , mScrollingPanel(NULL)
- , mScrollContainer(NULL)
+ , mScrollingPanel(nullptr)
+ , mScrollContainer(nullptr)
  , mScrollingPanelMinHeight(0)
  , mScrollingPanelWidth(0)
  , mSnapshotStreched(false)
@@ -96,7 +96,7 @@ LLPanelClassifiedInfo::LLPanelClassifiedInfo()
  , mTeleportClicksNew(0)
  , mMapClicksNew(0)
  , mProfileClicksNew(0)
- , mSnapshotCtrl(NULL)
+ , mSnapshotCtrl(nullptr)
 {
     sAllPanels.push_back(this);
 }

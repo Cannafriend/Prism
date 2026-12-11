@@ -27,6 +27,7 @@
  */
 
 #include "linden_common.h"
+#include "llrand.h"
 #include "llsd.h"
 #include "llsdserialize.h"
 
@@ -41,7 +42,7 @@
 
 void set_random_inventory_metadata(LLInventoryObject* obj)
 {
-    S32 extra = rand() % 4;
+    S32 extra = ll_rand(4);
     switch (extra)
     {
     case 0:
@@ -86,10 +87,10 @@ LLPointer<LLInventoryItem> create_random_inventory_item()
     perm.initMasks(PERM_ALL, PERM_ALL, PERM_COPY, PERM_COPY, PERM_MODIFY | PERM_COPY);
     LLUUID asset_id;
     asset_id.generate();
-    S32 price = rand();
+    S32 price = ll_rand();
     LLSaleInfo sale_info(LLSaleInfo::FS_COPY, price);
-    U32 flags = rand();
-    S32 creation = (S32)time(NULL);
+    U32 flags = static_cast<U32>(ll_rand());
+    S32 creation = (S32)time(nullptr);
 
     LLPointer<LLInventoryItem> item = new LLInventoryItem(
         item_id,
@@ -220,12 +221,12 @@ namespace tut
         std::string new_desc = "SecondLife Testing";
         src->setDescription(new_desc);
 
-        S32 new_price = rand();
+        S32 new_price = ll_rand();
         LLSaleInfo new_sale_info(LLSaleInfo::FS_COPY, new_price);
         src->setSaleInfo(new_sale_info);
 
-        U32 new_flags = rand();
-        S32 new_creation = (S32)time(NULL);
+        U32 new_flags = static_cast<U32>(ll_rand());
+        S32 new_creation = (S32)time(nullptr);
 
         LLPermissions new_perm;
 
@@ -291,12 +292,12 @@ namespace tut
         std::string new_desc = "SecondLife Testing";
         src->setDescription(new_desc);
 
-        S32 new_price = rand();
+        S32 new_price = ll_rand();
         LLSaleInfo new_sale_info(LLSaleInfo::FS_COPY, new_price);
         src->setSaleInfo(new_sale_info);
 
-        U32 new_flags = rand();
-        S32 new_creation = (S32)time(NULL);
+        U32 new_flags = static_cast<U32>(ll_rand());
+        S32 new_creation = (S32)time(nullptr);
 
         LLPermissions new_perm;
 

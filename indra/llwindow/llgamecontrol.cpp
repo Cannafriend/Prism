@@ -27,6 +27,7 @@
 #include "llgamecontrol.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <unordered_map>
 
 #include "SDL3/SDL.h"
@@ -1897,7 +1898,7 @@ namespace
         // Numeric fallback for the higher buttons (e.g. "BUTTON_21").
         if (LLStringUtil::startsWith(name, "BUTTON_"))
         {
-            S32 index = atoi(name.substr(7).c_str());
+            S32 index = static_cast<S32>(std::strtol(name.substr(7).c_str(), nullptr, 10));
             if (index > 0 && index < LLGameControl::NUM_BUTTONS)
             {
                 return LLGameControl::InputChannel(LLGameControl::InputChannel::TYPE_BUTTON, (U8)index);
@@ -3988,7 +3989,7 @@ LLGameControl::InputChannel LLGameControl::getChannelByName(const std::string& n
     {
         channel.mType = LLGameControl::InputChannel::Type::TYPE_AXIS;
         // Decimal postfix is only one character
-        channel.mIndex = atoi(name.substr(5, 1).c_str());
+        channel.mIndex = static_cast<U8>(std::strtol(name.substr(5, 1).c_str(), nullptr, 10));
         // AXIS_n can have an optional +/- at index 6
         // Assume positive axis when sign not provided
         channel.mSign = name.back() == '-' ? -1 : 1;
@@ -3997,7 +3998,7 @@ LLGameControl::InputChannel LLGameControl::getChannelByName(const std::string& n
     {
         channel.mType = LLGameControl::InputChannel::Type::TYPE_BUTTON;
         // Decimal postfix is only one or two characters
-        channel.mIndex = atoi(name.substr(7).c_str());
+        channel.mIndex = static_cast<U8>(std::strtol(name.substr(7).c_str(), nullptr, 10));
     }
 
     return channel;
