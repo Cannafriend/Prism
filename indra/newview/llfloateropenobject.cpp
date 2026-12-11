@@ -54,7 +54,7 @@
 
 LLFloaterOpenObject::LLFloaterOpenObject(const LLSD& key)
 :   LLFloater(key),
-    mPanelInventoryObject(NULL),
+    mPanelInventoryObject(nullptr),
     mDirty(true)
 {
     // <FS:Ansariel> Cinder's fly-out button
@@ -212,7 +212,7 @@ void LLFloaterOpenObject::callbackCreateInventoryCategory(const LLUUID& category
     if (!success)
     {
         delete wear_data;
-        wear_data = NULL;
+        wear_data = nullptr;
 
         LLNotificationsUtil::add("OpenObjectCannotCopy");
     }

@@ -30,10 +30,10 @@
 
 LLFloaterSearchReplace::LLFloaterSearchReplace(const LLSD& sdKey)
     : LLFloater(sdKey)
-    , m_pSearchEditor(NULL)
-    , m_pReplaceEditor(NULL)
-    , m_pCaseInsensitiveCheck(NULL)
-    , m_pSearchUpCheck(NULL)
+    , m_pSearchEditor(nullptr)
+    , m_pReplaceEditor(nullptr)
+    , m_pCaseInsensitiveCheck(nullptr)
+    , m_pSearchUpCheck(nullptr)
 {
 }
 
@@ -46,7 +46,7 @@ bool LLFloaterSearchReplace::postBuild()
     m_pSearchEditor = getChild<LLLineEditor>("search_text");
     m_pSearchEditor->setCommitCallback(boost::bind(&LLFloaterSearchReplace::onSearchClick, this));
     m_pSearchEditor->setCommitOnFocusLost(false);
-    m_pSearchEditor->setKeystrokeCallback(boost::bind(&LLFloaterSearchReplace::refreshHighlight, this), NULL);
+    m_pSearchEditor->setKeystrokeCallback(boost::bind(&LLFloaterSearchReplace::refreshHighlight, this), nullptr);
     m_pReplaceEditor = getChild<LLLineEditor>("replace_text");
 
     m_pCaseInsensitiveCheck = getChild<LLCheckBoxCtrl>("case_text");
@@ -140,9 +140,9 @@ LLFloaterSearchReplace* LLFloaterSearchReplace::show(LLTextEditor* pEditor)
 {
     LLFloaterSearchReplace* pSelf = LLFloaterReg::getTypedInstance<LLFloaterSearchReplace>("search_replace");
     if ( (!pSelf) || (!pEditor) )
-        return NULL;
+        return nullptr;
 
-    LLFloater *pDependeeNew = NULL, *pDependeeOld = pSelf->getDependee();
+    LLFloater *pDependeeNew = nullptr, *pDependeeOld = pSelf->getDependee();
     LLView* pView = pEditor->getParent();
     while (pView)
     {

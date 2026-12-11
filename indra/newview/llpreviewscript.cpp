@@ -273,12 +273,12 @@ protected:
         void onSearchBoxCommit();
 };
 
-LLFloaterScriptSearch* LLFloaterScriptSearch::sInstance = NULL;
+LLFloaterScriptSearch* LLFloaterScriptSearch::sInstance = nullptr;
 
 LLFloaterScriptSearch::LLFloaterScriptSearch(LLScriptEdCore* editor_core)
 :   LLFloater(LLSD()),
-    mSearchBox(NULL),
-    mReplaceBox(NULL),
+    mSearchBox(nullptr),
+    mReplaceBox(nullptr),
     mEditorCore(editor_core)
 {
     buildFromFile("floater_script_search.xml");
@@ -341,7 +341,7 @@ void LLFloaterScriptSearch::show(LLScriptEdCore* editor_core)
 
 LLFloaterScriptSearch::~LLFloaterScriptSearch()
 {
-    sInstance = NULL;
+    sInstance = nullptr;
 }
 
 // static
@@ -474,22 +474,22 @@ LLScriptEdCore::LLScriptEdCore(
     :
     LLPanel(),
     mSampleText(sample),
-    mEditor( NULL ),
+    mEditor( nullptr ),
     mLoadCallback( load_callback ),
     mSaveCallback( save_callback ),
     mSearchReplaceCallback( search_replace_callback ),
     mUserdata( userdata ),
     mForceClose( false ),
-    mLastHelpToken(NULL),
+    mLastHelpToken(nullptr),
     mLiveHelpHistorySize(0),
     mEnableSave(false),
     mLive(live),
     mContainer(container),
     // <FS:CR> FIRE-10606, patch by Sei Lisa
-    mLSLProc(NULL),
-    mPostEditor(NULL),
-    mCurrentEditor(NULL),
-    mPreprocTab(NULL),
+    mLSLProc(nullptr),
+    mPostEditor(nullptr),
+    mCurrentEditor(nullptr),
+    mPreprocTab(nullptr),
     // </FS:CR>
     mCompiling(false), //<FS:KC> Compile indicators, recompile button
     // <FS:Ansariel> FIRE-20818: User-selectable font and size for script editor
@@ -514,7 +514,7 @@ LLScriptEdCore::LLScriptEdCore(
         setXMLFilename("panel_script_ed.xml");
     }
     // NaCl End
-    llassert_always(mContainer != NULL);
+    llassert_always(mContainer != nullptr);
 }
 
 LLScriptEdCore::~LLScriptEdCore()
@@ -1307,7 +1307,7 @@ void LLScriptEdCore::updateDynamicHelp(bool immediate)
         return;
     }
 
-    LLTextSegmentPtr segment = NULL;
+    LLTextSegmentPtr segment = nullptr;
     std::vector<LLTextSegmentPtr> selected_segments;
     mEditor->getSelectedSegments(selected_segments);
     LLKeywordToken* token;
@@ -1547,7 +1547,7 @@ void LLScriptEdCore::onBtnDynamicHelp()
         help_combo->sortByName();
 
         // re-initialize help variables
-        mLastHelpToken = NULL;
+        mLastHelpToken = nullptr;
         mLiveHelpHandle = live_help_floater->getHandle();
         mLiveHelpHistorySize = 0;
     }
@@ -1602,7 +1602,7 @@ void LLScriptEdCore::onCheckLock(LLUICtrl* ctrl, void* userdata)
     // clear out token any time we lock the frame, so we will refresh web page immediately when unlocked
     gSavedSettings.setBOOL("ScriptHelpFollowsCursor", ctrl->getValue().asBoolean());
 
-    corep->mLastHelpToken = NULL;
+    corep->mLastHelpToken = nullptr;
 }
 
 // static
@@ -1770,7 +1770,7 @@ void LLScriptEdCore::openInExternalEditor()
         if (mContainer->mLiveFile && mContainer->mLiveFile->filename() != filename)
         { // The name may have changed if we changed the type of script being edited.
             delete mContainer->mLiveFile;
-            mContainer->mLiveFile = NULL;
+            mContainer->mLiveFile = nullptr;
         }
         // Start watching file changes.
         if (!mContainer->mLiveFile)
@@ -1881,7 +1881,7 @@ void LLScriptEdCore::deleteBridges()
     {
         eandc = mBridges.at(i);
         delete eandc;
-        mBridges[i] = NULL;
+        mBridges[i] = nullptr;
     }
     mBridges.clear();
 }
@@ -2482,7 +2482,7 @@ LLPreviewLSL::LLPreviewLSL(const LLSD& key )
 LLPreviewLSL::~LLPreviewLSL()
 {
     delete mItemObserver;
-    mItemObserver = NULL;
+    mItemObserver = nullptr;
 }
 
 // virtual

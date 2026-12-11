@@ -59,7 +59,7 @@ LLVOAvatar* LLNearbyVoiceModeration::getVOAvatarFromId(const LLUUID& agent_id)
     }
     else
     {
-        return NULL;
+        return nullptr;
     }
 }
 

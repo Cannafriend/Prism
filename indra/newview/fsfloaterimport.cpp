@@ -399,7 +399,7 @@ void FSFloaterImport::processPrim(LLSD& prim)
             {
                 LL_WARNS("export") << "Unable to load gesture " << asset_id << LL_ENDL;
                 delete gesture;
-                gesture = NULL;
+                gesture = nullptr;
                 break;
             }
 
@@ -1120,7 +1120,7 @@ void FSFloaterImport::postLink()
         // all done
         mCreatingActive = false;
         LL_DEBUGS("import") << "Finished with " << mLinkset << " linksets and " << mObject << " prims in last linkset" << LL_ENDL;
-        mObjectSelection = NULL;
+        mObjectSelection = nullptr;
         getChild<LLTextBox>("file_status_text")->setText(getString("file_status_done"));
     }
     else
@@ -1588,7 +1588,7 @@ void FSFloaterImport::onAssetUploadComplete(const LLUUID& uuid, void* userdata, 
                         msg->addU8Fast(_PREHASH_AggregatePermNextOwner, (U8)LLAggregatePermissions::AP_EMPTY);
                         msg->addU8Fast(_PREHASH_AggregatePermInventory, (U8)LLAggregatePermissions::AP_EMPTY);
                         msg->addS32Fast(_PREHASH_TransactionType, TRANS_UPLOAD_CHARGE);
-                        msg->addStringFast(_PREHASH_Description, NULL);
+                        msg->addStringFast(_PREHASH_Description, nullptr);
                         msg->sendReliable(region->getHost());
                     }
                 }

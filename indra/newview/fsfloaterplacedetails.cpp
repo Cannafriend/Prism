@@ -185,8 +185,8 @@ private:
 
 FSFloaterPlaceDetails::FSFloaterPlaceDetails(const LLSD& seed)
     : LLFloater(seed),
-    mPanelLandmarkInfo(NULL),
-    mPanelPlaceInfo(NULL),
+    mPanelLandmarkInfo(nullptr),
+    mPanelPlaceInfo(nullptr),
     mIsInEditMode(false),
     mIsInCreateMode(false),
     mGlobalPos(),
@@ -239,7 +239,7 @@ bool FSFloaterPlaceDetails::postBuild()
     getChild<LLButton>("close_btn")->setClickedCallback(boost::bind(&FSFloaterPlaceDetails::onCloseButtonClicked, this));
 
     LLLineEditor* title_editor = mPanelLandmarkInfo->getChild<LLLineEditor>("title_editor");
-    title_editor->setKeystrokeCallback(boost::bind(&FSFloaterPlaceDetails::onEditButtonClicked, this), NULL);
+    title_editor->setKeystrokeCallback(boost::bind(&FSFloaterPlaceDetails::onEditButtonClicked, this), nullptr);
 
     LLTextEditor* notes_editor = mPanelLandmarkInfo->getChild<LLTextEditor>("notes_editor");
     notes_editor->setKeystrokeCallback(boost::bind(&FSFloaterPlaceDetails::onEditButtonClicked, this));
@@ -806,7 +806,7 @@ void FSFloaterPlaceDetails::onOverflowMenuItemClicked(const LLSD& param)
                                     mItem->getUUID(),
                                     favorites_id,
                                     std::string(),
-                                    LLPointer<LLInventoryCallback>(NULL));
+                                    LLPointer<LLInventoryCallback>(nullptr));
                 LL_INFOS() << "Copied inventory item #" << mItem->getUUID() << " to favorites." << LL_ENDL;
             }
         }

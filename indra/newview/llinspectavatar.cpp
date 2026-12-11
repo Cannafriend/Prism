@@ -243,7 +243,7 @@ LLInspectAvatar::LLInspectAvatar(const LLSD& sd)
 :   LLInspect( LLSD() ),    // single_instance, doesn't really need key
     mAvatarID(),            // set in onOpen()  *Note: we used to show partner's name but we dont anymore --angela 3rd Dec*
     mAvatarName(),
-    mPropertiesRequest(NULL),
+    mPropertiesRequest(nullptr),
     mAvatarNameCacheConnection()
 {
     // <FS:Ansariel> Undo CHUI-90 and make avatar inspector useful again
@@ -298,7 +298,7 @@ LLInspectAvatar::~LLInspectAvatar()
     // clean up any pending requests so they don't call back into a deleted
     // view
     delete mPropertiesRequest;
-    mPropertiesRequest = NULL;
+    mPropertiesRequest = nullptr;
 
     LLTransientFloaterMgr::getInstance()->removeControlView(this);
 }
@@ -402,7 +402,7 @@ void LLInspectAvatar::requestUpdate()
 
     // <FS:Ansariel> Undo CHUI-90 and make avatar inspector useful again
     // You can't re-add someone as a friend if they are already your friend
-    bool is_friend = LLAvatarTracker::instance().getBuddyInfo(mAvatarID) != NULL;
+    bool is_friend = LLAvatarTracker::instance().getBuddyInfo(mAvatarID) != nullptr;
     bool is_self = (mAvatarID == gAgentID);
     if (is_self)
     {
@@ -465,7 +465,7 @@ void LLInspectAvatar::processAvatarData(LLAvatarData* data)
 
     // Delete the request object as it has been satisfied
     delete mPropertiesRequest;
-    mPropertiesRequest = NULL;
+    mPropertiesRequest = nullptr;
 }
 
 void LLInspectAvatar::updateVolumeSlider()

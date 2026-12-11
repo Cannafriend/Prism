@@ -922,7 +922,7 @@ namespace action_give_inventory
     static LLInventoryPanel* get_outfit_editor_inventory_panel()
     {
         LLPanelOutfitEdit* panel_outfit_edit = dynamic_cast<LLPanelOutfitEdit*>(LLFloaterSidePanelContainer::getPanel("appearance", "panel_outfit_edit"));
-        if (NULL == panel_outfit_edit) return NULL;
+        if (nullptr == panel_outfit_edit) return nullptr;
 
         LLInventoryPanel* inventory_panel = panel_outfit_edit->findChild<LLInventoryPanel>("folder_view");
         return inventory_panel;
@@ -978,7 +978,7 @@ namespace action_give_inventory
     return acceptable;
     }
 
-    static bool is_give_inventory_acceptable(LLInventoryPanel* panel = NULL)
+    static bool is_give_inventory_acceptable(LLInventoryPanel* panel = nullptr)
     {
         // check selection in the panel
         std::set<LLUUID> inventory_selected_uuids = LLAvatarActions::getInventorySelectedUUIDs(panel);
@@ -1005,13 +1005,13 @@ namespace action_give_inventory
         for (std::set<LLUUID>::const_iterator it = inventory_selected_uuids.begin(); ; )
         {
             LLViewerInventoryCategory* inv_cat = gInventory.getCategory(*it);
-            if (NULL != inv_cat)
+            if (nullptr != inv_cat)
             {
                 items_string = inv_cat->getName();
                 break;
             }
             LLViewerInventoryItem* inv_item = gInventory.getItem(*it);
-            if (NULL != inv_item)
+            if (nullptr != inv_item)
             {
                 items_string.append(inv_item->getName());
             }
@@ -1176,7 +1176,7 @@ namespace action_give_inventory
         for ( ; it != inventory_selected_uuids.end() && folders_count <=1 ; ++it)
         {
             LLViewerInventoryCategory* inv_cat = gInventory.getCategory(*it);
-            if (NULL != inv_cat)
+            if (nullptr != inv_cat)
             {
                 folders_count++;
             }
@@ -1194,7 +1194,7 @@ namespace action_give_inventory
         LLNotificationsUtil::add(notification, substitutions, LLSD(), boost::bind(&give_inventory_cb, _1, _2, inventory_selected_uuids));
     }
 
-    static void give_inventory(const uuid_vec_t& avatar_uuids, const std::vector<LLAvatarName> avatar_names, LLInventoryPanel* panel = NULL)
+    static void give_inventory(const uuid_vec_t& avatar_uuids, const std::vector<LLAvatarName> avatar_names, LLInventoryPanel* panel = nullptr)
     {
         llassert(avatar_names.size() == avatar_uuids.size());
         std::set<LLUUID> inventory_selected_uuids = LLAvatarActions::getInventorySelectedUUIDs(panel);;
@@ -1914,7 +1914,7 @@ void LLAvatarActions::requestFriendship(const LLUUID& target_id, const std::stri
 //static
 bool LLAvatarActions::isFriend(const LLUUID& id)
 {
-    return ( NULL != LLAvatarTracker::instance().getBuddyInfo(id) );
+    return ( nullptr != LLAvatarTracker::instance().getBuddyInfo(id) );
 }
 
 // static
@@ -2022,7 +2022,7 @@ bool getRegionAndPosGlobalFromAgentID(const LLUUID& idAgent, const LLViewerRegio
             *ppRegion = pAvatarObj->getRegion();
         if (pPosGlobal)
             *pPosGlobal = pAvatarObj->getPositionGlobal();
-        return (pAvatarObj->isAvatar()) && (NULL != pAvatarObj->getRegion());
+        return (pAvatarObj->isAvatar()) && (nullptr != pAvatarObj->getRegion());
     }
 
     // Walk over each region we're connected to and try finding the agent on one of them
@@ -2039,7 +2039,7 @@ bool getRegionAndPosGlobalFromAgentID(const LLUUID& idAgent, const LLViewerRegio
                     *ppRegion = pRegion;
                 if (pPosGlobal)
                     *pPosGlobal = unpackLocalToGlobalPosition(pRegion->mMapAvatars.at(idxRegionAgent), pRegion->getOriginGlobal(), pRegion->getWidthScaleFactor());
-                return (NULL != pRegion);
+                return (nullptr != pRegion);
             }
         }
     }
@@ -2051,13 +2051,13 @@ bool getRegionAndPosGlobalFromAgentID(const LLUUID& idAgent, const LLViewerRegio
 // static - Checked: 2010-12-03 (Catznip-2.4.0g) | Added: Catznip-2.4.0g
 inline bool getRegionFromAgentID(const LLUUID& idAgent, const LLViewerRegion** ppRegion)
 {
-    return getRegionAndPosGlobalFromAgentID(idAgent, ppRegion, NULL);
+    return getRegionAndPosGlobalFromAgentID(idAgent, ppRegion, nullptr);
 }
 
 // static - Checked: 2010-12-03 (Catznip-2.4.0g) | Added: Catznip-2.4.0g
 inline bool getPosGlobalFromAgentID(const LLUUID& idAgent, LLVector3d& posGlobal)
 {
-    return getRegionAndPosGlobalFromAgentID(idAgent, NULL, &posGlobal);
+    return getRegionAndPosGlobalFromAgentID(idAgent, nullptr, &posGlobal);
 }
 
 // static - Checked: 2010-12-03 (Catznip-2.4.0g) | Added: Catznip-2.4.0g
@@ -2077,7 +2077,7 @@ bool LLAvatarActions::canLandFreezeOrEjectMultiple(uuid_vec_t& idAgents, bool fF
     uuid_vec_t::iterator itAgent = idAgents.begin(); bool fCanFreeze = false;
     while ( (itAgent != idAgents.end()) && ((fFilter) || (!fCanFreeze)) )
     {
-        const LLViewerRegion* pRegion = NULL; LLVector3d posGlobal;
+        const LLViewerRegion* pRegion = nullptr; LLVector3d posGlobal;
         if (getRegionAndPosGlobalFromAgentID(*itAgent, &pRegion, &posGlobal))
         {
             // NOTE: we actually don't always need the parcel, but attempting to get it now will help with setting fBanEnabled when ejecting
@@ -2162,7 +2162,7 @@ bool LLAvatarActions::callbackLandEject(const LLSD& notification, const LLSD& re
         const LLSD& idAgents = notification["payload"]["ids"];
         for (LLSD::array_const_iterator itAgent = idAgents.beginArray(); itAgent != idAgents.endArray(); ++itAgent)
         {
-            const LLUUID idAgent = itAgent->asUUID(); const LLViewerRegion* pAgentRegion = NULL;
+            const LLUUID idAgent = itAgent->asUUID(); const LLViewerRegion* pAgentRegion = nullptr;
             if (getRegionFromAgentID(idAgent, &pAgentRegion))
             {
                 // This is tricky. It is similar to say if it is not an 'Eject' button, and it is also not an 'Cancel' button,
@@ -2234,7 +2234,7 @@ bool LLAvatarActions::callbackLandFreeze(const LLSD& notification, const LLSD& r
         const LLSD& idAgents = notification["payload"]["ids"];
         for (LLSD::array_const_iterator itAgent = idAgents.beginArray(); itAgent != idAgents.endArray(); ++itAgent)
         {
-            const LLUUID idAgent = itAgent->asUUID(); const LLViewerRegion* pAgentRegion = NULL;
+            const LLUUID idAgent = itAgent->asUUID(); const LLViewerRegion* pAgentRegion = nullptr;
             if (getRegionFromAgentID(idAgent, &pAgentRegion))
             {
                 gMessageSystem->newMessage("FreezeUser");
@@ -2274,7 +2274,7 @@ void sendEstateOwnerMessage(const LLViewerRegion* pRegion, const std::string& re
         if(strings.empty())
         {
             gMessageSystem->nextBlock("ParamList");
-            gMessageSystem->addString("Parameter", NULL);
+            gMessageSystem->addString("Parameter", nullptr);
         }
         else
         {
@@ -2307,7 +2307,7 @@ bool LLAvatarActions::canEstateKickOrTeleportHomeMultiple(uuid_vec_t& idAgents, 
     uuid_vec_t::iterator itAgent = idAgents.begin(); bool fCanKick = false;
     while ( (itAgent != idAgents.end()) && ((fFilter) || (!fCanKick)) )
     {
-        const LLViewerRegion* pRegion = NULL;
+        const LLViewerRegion* pRegion = nullptr;
         if ( (getRegionFromAgentID(*itAgent, &pRegion)) && ((pRegion->getOwner() == gAgent.getID()) || (pRegion->isEstateManager())) )
         {
             fCanKick = true;
@@ -2372,7 +2372,7 @@ bool LLAvatarActions::callbackEstateKick(const LLSD& notification, const LLSD& r
         const LLSD& idAgents = notification["payload"]["ids"];
         for (LLSD::array_const_iterator itAgent = idAgents.beginArray(); itAgent != idAgents.endArray(); ++itAgent)
         {
-            const LLViewerRegion* pRegion = NULL;
+            const LLViewerRegion* pRegion = nullptr;
             if (getRegionFromAgentID(itAgent->asUUID(), &pRegion))
             {
                 strings_t strings;
@@ -2434,7 +2434,7 @@ bool LLAvatarActions::callbackEstateTeleportHome(const LLSD& notification, const
         const LLSD& idAgents = notification["payload"]["ids"];
         for (LLSD::array_const_iterator itAgent = idAgents.beginArray(); itAgent != idAgents.endArray(); ++itAgent)
         {
-            const LLViewerRegion* pRegion = NULL;
+            const LLViewerRegion* pRegion = nullptr;
             if (getRegionFromAgentID(itAgent->asUUID(), &pRegion))
             {
                 strings_t strings;

@@ -50,7 +50,7 @@ bool gUdpDispatchWasCalled = false;
 bool LLTemplateMessageReader::readMessage(const U8* data,class LLHost const &)
 {
     gUdpDispatchWasCalled = true;
-    strcpy(gUdpDispatchedData, reinterpret_cast<const char*>(data));
+    snprintf(gUdpDispatchedData, sizeof(gUdpDispatchedData), "%s", reinterpret_cast<const char*>(data));
     return  true;
 }
 
@@ -69,8 +69,9 @@ const LLHost& LLMessageSystem::getSender() const
 const char* gBinaryTemplateData = "BINARYTEMPLATEDATA";
 void fillVector(std::vector<U8>& vector_data, const char* data)
 {
-    vector_data.resize(strlen(data) + 1);
-    strcpy(reinterpret_cast<char*>(&vector_data[0]), data);
+    const size_t len = strlen(data) + 1;
+    vector_data.resize(len);
+    memcpy(vector_data.data(), data, len);
 }
 
 namespace tut
@@ -108,7 +109,7 @@ namespace tut
     template<> template<>
     void object::test<1>()
     {
-        LLTemplateMessageReader* pReader = NULL;
+        LLTemplateMessageReader* pReader = nullptr;
         LLTemplateMessageDispatcher t(*pReader);
         t.dispatch(mMessageName, mMessage, mResponsePtr);
         ensure(! gUdpDispatchWasCalled);
@@ -119,7 +120,7 @@ namespace tut
     template<> template<>
     void object::test<2>()
     {
-        LLTemplateMessageReader* pReader = NULL;
+        LLTemplateMessageReader* pReader = nullptr;
         LLTemplateMessageDispatcher t(*pReader);
         gValidateMessage = true;
         std::vector<U8> vector_data;
@@ -133,7 +134,7 @@ namespace tut
     template<> template<>
     void object::test<3>()
     {
-        LLTemplateMessageReader* pReader = NULL;
+        LLTemplateMessageReader* pReader = nullptr;
         LLTemplateMessageDispatcher t(*pReader);
         std::vector<U8> vector_data;
         fillVector(vector_data, gBinaryTemplateData);
@@ -147,7 +148,7 @@ namespace tut
     template<> template<>
     void object::test<4>()
     {
-        LLTemplateMessageReader* pReader = NULL;
+        LLTemplateMessageReader* pReader = nullptr;
         LLTemplateMessageDispatcher t(*pReader);
         gValidateMessage = true;
         std::vector<U8> vector_data;

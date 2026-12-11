@@ -1548,7 +1548,7 @@ bool FSFloaterPoser::havePermissionToAnimateAvatar(LLVOAvatar* avatar) const
     {
         LLControlAvatar*      control_av     = dynamic_cast<LLControlAvatar*>(avatar);
         const LLVOVolume*     rootVolume     = control_av->mRootVolp;
-        const LLViewerObject* rootEditObject = (rootVolume) ? rootVolume->getRootEdit() : NULL;
+        const LLViewerObject* rootEditObject = (rootVolume) ? rootVolume->getRootEdit() : nullptr;
         if (!rootEditObject)
             return false;
 

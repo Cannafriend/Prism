@@ -156,8 +156,8 @@ LLLocalMeshImportDAE::loadFile_return LLLocalMeshImportDAE::loadFile(const std::
     scene_transform_base = rotation;
     scene_transform_base.condition();
 
-    size_t mesh_amount = collada_db->getElementCount(NULL, COLLADA_TYPE_MESH);
-    size_t skin_amount = collada_db->getElementCount(NULL, COLLADA_TYPE_SKIN);
+    size_t mesh_amount = collada_db->getElementCount(nullptr, COLLADA_TYPE_MESH);
+    size_t skin_amount = collada_db->getElementCount(nullptr, COLLADA_TYPE_SKIN);
 
     if (mesh_amount == 0)
     {
@@ -178,7 +178,7 @@ LLLocalMeshImportDAE::loadFile_return LLLocalMeshImportDAE::loadFile(const std::
         pushLog("DAE Importer", "Parsing object number " + std::to_string(mesh_index));
 
         daeElement* mesh_current_elem = nullptr;
-        collada_db->getElement(&mesh_current_elem, static_cast<daeInt>(mesh_index), NULL, COLLADA_TYPE_MESH);
+        collada_db->getElement(&mesh_current_elem, static_cast<daeInt>(mesh_index), nullptr, COLLADA_TYPE_MESH);
         domMesh* mesh_current = daeSafeCast<domMesh>(mesh_current_elem);
         if (!mesh_current)
         {
@@ -260,7 +260,7 @@ LLLocalMeshImportDAE::loadFile_return LLLocalMeshImportDAE::loadFile(const std::
         pushLog("DAE Importer", "Parsing skin number " + std::to_string(skin_index));
 
         daeElement* skin_current_elem = nullptr;
-        collada_db->getElement(&skin_current_elem, static_cast<daeInt>(skin_index), NULL, COLLADA_TYPE_SKIN);
+        collada_db->getElement(&skin_current_elem, static_cast<daeInt>(skin_index), nullptr, COLLADA_TYPE_SKIN);
         domSkin* skin_current = daeSafeCast<domSkin>(skin_current_elem);
         if (!skin_current)
         {
@@ -543,7 +543,7 @@ bool LLLocalMeshImportDAE::processSkin(daeDatabase* collada_db, daeElement* coll
     pushLog("DAE Importer", "Preparing to process skeleton[s]...");
 
     // try to find a regular skeleton
-    size_t skeleton_count = collada_db->getElementCount(NULL, "skeleton");
+    size_t skeleton_count = collada_db->getElementCount(nullptr, "skeleton");
     std::vector<domInstance_controller::domSkeleton*> skeletons;
 
     JointTransformMap joint_transforms;

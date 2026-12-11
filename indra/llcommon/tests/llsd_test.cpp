@@ -807,7 +807,7 @@ namespace tut
         // make sure that assignment of char* NULL in a string does not crash.
     {
         LLSD v;
-        v = (const char*)NULL;
+        v = (const char*)nullptr;
         ensure("type is a string", v.isString());
     }
 

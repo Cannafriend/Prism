@@ -541,7 +541,7 @@ bool FSVirtualTrackpad::handleMouseUp(S32 x, S32 y, MASK mask)
 {
     if (hasMouseCapture())
     {
-        gFocusMgr.setMouseCapture(NULL);
+        gFocusMgr.setMouseCapture(nullptr);
         mHeldDownControlBefore = false;
         make_ui_sound("UISndClickRelease");
     }
@@ -569,7 +569,7 @@ bool FSVirtualTrackpad::handleRightMouseUp(S32 x, S32 y, MASK mask)
     if (hasMouseCapture())
     {
         mDoingPinchMode = false;
-        gFocusMgr.setMouseCapture(NULL);
+        gFocusMgr.setMouseCapture(nullptr);
 
         make_ui_sound("UISndClickRelease");
     }

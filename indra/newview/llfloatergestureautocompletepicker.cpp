@@ -32,7 +32,7 @@
 #include "llscrolllistitem.h"
 
 LLFloaterGestureAutocompletePicker::LLFloaterGestureAutocompletePicker(const LLSD& key)
-: LLFloater(key), mGestureList(NULL)
+: LLFloater(key), mGestureList(nullptr)
 {
     setFocusStealsFrontmost(false);
     setBackgroundVisible(false);

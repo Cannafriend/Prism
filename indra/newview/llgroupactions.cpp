@@ -264,7 +264,7 @@ public:
      }
 };
 
-LLFetchLeaveGroupData* gFetchLeaveGroupData = NULL;
+LLFetchLeaveGroupData* gFetchLeaveGroupData = nullptr;
 
 // static
 void LLGroupActions::search()
@@ -390,10 +390,10 @@ void LLGroupActions::leave(const LLUUID& group_id)
         LLGroupMgrGroupData* gdatap = LLGroupMgr::getInstance()->getGroupData(group_id);
         if (!gdatap || !gdatap->isMemberDataComplete())
         {
-            if (gFetchLeaveGroupData != NULL)
+            if (gFetchLeaveGroupData != nullptr)
             {
                 delete gFetchLeaveGroupData;
-                gFetchLeaveGroupData = NULL;
+                gFetchLeaveGroupData = nullptr;
             }
             gFetchLeaveGroupData = new LLFetchLeaveGroupData(group_id);
         }

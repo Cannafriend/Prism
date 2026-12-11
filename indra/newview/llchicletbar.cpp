@@ -44,8 +44,8 @@ namespace
 }
 
 LLChicletBar::LLChicletBar()
-:   mChicletPanel(NULL),
-    mToolbarStack(NULL)
+:   mChicletPanel(nullptr),
+    mToolbarStack(nullptr)
 {
     // <FS:Ansariel> [FS communication UI]
     // Firstly add our self to IMSession observers, so we catch session events
@@ -81,7 +81,7 @@ LLIMChiclet* LLChicletBar::createIMChiclet(const LLUUID& session_id)
         break;
     }
 
-    return NULL;
+    return nullptr;
 }
 
 //virtual
@@ -113,7 +113,7 @@ void LLChicletBar::sessionRemoved(const LLUUID& session_id)
     {
         // IM floater should be closed when session removed and associated chiclet closed
         FSFloaterIM* iMfloater = LLFloaterReg::findTypedInstance<FSFloaterIM>("fs_impanel", session_id);
-        if (iMfloater != NULL)
+        if (iMfloater != nullptr)
         {
             iMfloater->closeFloater();
         }
@@ -183,7 +183,7 @@ void LLChicletBar::showWellButton(const std::string& well_name, bool visible)
 
 void LLChicletBar::log(LLView* panel, const std::string& descr)
 {
-    if (NULL == panel) return;
+    if (nullptr == panel) return;
     LLView* layout = panel->getParent();
     LL_DEBUGS("ChicletBarRects") << descr << ": "
         << "panel: " << panel->getName()

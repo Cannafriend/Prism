@@ -112,7 +112,7 @@ FSFloaterGroup* FSFloaterGroup::openGroupFloater(const LLSD& params)
 {
     if (!params.has("group_id"))
     {
-        return NULL;
+        return nullptr;
     }
 
     FSFloaterGroup* floater = LLFloaterReg::getTypedInstance<FSFloaterGroup>("fs_group", LLSD().with("group_id", params.get("group_id").asUUID()));

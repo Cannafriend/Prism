@@ -211,65 +211,65 @@ extern bool gShaderProfileFrame;
 // Globals
 //
 
-LLMenuBarGL     *gMenuBarView = NULL;
-LLViewerMenuHolderGL    *gMenuHolder = NULL;
-LLMenuGL        *gPopupMenuView = NULL;
-LLMenuGL        *gEditMenu = NULL;
-LLMenuBarGL     *gLoginMenuBarView = NULL;
+LLMenuBarGL     *gMenuBarView = nullptr;
+LLViewerMenuHolderGL    *gMenuHolder = nullptr;
+LLMenuGL        *gPopupMenuView = nullptr;
+LLMenuGL        *gEditMenu = nullptr;
+LLMenuBarGL     *gLoginMenuBarView = nullptr;
 
 // Context menus
-LLContextMenu   *gMenuAvatarSelf    = NULL;
-LLContextMenu   *gMenuAvatarOther = NULL;
-LLContextMenu   *gMenuObject = NULL;
-LLContextMenu   *gMenuAttachmentSelf = NULL;
-LLContextMenu   *gMenuAttachmentOther = NULL;
-LLContextMenu   *gMenuLand  = NULL;
-LLContextMenu   *gMenuMuteParticle = NULL;
+LLContextMenu   *gMenuAvatarSelf    = nullptr;
+LLContextMenu   *gMenuAvatarOther = nullptr;
+LLContextMenu   *gMenuObject = nullptr;
+LLContextMenu   *gMenuAttachmentSelf = nullptr;
+LLContextMenu   *gMenuAttachmentOther = nullptr;
+LLContextMenu   *gMenuLand  = nullptr;
+LLContextMenu   *gMenuMuteParticle = nullptr;
 
 // <FS:Zi> Pie menu
 // Pie menus
-PieMenu     *gPieMenuAvatarSelf = NULL;
-PieMenu     *gPieMenuAvatarOther = NULL;
-PieMenu     *gPieMenuObject = NULL;
-PieMenu     *gPieMenuAttachmentSelf = NULL;
-PieMenu     *gPieMenuAttachmentOther = NULL;
-PieMenu     *gPieMenuLand   = NULL;
-PieMenu     *gPieMenuMuteParticle = NULL;
+PieMenu     *gPieMenuAvatarSelf = nullptr;
+PieMenu     *gPieMenuAvatarOther = nullptr;
+PieMenu     *gPieMenuObject = nullptr;
+PieMenu     *gPieMenuAttachmentSelf = nullptr;
+PieMenu     *gPieMenuAttachmentOther = nullptr;
+PieMenu     *gPieMenuLand   = nullptr;
+PieMenu     *gPieMenuMuteParticle = nullptr;
 // <FS:Zi> Pie menu
 
 // <FS:Ansariel> FIRE-7893: Detach function on inspect self toast without function
-LLToggleableMenu    *gMenuInspectSelf   = NULL;
-LLContextMenu       *gInspectSelfDetachScreenMenu = NULL;
-LLContextMenu       *gInspectSelfDetachMenu = NULL;
+LLToggleableMenu    *gMenuInspectSelf   = nullptr;
+LLContextMenu       *gInspectSelfDetachScreenMenu = nullptr;
+LLContextMenu       *gInspectSelfDetachMenu = nullptr;
 // </FS:Ansariel>
 
 const std::string SAVE_INTO_TASK_INVENTORY("Save Object Back to Object Contents");
 
-LLMenuGL* gAttachSubMenu = NULL;
-LLMenuGL* gDetachSubMenu = NULL;
-LLMenuGL* gTakeOffClothes = NULL;
-LLMenuGL* gDetachAvatarMenu = NULL;
-LLMenuGL* gDetachHUDAvatarMenu = NULL;
-LLContextMenu* gAttachScreenPieMenu = NULL;
-LLContextMenu* gAttachPieMenu = NULL;
+LLMenuGL* gAttachSubMenu = nullptr;
+LLMenuGL* gDetachSubMenu = nullptr;
+LLMenuGL* gTakeOffClothes = nullptr;
+LLMenuGL* gDetachAvatarMenu = nullptr;
+LLMenuGL* gDetachHUDAvatarMenu = nullptr;
+LLContextMenu* gAttachScreenPieMenu = nullptr;
+LLContextMenu* gAttachPieMenu = nullptr;
 LLContextMenu* gAttachBodyPartPieMenus[9];
-LLContextMenu* gDetachPieMenu = NULL;
-LLContextMenu* gDetachScreenPieMenu = NULL;
-LLContextMenu* gDetachAttSelfMenu = NULL;
-LLContextMenu* gDetachHUDAttSelfMenu = NULL;
+LLContextMenu* gDetachPieMenu = nullptr;
+LLContextMenu* gDetachScreenPieMenu = nullptr;
+LLContextMenu* gDetachAttSelfMenu = nullptr;
+LLContextMenu* gDetachHUDAttSelfMenu = nullptr;
 LLContextMenu* gDetachBodyPartPieMenus[9];
 
 // <FS:Zi> Pie menu
-PieMenu* gPieAttachScreenMenu = NULL;
-PieMenu* gPieAttachMenu = NULL;
+PieMenu* gPieAttachScreenMenu = nullptr;
+PieMenu* gPieAttachMenu = nullptr;
 PieMenu* gPieAttachBodyPartMenus[PIE_MAX_SLICES];
-PieMenu* gPieDetachMenu = NULL;
-PieMenu* gPieDetachScreenMenu = NULL;
+PieMenu* gPieDetachMenu = nullptr;
+PieMenu* gPieDetachScreenMenu = nullptr;
 PieMenu* gPieDetachBodyPartMenus[PIE_MAX_SLICES];
 // <FS:Zi> Pie menu
 
-LLMenuItemCallGL* gAutorespondMenu = NULL;
-LLMenuItemCallGL* gAutorespondNonFriendsMenu = NULL;
+LLMenuItemCallGL* gAutorespondMenu = nullptr;
+LLMenuItemCallGL* gAutorespondNonFriendsMenu = nullptr;
 //
 // Local prototypes
 
@@ -417,7 +417,7 @@ private:
     LLHandle<LLUICtrl> mLandBuyPassHandle;
 };
 
-static LLMenuParcelObserver* gMenuParcelObserver = NULL;
+static LLMenuParcelObserver* gMenuParcelObserver = nullptr;
 
 static LLUIListener sUIListener;
 
@@ -497,7 +497,7 @@ private:
     LLHandle<LLView> mMarketplaceListingsItem;
 };
 
-static LLSLMMenuUpdater* gSLMMenuUpdater = NULL;
+static LLSLMMenuUpdater* gSLMMenuUpdater = nullptr;
 
 LLSLMMenuUpdater::LLSLMMenuUpdater()
 {
@@ -1991,7 +1991,7 @@ class LLAdvancedLoadUIFromXML : public view_listener_t
 {
     bool handleEvent(const LLSD& userdata)
     {
-        handle_load_from_xml(NULL);
+        handle_load_from_xml(nullptr);
         return true;
     }
 };
@@ -2007,7 +2007,7 @@ class LLAdvancedSaveUIToXML : public view_listener_t
 {
     bool handleEvent(const LLSD& userdata)
     {
-        handle_save_to_xml(NULL);
+        handle_save_to_xml(nullptr);
         return true;
     }
 };
@@ -2157,7 +2157,7 @@ class LLAdvancedAppearanceToXML : public view_listener_t
     bool handleEvent(const LLSD& userdata)
     {
         LLViewerObject *obj = LLSelectMgr::getInstance()->getSelection()->getPrimaryObject();
-        LLVOAvatar *avatar = NULL;
+        LLVOAvatar *avatar = nullptr;
         if (obj)
         {
             if (obj->isAvatar())
@@ -3292,65 +3292,65 @@ void cleanup_menus()
     gSLMMenuUpdater = nullptr;
 
     delete gMenuParcelObserver;
-    gMenuParcelObserver = NULL;
+    gMenuParcelObserver = nullptr;
 
     delete gMenuAvatarSelf;
-    gMenuAvatarSelf = NULL;
+    gMenuAvatarSelf = nullptr;
 
     delete gMenuAvatarOther;
-    gMenuAvatarOther = NULL;
+    gMenuAvatarOther = nullptr;
 
     delete gMenuObject;
-    gMenuObject = NULL;
+    gMenuObject = nullptr;
 
     delete gMenuAttachmentSelf;
-    gMenuAttachmentSelf = NULL;
+    gMenuAttachmentSelf = nullptr;
 
     delete gMenuAttachmentOther;
-    gMenuAttachmentOther = NULL;
+    gMenuAttachmentOther = nullptr;
 
     delete gMenuLand;
-    gMenuLand = NULL;
+    gMenuLand = nullptr;
 
     delete gMenuMuteParticle;
-    gMenuMuteParticle = NULL;
+    gMenuMuteParticle = nullptr;
 
     // <FS:Ansariel> Pie menu
     delete gPieMenuAvatarSelf;
-    gPieMenuAvatarSelf = NULL;
+    gPieMenuAvatarSelf = nullptr;
 
     delete gPieMenuAvatarOther;
-    gPieMenuAvatarOther = NULL;
+    gPieMenuAvatarOther = nullptr;
 
     delete gPieMenuObject;
-    gPieMenuObject = NULL;
+    gPieMenuObject = nullptr;
 
     delete gPieMenuAttachmentSelf;
-    gPieMenuAttachmentSelf = NULL;
+    gPieMenuAttachmentSelf = nullptr;
 
     delete gPieMenuAttachmentOther;
-    gPieMenuAttachmentOther = NULL;
+    gPieMenuAttachmentOther = nullptr;
 
     delete gPieMenuLand;
-    gPieMenuLand = NULL;
+    gPieMenuLand = nullptr;
 
     delete gPieMenuMuteParticle;
-    gPieMenuMuteParticle = NULL;
+    gPieMenuMuteParticle = nullptr;
     // </FS:Ansariel>
 
     // <FS:Ansariel> FIRE-7893: Detach function on inspect self toast without function
     delete gMenuInspectSelf;
-    gMenuInspectSelf = NULL;
+    gMenuInspectSelf = nullptr;
     // </FS:Ansariel>
 
     delete gMenuBarView;
-    gMenuBarView = NULL;
+    gMenuBarView = nullptr;
 
     delete gPopupMenuView;
-    gPopupMenuView = NULL;
+    gPopupMenuView = nullptr;
 
     delete gMenuHolder;
-    gMenuHolder = NULL;
+    gMenuHolder = nullptr;
 }
 
 //-----------------------------------------------------------------------------
@@ -3908,7 +3908,7 @@ bool enable_object_inspect()
 {
     LLObjectSelectionHandle selection = LLSelectMgr::getInstance()->getSelection();
     LLViewerObject* selected_objectp = selection->getFirstRootObject();
-    return selected_objectp != NULL;
+    return selected_objectp != nullptr;
 }
 
 struct LLSelectedTEGetmatIdAndPermissions : public LLSelectedTEFunctor
@@ -5073,7 +5073,7 @@ bool enable_buy_object()
     // In order to buy, there must only be 1 purchaseable object in
     // the selection manager.
     if(LLSelectMgr::getInstance()->getSelection()->getRootObjectCount() != 1) return false;
-    LLViewerObject* obj = NULL;
+    LLViewerObject* obj = nullptr;
     LLSelectNode* node = LLSelectMgr::getInstance()->getSelection()->getFirstRootNode();
     if(node)
     {
@@ -5696,7 +5696,7 @@ void process_grant_godlike_powers(LLMessageSystem* msg, void**)
 
 bool is_agent_mappable(const LLUUID& agent_id)
 {
-    const LLRelationship* buddy_info = NULL;
+    const LLRelationship* buddy_info = nullptr;
     bool is_friend = LLAvatarActions::isFriend(agent_id);
 
     if (is_friend)
@@ -5887,14 +5887,14 @@ LLViewerObject* find_nearby_seat()
 {
     if (!isAgentAvatarValid())
     {
-        return NULL;
+        return nullptr;
     }
 
     constexpr F32 SEAT_SEARCH_RANGE_HEIGHTS = 2.f;
     const F32 max_dist = SEAT_SEARCH_RANGE_HEIGHTS * gAgentAvatarp->mBodySize.mV[VZ];
     const LLVector3 agent_pos = gAgentAvatarp->getPositionAgent();
 
-    LLViewerObject* nearest_seat = NULL;
+    LLViewerObject* nearest_seat = nullptr;
     F32 nearest_dist_squared = max_dist * max_dist;
 
     S32 num_objects = gObjectList.getNumObjects();
@@ -5956,7 +5956,7 @@ class LLLandSit : public view_listener_t
         {
             target_rot = gAgent.getFrameAgent().getQuaternion();
         }
-        gAgent.startAutoPilotGlobal(posGlobal, "Sit", &target_rot, near_sit_down_point, NULL, 0.7f);
+        gAgent.startAutoPilotGlobal(posGlobal, "Sit", &target_rot, near_sit_down_point, nullptr, 0.7f);
         return true;
     }
 };
@@ -6348,9 +6348,9 @@ static bool get_derezzable_objects(
 
 static bool can_derez(EDeRezDestination dest)
 {
-    LLViewerRegion* first_region = NULL;
+    LLViewerRegion* first_region = nullptr;
     std::string error;
-    return get_derezzable_objects(dest, error, first_region, NULL, true);
+    return get_derezzable_objects(dest, error, first_region, nullptr, true);
 }
 
 static void derez_objects(
@@ -6449,9 +6449,9 @@ static void derez_objects(
 
 static void derez_objects(EDeRezDestination dest, const LLUUID& dest_id)
 {
-    LLViewerRegion* first_region = NULL;
+    LLViewerRegion* first_region = nullptr;
     std::string error;
-    derez_objects(dest, dest_id, first_region, error, NULL);
+    derez_objects(dest, dest_id, first_region, error, nullptr);
 }
 
 bool save_object_back_to_contents(LLViewerObject* object, const LLUUID& source_task_id)
@@ -6483,7 +6483,7 @@ static void derez_objects_separate(EDeRezDestination dest, const LLUUID &dest_id
 {
     std::vector<LLViewerObjectPtr> derez_object_list;
     std::string error;
-    LLViewerRegion* first_region = NULL;
+    LLViewerRegion* first_region = nullptr;
     if (!get_derezzable_objects(dest, error, first_region, &derez_object_list, false))
     {
         LL_WARNS() << "No objects to derez" << LL_ENDL;
@@ -6507,7 +6507,7 @@ void handle_take_copy()
         // Allow only if the avie isn't sitting on any of the selected objects
         LLObjectSelectionHandle hSel = LLSelectMgr::getInstance()->getSelection();
         RlvSelectIsSittingOn f(gAgentAvatarp);
-        if ( (hSel.notNull()) && (hSel->getFirstRootNode(&f, true) != NULL) )
+        if ( (hSel.notNull()) && (hSel->getFirstRootNode(&f, true) != nullptr) )
             return;
     }
 // [/RLVa:KB]
@@ -6594,10 +6594,10 @@ private:
 
         mReturnableObjects.clear();
         mError.clear();
-        mFirstRegion = NULL;
+        mFirstRegion = nullptr;
 
         // drop reference to current selection
-        mObjectSelection = NULL;
+        mObjectSelection = nullptr;
         return false;
     }
 
@@ -7038,7 +7038,7 @@ void show_buy_currency(const char* extra)
     mesg << "Go to " << LLNotifications::instance().getGlobalString("BUY_CURRENCY_URL")<< "\nfor information on purchasing currency?";
 */
     LLSD args;
-    if (extra != NULL)
+    if (extra != nullptr)
     {
         args["EXTRA"] = extra;
     }
@@ -7134,7 +7134,7 @@ class LLToolsEnablePathfinding : public view_listener_t
 {
     bool handleEvent(const LLSD& userdata)
     {
-        return (LLPathfindingManager::getInstance() != NULL) && LLPathfindingManager::getInstance()->isPathfindingEnabledForCurrentRegion();
+        return (LLPathfindingManager::getInstance() != nullptr) && LLPathfindingManager::getInstance()->isPathfindingEnabledForCurrentRegion();
     }
 };
 
@@ -7144,7 +7144,7 @@ class LLToolsEnablePathfindingView : public view_listener_t
     {
         // <FS:TJ> We still want the menu option to be enabled so we can warn the user when there is no Pathfinding support
         //return (LLPathfindingManager::getInstance() != NULL) && LLPathfindingManager::getInstance()->isPathfindingEnabledForCurrentRegion() && LLPathfindingManager::getInstance()->isPathfindingViewEnabled();
-        return (LLPathfindingManager::getInstance() != NULL) && LLPathfindingManager::getInstance()->isPathfindingEnabledForCurrentRegion();
+        return (LLPathfindingManager::getInstance() != nullptr) && LLPathfindingManager::getInstance()->isPathfindingEnabledForCurrentRegion();
         // </FS:TJ>
     }
 };
@@ -7153,7 +7153,7 @@ class LLToolsDoPathfindingRebakeRegion : public view_listener_t
 {
     bool handleEvent(const LLSD& userdata)
     {
-        bool hasPathfinding = (LLPathfindingManager::getInstance() != NULL);
+        bool hasPathfinding = (LLPathfindingManager::getInstance() != nullptr);
 
         if (hasPathfinding)
         {
@@ -7347,7 +7347,7 @@ class LLToolsSelectNextPartFace : public view_listener_t
         }
         // </FS:Zi>
 
-        LLViewerObject* to_select = NULL;
+        LLViewerObject* to_select = nullptr;
         bool restart_face_on_part = !cycle_faces;
         S32 new_te = 0;
 
@@ -7651,7 +7651,7 @@ class LLEditDelete : public view_listener_t
 void handle_spellcheck_replace_with_suggestion(const LLUICtrl* ctrl, const LLSD& param)
 {
     const LLContextMenu* menu = dynamic_cast<const LLContextMenu*>(ctrl->getParent());
-    LLSpellCheckMenuHandler* spellcheck_handler = (menu) ? dynamic_cast<LLSpellCheckMenuHandler*>(menu->getSpawningView()) : NULL;
+    LLSpellCheckMenuHandler* spellcheck_handler = (menu) ? dynamic_cast<LLSpellCheckMenuHandler*>(menu->getSpawningView()) : nullptr;
     if ( (!spellcheck_handler) || (!spellcheck_handler->getSpellCheck()) )
     {
         return;
@@ -7669,8 +7669,8 @@ void handle_spellcheck_replace_with_suggestion(const LLUICtrl* ctrl, const LLSD&
 bool visible_spellcheck_suggestion(LLUICtrl* ctrl, const LLSD& param)
 {
     LLMenuItemGL* item = dynamic_cast<LLMenuItemGL*>(ctrl);
-    const LLContextMenu* menu = (item) ? dynamic_cast<const LLContextMenu*>(item->getParent()) : NULL;
-    const LLSpellCheckMenuHandler* spellcheck_handler = (menu) ? dynamic_cast<const LLSpellCheckMenuHandler*>(menu->getSpawningView()) : NULL;
+    const LLContextMenu* menu = (item) ? dynamic_cast<const LLContextMenu*>(item->getParent()) : nullptr;
+    const LLSpellCheckMenuHandler* spellcheck_handler = (menu) ? dynamic_cast<const LLSpellCheckMenuHandler*>(menu->getSpawningView()) : nullptr;
     if ( (!spellcheck_handler) || (!spellcheck_handler->getSpellCheck()) )
     {
         return false;
@@ -7689,7 +7689,7 @@ bool visible_spellcheck_suggestion(LLUICtrl* ctrl, const LLSD& param)
 void handle_spellcheck_add_to_dictionary(const LLUICtrl* ctrl)
 {
     const LLContextMenu* menu = dynamic_cast<const LLContextMenu*>(ctrl->getParent());
-    LLSpellCheckMenuHandler* spellcheck_handler = (menu) ? dynamic_cast<LLSpellCheckMenuHandler*>(menu->getSpawningView()) : NULL;
+    LLSpellCheckMenuHandler* spellcheck_handler = (menu) ? dynamic_cast<LLSpellCheckMenuHandler*>(menu->getSpawningView()) : nullptr;
     if ( (spellcheck_handler) && (spellcheck_handler->canAddToDictionary()) )
     {
         spellcheck_handler->addToDictionary();
@@ -7699,14 +7699,14 @@ void handle_spellcheck_add_to_dictionary(const LLUICtrl* ctrl)
 bool enable_spellcheck_add_to_dictionary(const LLUICtrl* ctrl)
 {
     const LLContextMenu* menu = dynamic_cast<const LLContextMenu*>(ctrl->getParent());
-    const LLSpellCheckMenuHandler* spellcheck_handler = (menu) ? dynamic_cast<const LLSpellCheckMenuHandler*>(menu->getSpawningView()) : NULL;
+    const LLSpellCheckMenuHandler* spellcheck_handler = (menu) ? dynamic_cast<const LLSpellCheckMenuHandler*>(menu->getSpawningView()) : nullptr;
     return (spellcheck_handler) && (spellcheck_handler->canAddToDictionary());
 }
 
 void handle_spellcheck_add_to_ignore(const LLUICtrl* ctrl)
 {
     const LLContextMenu* menu = dynamic_cast<const LLContextMenu*>(ctrl->getParent());
-    LLSpellCheckMenuHandler* spellcheck_handler = (menu) ? dynamic_cast<LLSpellCheckMenuHandler*>(menu->getSpawningView()) : NULL;
+    LLSpellCheckMenuHandler* spellcheck_handler = (menu) ? dynamic_cast<LLSpellCheckMenuHandler*>(menu->getSpawningView()) : nullptr;
     if ( (spellcheck_handler) && (spellcheck_handler->canAddToIgnore()) )
     {
         spellcheck_handler->addToIgnore();
@@ -7716,7 +7716,7 @@ void handle_spellcheck_add_to_ignore(const LLUICtrl* ctrl)
 bool enable_spellcheck_add_to_ignore(const LLUICtrl* ctrl)
 {
     const LLContextMenu* menu = dynamic_cast<const LLContextMenu*>(ctrl->getParent());
-    const LLSpellCheckMenuHandler* spellcheck_handler = (menu) ? dynamic_cast<const LLSpellCheckMenuHandler*>(menu->getSpawningView()) : NULL;
+    const LLSpellCheckMenuHandler* spellcheck_handler = (menu) ? dynamic_cast<const LLSpellCheckMenuHandler*>(menu->getSpawningView()) : nullptr;
     return (spellcheck_handler) && (spellcheck_handler->canAddToIgnore());
 }
 
@@ -7750,7 +7750,7 @@ public:
         mObjectSelection.clear();
         mReturnableObjects.clear();
         mError.clear();
-        mFirstRegion = NULL;
+        mFirstRegion = nullptr;
     };
 
     LLObjectSelectionHandle mObjectSelection;
@@ -8786,7 +8786,7 @@ bool enable_pay_avatar()
     LLVOAvatar* avatar = find_avatar_from_object(obj);
 //  return (avatar != NULL);
 // [RLVa:KB] - @shownames and @pay
-    return (avatar != NULL) && (RlvActions::canShowName(RlvActions::SNC_DEFAULT, avatar->getID())) && (RlvActions::canPayAvatar(avatar->getID()));
+    return (avatar != nullptr) && (RlvActions::canShowName(RlvActions::SNC_DEFAULT, avatar->getID())) && (RlvActions::canPayAvatar(avatar->getID()));
 // [/RLVa:KB]
 }
 
@@ -9410,9 +9410,9 @@ private:
         if (selectedObject)
         {
             S32 index = userdata.asInteger();
-            LLViewerJointAttachment* attachment_point = NULL;
+            LLViewerJointAttachment* attachment_point = nullptr;
             if (index > 0)
-                attachment_point = get_if_there(gAgentAvatarp->mAttachmentPoints, index, (LLViewerJointAttachment*)NULL);
+                attachment_point = get_if_there(gAgentAvatarp->mAttachmentPoints, index, (LLViewerJointAttachment*)nullptr);
 
 // [RLVa:KB] - Checked: 2010-09-28 (RLVa-1.2.1f) | Modified: RLVa-1.2.1f
             // RELEASE-RLVa: [SL-2.2.0] If 'index != 0' then the object will be "add attached" [see LLSelectMgr::sendAttach()]
@@ -9421,7 +9421,7 @@ private:
                    ((index) && ((RLV_WEAR_ADD & gRlvAttachmentLocks.canAttach(attachment_point)) == 0)) ||  // or non-attachable attachpt
                    (gRlvHandler.hasBehaviour(RLV_BHVR_REZ)) ) )                                             // Attach on object == "Take"
             {
-                setObjectSelection(NULL); // Clear the selection or it'll get stuck
+                setObjectSelection(nullptr); // Clear the selection or it'll get stuck
                 return true;
             }
 // [/RLVa:KB]
@@ -9512,7 +9512,7 @@ void LLObjectAttachToAvatar::confirmReplaceAttachment(S32 option, LLViewerJointA
 
             // The callback will be called even if avatar fails to get close enough to the object, so we won't get a memory leak.
             CallbackData* user_data = new CallbackData(attachment_point, mReplace);
-            gAgent.startAutoPilotGlobal(gAgent.getPosGlobalFromAgent(walkToSpot), "Attach", NULL, onNearAttachObject, user_data, stop_distance);
+            gAgent.startAutoPilotGlobal(gAgent.getPosGlobalFromAgent(walkToSpot), "Attach", nullptr, onNearAttachObject, user_data, stop_distance);
             gAgentCamera.clearFocusObject();
         }
     }
@@ -9578,7 +9578,7 @@ class LLAttachmentDrop : public view_listener_t
                 // NOTE: copy/paste of the code in enable_detach()
                 LLObjectSelectionHandle hSelect = LLSelectMgr::getInstance()->getSelection();
                 RlvSelectHasLockedAttach f;
-                if ( (hSelect->isAttachment()) && (hSelect->getFirstRootNode(&f, false) != NULL) )
+                if ( (hSelect->isAttachment()) && (hSelect->getFirstRootNode(&f, false) != nullptr) )
                     return true;
             }
             if (gRlvHandler.hasBehaviour(RLV_BHVR_REZ))
@@ -9612,7 +9612,7 @@ class LLAttachmentDetachFromPoint : public view_listener_t
     bool handleEvent(const LLSD& user_data)
     {
         uuid_vec_t ids_to_remove;
-        const LLViewerJointAttachment *attachment = get_if_there(gAgentAvatarp->mAttachmentPoints, user_data.asInteger(), (LLViewerJointAttachment*)NULL);
+        const LLViewerJointAttachment *attachment = get_if_there(gAgentAvatarp->mAttachmentPoints, user_data.asInteger(), (LLViewerJointAttachment*)nullptr);
 //      if (attachment->getNumObjects() > 0)
 // [RLVa:KB] - Checked: 2010-03-04 (RLVa-1.2.0a) | Added: RLVa-1.2.0a
         if ( (attachment->getNumObjects() > 0) && ((!rlv_handler_t::isEnabled()) || (gRlvAttachmentLocks.canDetach(attachment))) )
@@ -9648,7 +9648,7 @@ static bool onEnableAttachmentLabel(LLUICtrl* ctrl, const LLSD& data)
     LLMenuItemGL* menu = dynamic_cast<LLMenuItemGL*>(ctrl);
     if (menu)
     {
-        const LLViewerJointAttachment *attachment = get_if_there(gAgentAvatarp->mAttachmentPoints, data["index"].asInteger(), (LLViewerJointAttachment*)NULL);
+        const LLViewerJointAttachment *attachment = get_if_there(gAgentAvatarp->mAttachmentPoints, data["index"].asInteger(), (LLViewerJointAttachment*)nullptr);
         if (attachment)
         {
             label = data["label"].asString();
@@ -9806,14 +9806,14 @@ class LLAttachmentEnableDrop : public view_listener_t
         // item is in your inventory
 
         LLViewerObject*              object         = LLSelectMgr::getInstance()->getSelection()->getPrimaryObject();
-        LLViewerJointAttachment*     attachment     = NULL;
-        LLInventoryItem*             item           = NULL;
+        LLViewerJointAttachment*     attachment     = nullptr;
+        LLInventoryItem*             item           = nullptr;
 
         // Do not enable drop if all faces of object are not enabled
         if (object && LLSelectMgr::getInstance()->getSelection()->contains(object,SELECT_ALL_TES ))
         {
             S32 attachmentID  = ATTACHMENT_ID_FROM_STATE(object->getAttachmentState());
-            attachment = get_if_there(gAgentAvatarp->mAttachmentPoints, attachmentID, (LLViewerJointAttachment*)NULL);
+            attachment = get_if_there(gAgentAvatarp->mAttachmentPoints, attachmentID, (LLViewerJointAttachment*)nullptr);
 
             if (attachment)
             {
@@ -9877,7 +9877,7 @@ bool enable_detach(const LLSD&)
             {
                 LLObjectSelectionHandle hSelect = LLSelectMgr::getInstance()->getSelection();
                 RlvSelectHasLockedAttach f;
-                if ( (hSelect->isAttachment()) && (hSelect->getFirstRootNode(&f, false) != NULL) )
+                if ( (hSelect->isAttachment()) && (hSelect->getFirstRootNode(&f, false) != nullptr) )
                     return false;
             }
 // [/RLVa:KB]
@@ -9917,7 +9917,7 @@ bool object_selected_and_point_valid(const LLSD& sdParam)
         //   - "Object.EnableWear" enable => Rezzed prim / Put On / "Wear" or "Add" [sdParam blank]
         // RELEASE-RLVa: [SL-2.2.0] If 'idxAttachPt != 0' then the object will be "add attached" [see LLSelectMgr::sendAttach()]
         const LLViewerJointAttachment* pAttachPt =
-            get_if_there(gAgentAvatarp->mAttachmentPoints, sdParam.asInteger(), (LLViewerJointAttachment*)NULL);
+            get_if_there(gAgentAvatarp->mAttachmentPoints, sdParam.asInteger(), (LLViewerJointAttachment*)nullptr);
         if ( ((!pAttachPt) && (gRlvAttachmentLocks.hasLockedAttachmentPoint(RLV_LOCK_ANY))) ||      // Can't wear on default attach point
              ((pAttachPt) && ((RLV_WEAR_ADD & gRlvAttachmentLocks.canAttach(pAttachPt)) == 0)) ||   // or non-attachable attach point
              (gRlvHandler.hasBehaviour(RLV_BHVR_REZ)) )                                             // Attach on object == "Take"
@@ -9951,7 +9951,7 @@ bool object_selected_and_point_valid(const LLSD& sdParam)
         selection->getFirstRootObject()->flagObjectMove() &&
         !selection->getFirstRootObject()->flagObjectPermanent() &&
         !((LLViewerObject*)selection->getFirstRootObject()->getRoot())->isAvatar() &&
-        (selection->getFirstRootObject()->getNVPair("AssetContainer") == NULL);
+        (selection->getFirstRootObject()->getNVPair("AssetContainer") == nullptr);
 }
 
 
@@ -10188,7 +10188,7 @@ void handle_selected_script_action(const std::string& action)
         {
             LLObjectSelectionHandle hSel = LLSelectMgr::getInstance()->getSelection();
             RlvSelectHasLockedAttach f;
-            if ( (hSel->isAttachment()) && (hSel->getFirstNode(&f) != NULL) )
+            if ( (hSel->isAttachment()) && (hSel->getFirstNode(&f) != nullptr) )
                 return;
         }
 // [/RLVa:KB]
@@ -10404,7 +10404,7 @@ void handle_dump_attachments()
              ++attachment_iter)
         {
             LLViewerObject *attached_object = attachment_iter->get();
-            bool visible = (attached_object != NULL &&
+            bool visible = (attached_object != nullptr &&
                             attached_object->mDrawable.notNull() &&
                             !attached_object->mDrawable->isRenderType(0));
             LLVector3 pos;
@@ -10881,7 +10881,7 @@ static bool is_editable_selected()
             // RlvSelectIsEditable will sort out all editable objects
             // => if result = NULL, we can't edit all selected objects
             RlvSelectIsEditable f;
-            if (hSelection->getFirstRootNode(&f) != NULL)
+            if (hSelection->getFirstRootNode(&f) != nullptr)
             {
                 return false;
             }
@@ -10889,7 +10889,7 @@ static bool is_editable_selected()
     }
 // [/RLVa:KB]
 
-    return (LLSelectMgr::getInstance()->getSelection()->getFirstEditableObject() != NULL);
+    return (LLSelectMgr::getInstance()->getSelection()->getFirstEditableObject() != nullptr);
 }
 
 class LLEditableSelected : public view_listener_t
@@ -11568,7 +11568,7 @@ LLVOAvatar* find_avatar_from_object(LLViewerObject* object)
             {
                 return avatar;
             }
-            object = NULL;
+            object = nullptr;
         }
     }
 
@@ -11710,8 +11710,8 @@ bool LLViewerMenuHolderGL::hideMenus()
     }
 
     // drop pie menu selection
-    mParcelSelection = NULL;
-    mObjectSelection = NULL;
+    mParcelSelection = nullptr;
+    mObjectSelection = nullptr;
 
     if (gMenuBarView)
     {

@@ -79,23 +79,23 @@ LLPanelGroupGeneral::LLPanelGroupGeneral()
 :   LLPanelGroupTab(),
     mChanged(false),
     mFirstUse(true),
-    mGroupNameEditor(NULL),
-    mFounderName(NULL),
-    mInsignia(NULL),
-    mEditCharter(NULL),
-    mCtrlShowInGroupList(NULL),
-    mComboMature(NULL),
-    mCtrlOpenEnrollment(NULL),
-    mCtrlEnrollmentFee(NULL),
-    mSpinEnrollmentFee(NULL),
-    mCtrlReceiveNotices(NULL),
-    mCtrlListGroup(NULL),
-    mActiveTitleLabel(NULL),
-    mComboActiveTitle(NULL),
-    mCtrlReceiveGroupChat(NULL), // <exodus/>
+    mGroupNameEditor(nullptr),
+    mFounderName(nullptr),
+    mInsignia(nullptr),
+    mEditCharter(nullptr),
+    mCtrlShowInGroupList(nullptr),
+    mComboMature(nullptr),
+    mCtrlOpenEnrollment(nullptr),
+    mCtrlEnrollmentFee(nullptr),
+    mSpinEnrollmentFee(nullptr),
+    mCtrlReceiveNotices(nullptr),
+    mCtrlListGroup(nullptr),
+    mActiveTitleLabel(nullptr),
+    mComboActiveTitle(nullptr),
+    mCtrlReceiveGroupChat(nullptr), // <exodus/>
     // <FS:Ansariel> Re-add group member list on general panel
     mPendingMemberUpdate(false),
-    mListVisibleMembers(NULL)
+    mListVisibleMembers(nullptr)
     // </FS:Ansariel>
 {
 
@@ -128,8 +128,8 @@ bool LLPanelGroupGeneral::postBuild()
         mEditCharter->setContentTrusted(false);
     }
     // <FS> set up callbacks for copy URI and name buttons
-    childSetCommitCallback("copy_uri", boost::bind(&LLPanelGroupGeneral::onCopyURI, this), NULL);
-    childSetCommitCallback("copy_name", boost::bind(&LLPanelGroupGeneral::onCopyName, this), NULL);
+    childSetCommitCallback("copy_uri", boost::bind(&LLPanelGroupGeneral::onCopyURI, this), nullptr);
+    childSetCommitCallback("copy_name", boost::bind(&LLPanelGroupGeneral::onCopyName, this), nullptr);
     childSetEnabled("copy_name", false);
     // </FS>
 

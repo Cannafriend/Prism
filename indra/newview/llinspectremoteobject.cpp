@@ -78,8 +78,8 @@ private:
 
 LLInspectRemoteObject::LLInspectRemoteObject(const LLSD& sd) :
     LLInspect(LLSD()),
-    mObjectID(NULL),
-    mOwnerID(NULL),
+    mObjectID(nullptr),
+    mOwnerID(nullptr),
     mSLurl(""),
     mName(""),
 // [RLVa:KB] - Checked: 2010-11-02 (RLVa-1.2.2a) | Added: RLVa-1.2.2a

@@ -583,7 +583,7 @@ void LLWindowListener::mouseDown(LLSD const & request)
         // bypasses that special case: it only knows you're trying to pass an
         // int to a pointer. Explicitly cast NULL to the desired pointer type.
         mouseEvent(std::bind(actions.down, mWindow,
-                             static_cast<LLWindow*>(NULL), std::placeholders::_1, std::placeholders::_2),
+                             static_cast<LLWindow*>(nullptr), std::placeholders::_1, std::placeholders::_2),
                    request);
     }
 }
@@ -593,7 +593,7 @@ void LLWindowListener::mouseUp(LLSD const & request)
     Actions actions(buttons.lookup(request["button"]));
     if (actions.valid)
     {
-        mouseEvent(std::bind(actions.up, mWindow, static_cast<LLWindow*>(NULL), std::placeholders::_1, std::placeholders::_2),
+        mouseEvent(std::bind(actions.up, mWindow, static_cast<LLWindow*>(nullptr), std::placeholders::_1, std::placeholders::_2),
                    request);
     }
 }
@@ -605,7 +605,7 @@ void LLWindowListener::mouseMove(LLSD const & request)
     // void, whereas mouseEvent() accepts a function returning bool -- and
     // uses that bool return. Use MouseFuncTrue to construct a callable that
     // returns bool anyway.
-    mouseEvent(MouseFuncTrue(std::bind(&LLWindowCallbacks::handleMouseMove, mWindow, static_cast<LLWindow*>(NULL), std::placeholders::_1,
+    mouseEvent(MouseFuncTrue(std::bind(&LLWindowCallbacks::handleMouseMove, mWindow, static_cast<LLWindow*>(nullptr), std::placeholders::_1,
                                          std::placeholders::_2)),
                request);
 }
@@ -614,7 +614,7 @@ void LLWindowListener::mouseScroll(LLSD const & request)
 {
     S32 clicks = request["clicks"].asInteger();
 
-    mWindow->handleScrollWheel(NULL, clicks);
+    mWindow->handleScrollWheel(nullptr, clicks);
 }
 
 void LLWindowListener::pasteText(LLSD const & evt)

@@ -159,7 +159,7 @@ class LLEmbeddedNotecardOpener : public LLInventoryCallback
 
 public:
     LLEmbeddedNotecardOpener()
-        : mTextEditor(NULL)
+        : mTextEditor(nullptr)
     {
     }
 
@@ -209,7 +209,7 @@ public:
         mItem(inv_item),
         mEditor(editor),
 // [SL:KB] - Patch: UI-Notecards | Checked: 2010-09-12 (Catznip-2.1.2d) | Added: Catznip-2.1.2d
-        mContextMenu(NULL)
+        mContextMenu(nullptr)
 // [/SL:KB]
     {
 
@@ -542,7 +542,7 @@ LLPointer<LLInventoryItem> LLEmbeddedItems::getEmbeddedItemPtr(llwchar ext_char)
             return iter->second.mItemPtr;
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 // static
@@ -806,7 +806,7 @@ LLViewerTextEditor::~LLViewerTextEditor()
 
     // The inventory callback may still be in use by gInventoryCallbackManager...
     // so set its reference to this to null.
-    mInventoryCallback->setEditor(NULL);
+    mInventoryCallback->setEditor(nullptr);
 }
 
 ///////////////////////////////////////////////////////////////////
@@ -827,7 +827,7 @@ bool LLViewerTextEditor::handleMouseDown(S32 x, S32 y, MASK mask)
     bool    handled = false;
 
     // Let scrollbar have first dibs
-    handled = LLView::childrenHandleMouseDown(x, y, mask) != NULL;
+    handled = LLView::childrenHandleMouseDown(x, y, mask) != nullptr;
 
     if( !handled)
     {
@@ -862,7 +862,7 @@ bool LLViewerTextEditor::handleMouseDown(S32 x, S32 y, MASK mask)
             }
             else
             {
-                mDragItem = NULL;
+                mDragItem = nullptr;
             }
         }
 
@@ -928,7 +928,7 @@ bool LLViewerTextEditor::handleMouseUp(S32 x, S32 y, MASK mask)
                 }
             }
         }
-        mDragItem = NULL;
+        mDragItem = nullptr;
     }
 
     handled = LLTextEditor::handleMouseUp(x,y,mask);
@@ -941,7 +941,7 @@ bool LLViewerTextEditor::handleDoubleClick(S32 x, S32 y, MASK mask)
     bool    handled = false;
 
     // let scrollbar have first dibs
-    handled = LLView::childrenHandleDoubleClick(x, y, mask) != NULL;
+    handled = LLView::childrenHandleDoubleClick(x, y, mask) != nullptr;
 
     if( !handled)
     {
@@ -1284,7 +1284,7 @@ void LLViewerTextEditor::openEmbeddedTexture( LLInventoryItem* item, llwchar wc 
 //  LLPreviewTexture* preview = LLFloaterReg::showTypedInstance<LLPreviewTexture>("preview_texture", LLSD(item->getAssetUUID()), TAKE_FOCUS_YES);
 // [SL:KB] - Patch: UI-Notecards | Checked: 2010-09-05 (Catznip-2.1.2a) | Added: Catznip-2.1.2a
     // If there's already a preview of the texture open then we do want it to take focus, otherwise leave it up to the debug setting
-    bool fHasInstance = (NULL != LLFloaterReg::findTypedInstance<LLPreviewTexture>("preview_texture", LLSD(item->getAssetUUID())));
+    bool fHasInstance = (nullptr != LLFloaterReg::findTypedInstance<LLPreviewTexture>("preview_texture", LLSD(item->getAssetUUID())));
     bool fTakeFocus = ( (fHasInstance) || (gSavedSettings.getBOOL("EmbeddedTextureStealsFocus")) ) ? TAKE_FOCUS_YES : TAKE_FOCUS_NO;
     LLPreviewTexture* preview = LLFloaterReg::showTypedInstance<LLPreviewTexture>("preview_texture", LLSD(item->getAssetUUID()), fTakeFocus);
 // [/SL:KB]

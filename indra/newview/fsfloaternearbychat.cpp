@@ -90,14 +90,14 @@ S32 FSFloaterNearbyChat::sLastSpecialChatChannel = 0;
 
 FSFloaterNearbyChat::FSFloaterNearbyChat(const LLSD& key)
     : LLFloater(key)
-    ,mChatHistory(NULL)
-    ,mChatHistoryMuted(NULL)
-    ,mInputEditor(NULL)
-    ,mChatLayoutPanel(NULL)
-    ,mInputPanels(NULL)
+    ,mChatHistory(nullptr)
+    ,mChatHistoryMuted(nullptr)
+    ,mInputEditor(nullptr)
+    ,mChatLayoutPanel(nullptr)
+    ,mInputPanels(nullptr)
     ,mChatLayoutPanelHeight(0)
-    ,mUnreadMessagesNotificationPanel(NULL)
-    ,mUnreadMessagesNotificationTextBox(NULL)
+    ,mUnreadMessagesNotificationPanel(nullptr)
+    ,mUnreadMessagesNotificationTextBox(nullptr)
     ,mUnreadMessages(0)
     ,mUnreadMessagesMuted(0)
 {
@@ -519,7 +519,7 @@ void FSFloaterNearbyChat::onOpen(const LLSD& key )
             // first set the tear-off host to this floater
             setHost(floater_container);
             // clear the tear-off host right after, the "last host used" will still stick
-            setHost(NULL);
+            setHost(nullptr);
             // reparent the floater to the main view
             gFloaterView->addChild(this);
         }

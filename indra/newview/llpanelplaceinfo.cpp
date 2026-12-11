@@ -57,11 +57,11 @@ LLPanelPlaceInfo::LLPanelPlaceInfo()
     mScrollingPanelMinHeight(0),
     mScrollingPanelWidth(0),
     mInfoType(UNKNOWN),
-    mScrollingPanel(NULL),
-    mScrollContainer(NULL),
-    mDescEditor(NULL),
+    mScrollingPanel(nullptr),
+    mScrollContainer(nullptr),
+    mDescEditor(nullptr),
     // <FS:Ansariel> FIRE-2717: Display traffic and area in landmark
-    mInfoText(NULL)
+    mInfoText(nullptr)
 {}
 
 //virtual

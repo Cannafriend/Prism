@@ -294,7 +294,7 @@ static std::wstring get_viewer_exe_name()
 static std::wstring get_install_dir()
 {
     wchar_t path[MAX_PATH];
-    GetModuleFileNameW(NULL, path, MAX_PATH);
+    GetModuleFileNameW(nullptr, path, MAX_PATH);
     PathRemoveFileSpecW(path);
     return path;
 }
@@ -332,7 +332,7 @@ static std::wstring get_app_name_oneword()
 static std::wstring get_start_menu_path()
 {
     wchar_t path[MAX_PATH];
-    if (SUCCEEDED(SHGetFolderPathW(NULL, CSIDL_PROGRAMS, NULL, 0, path)))
+    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_PROGRAMS, nullptr, 0, path)))
     {
         return path;
     }
@@ -342,7 +342,7 @@ static std::wstring get_start_menu_path()
 static std::wstring get_desktop_path()
 {
     wchar_t path[MAX_PATH];
-    if (SUCCEEDED(SHGetFolderPathW(NULL, CSIDL_DESKTOPDIRECTORY, NULL, 0, path)))
+    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_DESKTOPDIRECTORY, nullptr, 0, path)))
     {
         return path;
     }
@@ -366,11 +366,11 @@ static HRESULT create_shortcut(const std::wstring& shortcut_path,
                             const std::wstring& description,
                             const std::wstring& icon_path)
 {
-    HRESULT hr = CoInitialize(NULL);
+    HRESULT hr = CoInitialize(nullptr);
     if (FAILED(hr)) return hr;
 
     IShellLinkW* shell_link = nullptr;
-    hr = CoCreateInstance(CLSID_ShellLink, NULL, CLSCTX_INPROC_SERVER,
+    hr = CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER,
                           IID_IShellLinkW, (void**)&shell_link);
     if (SUCCEEDED(hr))
     {
@@ -427,39 +427,39 @@ static void register_protocol_handler(const std::wstring& protocol,
     std::wstring key_path = L"SOFTWARE\\Classes\\" + protocol;
     HKEY hkey;
 
-    if (RegCreateKeyExW(HKEY_CURRENT_USER, key_path.c_str(), 0, NULL,
-                        REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &hkey, NULL) == ERROR_SUCCESS)
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, key_path.c_str(), 0, nullptr,
+                        REG_OPTION_NON_VOLATILE, KEY_WRITE, nullptr, &hkey, nullptr) == ERROR_SUCCESS)
     {
-        RegSetValueExW(hkey, NULL, 0, REG_SZ,
+        RegSetValueExW(hkey, nullptr, 0, REG_SZ,
                       (BYTE*)description.c_str(), (DWORD)((description.size() + 1) * sizeof(wchar_t)));
         RegSetValueExW(hkey, L"URL Protocol", 0, REG_SZ, (BYTE*)L"", sizeof(wchar_t));
         RegCloseKey(hkey);
     }
 
     std::wstring icon_key_path = key_path + L"\\DefaultIcon";
-    if (RegCreateKeyExW(HKEY_CURRENT_USER, icon_key_path.c_str(), 0, NULL,
-                        REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &hkey, NULL) == ERROR_SUCCESS)
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, icon_key_path.c_str(), 0, nullptr,
+                        REG_OPTION_NON_VOLATILE, KEY_WRITE, nullptr, &hkey, nullptr) == ERROR_SUCCESS)
     {
         std::wstring icon_value = L"\"" + exe_path + L"\"";
-        RegSetValueExW(hkey, NULL, 0, REG_SZ,
+        RegSetValueExW(hkey, nullptr, 0, REG_SZ,
                       (BYTE*)icon_value.c_str(), (DWORD)((icon_value.size() + 1) * sizeof(wchar_t)));
         RegCloseKey(hkey);
     }
 
     std::wstring cmd_key_path = key_path + L"\\shell\\open\\command";
-    if (RegCreateKeyExW(HKEY_CURRENT_USER, cmd_key_path.c_str(), 0, NULL,
-                        REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &hkey, NULL) == ERROR_SUCCESS)
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, cmd_key_path.c_str(), 0, nullptr,
+                        REG_OPTION_NON_VOLATILE, KEY_WRITE, nullptr, &hkey, nullptr) == ERROR_SUCCESS)
     {
         std::wstring cmd_value = L"\"" + exe_path + L"\" -url \"%1\"";
-        RegSetValueExW(hkey, NULL, 0, REG_EXPAND_SZ,
+        RegSetValueExW(hkey, nullptr, 0, REG_EXPAND_SZ,
                       (BYTE*)cmd_value.c_str(), (DWORD)((cmd_value.size() + 1) * sizeof(wchar_t)));
         RegCloseKey(hkey);
     }
 
     // <FS:TJ> [FIRE-30446] Set FriendlyAppName for protocols
     std::wstring friendlyappname_key_path = key_path + L"\\shell\\open";
-    if (RegCreateKeyExW(HKEY_CURRENT_USER, friendlyappname_key_path.c_str(), 0, NULL,
-                        REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &hkey, NULL) == ERROR_SUCCESS)
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, friendlyappname_key_path.c_str(), 0, nullptr,
+                        REG_OPTION_NON_VOLATILE, KEY_WRITE, nullptr, &hkey, nullptr) == ERROR_SUCCESS)
     {
     #ifdef OPENSIM
         std::wstring friendlyappname_value = get_app_name_oneword() + L" for OpenSimulator";
@@ -481,8 +481,8 @@ static void register_app_user_model_id(const std::wstring& exe_name)
     std::wstring key_path = L"SOFTWARE\\Classes\\Applications\\" + exe_name;
     HKEY hkey;
 
-    if (RegCreateKeyExW(HKEY_CURRENT_USER, key_path.c_str(), 0, NULL,
-        REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &hkey, NULL) == ERROR_SUCCESS)
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, key_path.c_str(), 0, nullptr,
+        REG_OPTION_NON_VOLATILE, KEY_WRITE, nullptr, &hkey, nullptr) == ERROR_SUCCESS)
     {
         std::wstring app_user_model_id = get_app_user_model_id();
         LSTATUS status = RegSetValueExW(hkey, L"AppUserModelID", 0, REG_SZ,
@@ -513,12 +513,12 @@ static bool get_shortcut_target(const std::wstring& lnk_path, std::wstring& targ
 {
     // Resolve the shortcut to check its target
     wchar_t target_path[MAX_PATH] = { 0 };
-    HRESULT hr = CoInitialize(NULL);
+    HRESULT hr = CoInitialize(nullptr);
     bool res = false;
     if (SUCCEEDED(hr))
     {
         IShellLinkW* psl = nullptr;
-        hr = CoCreateInstance(CLSID_ShellLink, NULL, CLSCTX_INPROC_SERVER, IID_IShellLinkW, (void**)&psl);
+        hr = CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_IShellLinkW, (void**)&psl);
         if (SUCCEEDED(hr))
         {
             IPersistFile* ppf = nullptr;
@@ -531,7 +531,7 @@ static bool get_shortcut_target(const std::wstring& lnk_path, std::wstring& targ
                     // Resolve() in theory may retarget to a different executable,
                     // but we should be fine as long as folder stays the same,
                     // otherwise we shouldn't clear it.
-                    hr = psl->Resolve(NULL, SLR_NO_UI | SLR_NOUPDATE | SLR_ANY_MATCH);
+                    hr = psl->Resolve(nullptr, SLR_NO_UI | SLR_NOUPDATE | SLR_ANY_MATCH);
                     if (SUCCEEDED(hr))
                     {
                         hr = psl->GetPath(target_path, MAX_PATH, nullptr, 0);
@@ -679,7 +679,7 @@ void clear_nsis_links(const std::string& nsis_folder_path)
     // 1. The 'start' shortcuts set by nsis would be global, like app shortcut:
     // C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Second Life Viewer\Second Life Viewer.lnk
     // But it isn't just one link, it's a whole directory that needs to be removed.
-    if (SUCCEEDED(SHGetFolderPathW(NULL, CSIDL_COMMON_PROGRAMS, NULL, 0, path)))
+    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_COMMON_PROGRAMS, nullptr, 0, path)))
     {
         std::wstring start_menu_path = path;
         std::wstring folder_path   = start_menu_path + L"\\" + app_name;
@@ -699,7 +699,7 @@ void clear_nsis_links(const std::string& nsis_folder_path)
 
     // 2. Desktop link, also a global one.
     // C:\Users\Public\Desktop\Second Life Viewer.lnk
-    if (SUCCEEDED(SHGetFolderPathW(NULL, CSIDL_COMMON_DESKTOPDIRECTORY, NULL, 0, path)))
+    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_COMMON_DESKTOPDIRECTORY, nullptr, 0, path)))
     {
         std::wstring desktop_path = path;
         std::wstring shortcut_path = desktop_path + L"\\" + app_name + L".lnk";
@@ -719,7 +719,7 @@ void clear_nsis_links(const std::string& nsis_folder_path)
     // %AppData%\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\
     // Note that it can be a link to velopack already or to a different NSIS viewer.
     // Name might also be different based on method of creation.
-    if (SUCCEEDED(SHGetFolderPathW(NULL, CSIDL_APPDATA, NULL, 0, path)))
+    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_APPDATA, nullptr, 0, path)))
     {
         // <FS:TJ> Don't update Second Life Viewer shortcuts to Firestorm shortcuts
         //update_taskbar_shortcut(nsis_folder_path, path, app_name, L"Second Life.lnk"); // Window class name
@@ -845,8 +845,8 @@ static void register_uninstall_info(const std::wstring& install_dir,
     key_path = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Vlpk" + app_name_oneword;
     HKEY hkey;
 
-    if (RegCreateKeyExW(HKEY_CURRENT_USER, key_path.c_str(), 0, NULL,
-                        REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &hkey, NULL) == ERROR_SUCCESS)
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, key_path.c_str(), 0, nullptr,
+                        REG_OPTION_NON_VOLATILE, KEY_WRITE, nullptr, &hkey, nullptr) == ERROR_SUCCESS)
     {
         std::wstring exe_path = install_dir + L"\\" + get_viewer_exe_name();
         // Update.exe lives one level above the current\ directory where the viewer exe runs
@@ -894,7 +894,7 @@ static void register_uninstall_info(const std::wstring& install_dir,
 
         // Format YYYYMMDD
         wchar_t dateStr[9];
-        time_t t = time(NULL);
+        time_t t = time(nullptr);
         struct tm tm;
         localtime_s(&tm, &t);
         wcsftime(dateStr, 9, L"%Y%m%d", &tm);
@@ -925,7 +925,7 @@ static void create_shortcuts(
     std::wstring start_menu_dir = get_start_menu_path() + L"\\" + app_name;
     std::wstring desktop_path = get_desktop_path();
 
-    CreateDirectoryW(start_menu_dir.c_str(), NULL);
+    CreateDirectoryW(start_menu_dir.c_str(), nullptr);
 
     create_shortcut(start_menu_dir + L"\\" + app_name + L".lnk",
                     exe_path, L"", app_name, exe_path);
@@ -954,7 +954,7 @@ static void on_first_run(void* p_user_data, const char* app_version)
     std::wstring install_dir = get_install_dir();
     std::wstring app_name = get_app_name();
 
-    int len = MultiByteToWideChar(CP_UTF8, 0, app_version, -1, NULL, 0);
+    int len = MultiByteToWideChar(CP_UTF8, 0, app_version, -1, nullptr, 0);
     std::wstring version(len, 0);
     MultiByteToWideChar(CP_UTF8, 0, app_version, -1, &version[0], len);
 

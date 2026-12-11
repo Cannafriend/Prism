@@ -97,7 +97,7 @@
 #include "fspanelface.h"    // <FS:Zi> switchable edit texture/materials panel
 
 // Globals
-LLFloaterTools *gFloaterTools = NULL;
+LLFloaterTools *gFloaterTools = nullptr;
 bool LLFloaterTools::sShowObjectCost = true;
 bool LLFloaterTools::sPreviousFocusOnAvatar = false;
 
@@ -423,71 +423,71 @@ void LLFloaterTools::changePrecision(S32 decimal_precision)
 // during LLViewerWindow's per-frame hover processing.
 LLFloaterTools::LLFloaterTools(const LLSD& key)
 :   LLFloater(key),
-    mBtnFocus(NULL),
-    mBtnMove(NULL),
-    mBtnEdit(NULL),
-    mBtnCreate(NULL),
-    mBtnLand(NULL),
-    mTextStatus(NULL),
+    mBtnFocus(nullptr),
+    mBtnMove(nullptr),
+    mBtnEdit(nullptr),
+    mBtnCreate(nullptr),
+    mBtnLand(nullptr),
+    mTextStatus(nullptr),
 
-    mRadioGroupFocus(NULL),
-    mRadioGroupMove(NULL),
-    mRadioGroupEdit(NULL),
+    mRadioGroupFocus(nullptr),
+    mRadioGroupMove(nullptr),
+    mRadioGroupEdit(nullptr),
 
-    mCheckSelectIndividual(NULL),
+    mCheckSelectIndividual(nullptr),
 
-    mCheckSnapToGrid(NULL),
-    mBtnGridOptions(NULL),
-    mComboGridMode(NULL),
-    mCheckStretchUniform(NULL),
-    mCheckStretchTexture(NULL),
+    mCheckSnapToGrid(nullptr),
+    mBtnGridOptions(nullptr),
+    mComboGridMode(nullptr),
+    mCheckStretchUniform(nullptr),
+    mCheckStretchTexture(nullptr),
     // <FS:KC>
-    mCheckShowHighlight(NULL),
-    mCheckActualRoot(NULL),
-    mCheckSelectProbes(NULL),
+    mCheckShowHighlight(nullptr),
+    mCheckActualRoot(nullptr),
+    mCheckSelectProbes(nullptr),
     // </FS:KC>
 
-    mBtnRotateLeft(NULL),
-    mBtnRotateReset(NULL),
-    mBtnRotateRight(NULL),
+    mBtnRotateLeft(nullptr),
+    mBtnRotateReset(nullptr),
+    mBtnRotateRight(nullptr),
 
-    mBtnLink(NULL),
-    mBtnUnlink(NULL),
+    mBtnLink(nullptr),
+    mBtnUnlink(nullptr),
 
     // <FS:PP> FIRE-14493: Buttons to cycle through linkset
-    mBtnPrevPart(NULL),
-    mBtnNextPart(NULL),
+    mBtnPrevPart(nullptr),
+    mBtnNextPart(nullptr),
     // </FS:PP>
 
-    mBtnDelete(NULL),
-    mBtnDuplicate(NULL),
-    mBtnDuplicateInPlace(NULL),
+    mBtnDelete(nullptr),
+    mBtnDuplicate(nullptr),
+    mBtnDuplicateInPlace(nullptr),
 
     // <FS:Ansariel> FIRE-7802: Grass and tree selection in build tool
-    mTreeGrassCombo(NULL),
+    mTreeGrassCombo(nullptr),
 
-    mCheckSticky(NULL),
-    mCheckCopySelection(NULL),
-    mCheckCopyCenters(NULL),
-    mCheckCopyRotates(NULL),
-    mRadioGroupLand(NULL),
-    mSliderDozerSize(NULL),
-    mSliderDozerForce(NULL),
-    mBtnApplyToSelection(NULL),
+    mCheckSticky(nullptr),
+    mCheckCopySelection(nullptr),
+    mCheckCopyCenters(nullptr),
+    mCheckCopyRotates(nullptr),
+    mRadioGroupLand(nullptr),
+    mSliderDozerSize(nullptr),
+    mSliderDozerForce(nullptr),
+    mBtnApplyToSelection(nullptr),
 
-    mTab(NULL),
-    mPanelPermissions(NULL),
-    mPanelObject(NULL),
-    mPanelVolume(NULL),
-    mPanelContents(NULL),
-    mPanelFace(NULL),
+    mTab(nullptr),
+    mPanelPermissions(nullptr),
+    mPanelObject(nullptr),
+    mPanelVolume(nullptr),
+    mPanelContents(nullptr),
+    mPanelFace(nullptr),
     mFSPanelFace(nullptr),   // <FS:Zi> switchable edit texture/materials panel
-    mPanelLandInfo(NULL),
+    mPanelLandInfo(nullptr),
 
-    mCostTextBorder(NULL),
-    mTabLand(NULL),
+    mCostTextBorder(nullptr),
+    mTabLand(nullptr),
 
-    mLandImpactsObserver(NULL),
+    mLandImpactsObserver(nullptr),
 
     // <FS:KC>
     mOpen(false),
@@ -541,7 +541,7 @@ LLFloaterTools::LLFloaterTools(const LLSD& key)
 LLFloaterTools::~LLFloaterTools()
 {
     // children automatically deleted
-    gFloaterTools = NULL;
+    gFloaterTools = nullptr;
 
     LLViewerParcelMgr::getInstance()->removeObserver(mLandImpactsObserver);
     delete mLandImpactsObserver;
@@ -1228,8 +1228,8 @@ void LLFloaterTools::onClose(bool app_quitting)
 
     resetToolState();
 
-    mParcelSelection = NULL;
-    mObjectSelection = NULL;
+    mParcelSelection = nullptr;
+    mObjectSelection = nullptr;
 
     // <FS:Ansariel> Enable context/pie menu in mouselook
     // Switch back to basic toolset
@@ -1406,7 +1406,7 @@ void commit_select_component(void *data)
     //forfeit focus
     if (gFocusMgr.childHasKeyboardFocus(floaterp))
     {
-        gFocusMgr.setKeyboardFocus(NULL);
+        gFocusMgr.setKeyboardFocus(nullptr);
     }
 
     bool select_individuals = floaterp->mCheckSelectIndividual->get();
@@ -1448,7 +1448,7 @@ void LLFloaterTools::setObjectType( LLPCode pcode )
     // <FS:Ansariel> FIRE-7802: Grass and tree selection in build tool
     gFloaterTools->buildTreeGrassCombo();
     // </FS:Ansariel>
-    gFocusMgr.setMouseCapture(NULL);
+    gFocusMgr.setMouseCapture(nullptr);
 }
 
 void commit_grid_mode(LLUICtrl *ctrl)

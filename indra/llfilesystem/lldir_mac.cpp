@@ -119,10 +119,10 @@ LLDir_Mac::LLDir_Mac()
             mOSUserDir = rootdir;
 
             // Create our sub-dirs
-            CreateDirectory(rootdir, std::string("data"), NULL);
-            CreateDirectory(rootdir, std::string("logs"), NULL);
-            CreateDirectory(rootdir, std::string("user_settings"), NULL);
-            CreateDirectory(rootdir, std::string("browser_profile"), NULL);
+            CreateDirectory(rootdir, std::string("data"), nullptr);
+            CreateDirectory(rootdir, std::string("logs"), nullptr);
+            CreateDirectory(rootdir, std::string("user_settings"), nullptr);
+            CreateDirectory(rootdir, std::string("browser_profile"), nullptr);
         }
 
         //mOSCacheDir
@@ -146,7 +146,7 @@ LLDir_Mac::LLDir_Mac()
                 FSCacheDirName.append("_x64");
   #endif
 #endif // OPENSIM
-            CreateDirectory(mOSCacheDir, FSCacheDirName, NULL);
+            CreateDirectory(mOSCacheDir, FSCacheDirName, nullptr);
             //</FS:TS>
         }
 
@@ -191,10 +191,10 @@ LLDir_Mac::LLDir_Mac()
 
                 // Replicate the sub-dirs already created above under the
                 // default mOSUserDir, but under the portable folder instead.
-                CreateDirectory(portable_dir, std::string("data"), NULL);
-                CreateDirectory(portable_dir, std::string("logs"), NULL);
-                CreateDirectory(portable_dir, std::string("user_settings"), NULL);
-                CreateDirectory(portable_dir, std::string("browser_profile"), NULL);
+                CreateDirectory(portable_dir, std::string("data"), nullptr);
+                CreateDirectory(portable_dir, std::string("logs"), nullptr);
+                CreateDirectory(portable_dir, std::string("user_settings"), nullptr);
+                CreateDirectory(portable_dir, std::string("browser_profile"), nullptr);
             }
         }
 #endif // LL_VELOPACK
@@ -290,7 +290,7 @@ U32 LLDir_Mac::countFilesInDir(const std::string &dirname, const std::string &ma
     tmp_str = dirname;
     tmp_str += mask;
 
-    if(glob(tmp_str.c_str(), GLOB_NOSORT, NULL, &g) == 0)
+    if(glob(tmp_str.c_str(), GLOB_NOSORT, nullptr, &g) == 0)
     {
         file_count = g.gl_pathc;
 
@@ -320,7 +320,7 @@ bool LLDir_Mac::getNextFileInDir(const std::string &dirname, const std::string &
         tmp_str = dirname;
         tmp_str += mask;
 
-        if(glob(tmp_str.c_str(), GLOB_NOSORT, NULL, &g) == 0)
+        if(glob(tmp_str.c_str(), GLOB_NOSORT, nullptr, &g) == 0)
         {
                 if(g.gl_pathc > 0)
                 {
@@ -343,7 +343,7 @@ bool LLDir_Mac::getNextFileInDir(const std::string &dirname, const std::string &
 
                                 char *s = strrchr(g.gl_pathv[mCurrentDirIndex], '/');
 
-                                if(s == NULL)
+                                if(s == nullptr)
                                         s = g.gl_pathv[mCurrentDirIndex];
                                 else if(s[0] == '/')
                                         s++;

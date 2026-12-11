@@ -818,7 +818,7 @@ void FSAreaSearch::requestObjectProperties(const std::vector<U32>& request_list,
         msg->addU32Fast(_PREHASH_ObjectLocalID, id);
         select_count++;
 
-        if (msg->isSendFull(NULL) || select_count >= MAX_OBJECTS_PER_PACKET)
+        if (msg->isSendFull(nullptr) || select_count >= MAX_OBJECTS_PER_PACKET)
         {
             LL_DEBUGS("FSAreaSearch") << "Sent one full " << (select ? "ObjectSelect" : "ObjectDeselect") << " message with " << select_count << " object data blocks." << LL_ENDL;
             msg->sendReliable(regionp->getHost());

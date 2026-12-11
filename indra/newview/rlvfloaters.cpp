@@ -86,14 +86,14 @@ std::string rlvGetItemNameFromObjID(const LLUUID& idObj, bool fIncludeAttachPt =
         return ((LLVOAvatar*)pObj)->getFullname();
     }
 
-    const LLViewerObject* pObjRoot = (pObj) ? pObj->getRootEdit() : NULL;
-    const LLViewerInventoryItem* pItem = ((pObjRoot) && (pObjRoot->isAttachment())) ? gInventory.getItem(pObjRoot->getAttachmentItemID()) : NULL;
+    const LLViewerObject* pObjRoot = (pObj) ? pObj->getRootEdit() : nullptr;
+    const LLViewerInventoryItem* pItem = ((pObjRoot) && (pObjRoot->isAttachment())) ? gInventory.getItem(pObjRoot->getAttachmentItemID()) : nullptr;
 
     const std::string strItemName = (pItem) ? pItem->getName() : idObj.asString();
     if ( (!fIncludeAttachPt) || (!pObj) || (!pObj->isAttachment()) || (!isAgentAvatarValid()) )
         return strItemName;
 
-    const LLViewerJointAttachment* pAttachPt = get_if_there(gAgentAvatarp->mAttachmentPoints, RlvAttachPtLookup::getAttachPointIndex(pObjRoot), (LLViewerJointAttachment*)NULL);
+    const LLViewerJointAttachment* pAttachPt = get_if_there(gAgentAvatarp->mAttachmentPoints, RlvAttachPtLookup::getAttachPointIndex(pObjRoot), (LLViewerJointAttachment*)nullptr);
     const std::string strAttachPtName = (pAttachPt) ? pAttachPt->getName() : std::string("Unknown");
     return llformat("%s (%s%s)", strItemName.c_str(), strAttachPtName.c_str(), (pObj == pObjRoot) ? "" : ", child");
 }
@@ -501,7 +501,7 @@ void RlvFloaterLocks::refreshAll()
             itAttachPt != attachPtAdd.end(); ++itAttachPt)
     {
         const LLViewerJointAttachment* pAttachPt =
-            get_if_there(gAgentAvatarp->mAttachmentPoints, itAttachPt->first, (LLViewerJointAttachment*)NULL);
+            get_if_there(gAgentAvatarp->mAttachmentPoints, itAttachPt->first, (LLViewerJointAttachment*)nullptr);
         sdColumns[2]["value"] = pAttachPt->getName();
         sdColumns[3]["value"] = rlvGetItemNameFromObjID(itAttachPt->second);
 
@@ -514,7 +514,7 @@ void RlvFloaterLocks::refreshAll()
             itAttachPt != attachPtRem.end(); ++itAttachPt)
     {
         const LLViewerJointAttachment* pAttachPt =
-            get_if_there(gAgentAvatarp->mAttachmentPoints, itAttachPt->first, (LLViewerJointAttachment*)NULL);
+            get_if_there(gAgentAvatarp->mAttachmentPoints, itAttachPt->first, (LLViewerJointAttachment*)nullptr);
         sdColumns[2]["value"] = pAttachPt->getName();
         sdColumns[3]["value"] = rlvGetItemNameFromObjID(itAttachPt->second);
 
@@ -627,7 +627,7 @@ void RlvFloaterLocks::refreshAll()
 RlvFloaterStrings::RlvFloaterStrings(const LLSD& sdKey)
     : LLFloater(sdKey)
     , m_fDirty(false)
-    , m_pStringList(NULL)
+    , m_pStringList(nullptr)
 {
 }
 

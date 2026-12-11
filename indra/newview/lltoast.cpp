@@ -107,8 +107,8 @@ LLToast::LLToast(const LLToast::Params& p)
     mCanFade(p.can_fade),
     mCanBeStored(p.can_be_stored),
     mHideBtnEnabled(p.enable_hide_btn),
-    mHideBtn(NULL),
-    mPanel(NULL),
+    mHideBtn(nullptr),
+    mPanel(nullptr),
     mNotification(p.notification),
     mIsHidden(false),
     mHideBtnPressed(false),
@@ -116,7 +116,7 @@ LLToast::LLToast(const LLToast::Params& p)
     //mIsTip(p.is_tip),
     mIsTip(p.is_tip || gSavedSettings.getBOOL("FSShowToastsInFront")),
     // </FS:Ansariel> Show toasts in front of other floaters
-    mWrapperPanel(NULL),
+    mWrapperPanel(nullptr),
     mIsFading(false),
     mIsHovered(false)
 {

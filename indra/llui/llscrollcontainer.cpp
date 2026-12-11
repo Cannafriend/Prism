@@ -93,7 +93,7 @@ LLScrollContainer::LLScrollContainer(const LLScrollContainer::Params& p)
     mMinAutoScrollRate(p.min_auto_scroll_rate),
     mMaxAutoScrollRate(p.max_auto_scroll_rate),
     mMaxAutoScrollZone(p.max_auto_scroll_zone),
-    mScrolledView(NULL),
+    mScrolledView(nullptr),
     mKeepScrollPos(p.keep_scroll_pos),
     mSize(p.size)
 {
@@ -155,9 +155,9 @@ LLScrollContainer::~LLScrollContainer( void )
     // destructor takes care of memory deallocation.
     for( S32 i = 0; i < ORIENTATION_COUNT; i++ )
     {
-        mScrollbar[i] = NULL;
+        mScrollbar[i] = nullptr;
     }
-    mScrolledView = NULL;
+    mScrolledView = nullptr;
 }
 
 // internal scrollbar handlers
@@ -332,7 +332,7 @@ bool LLScrollContainer::handleDragAndDrop(S32 x, S32 y, MASK mask,
     if( !handled )
     {
         handled = childrenHandleDragAndDrop(x, y, mask, drop, cargo_type,
-                                            cargo_data, accept, tooltip_msg) != NULL;
+                                            cargo_data, accept, tooltip_msg) != nullptr;
     }
 
     return true;

@@ -63,7 +63,7 @@ LLUIColor LLViewerParcelOverlay::sForSaleColor;
 LLUIColor LLViewerParcelOverlay::sAuctionColor;
 
 // [SL:KB] - Patch: World-MinimapOverlay | Checked: 2012-06-20 (Catznip-3.3)
-LLViewerParcelOverlay::update_signal_t* LLViewerParcelOverlay::mUpdateSignal = NULL;
+LLViewerParcelOverlay::update_signal_t* LLViewerParcelOverlay::mUpdateSignal = nullptr;
 // [/SL:KB]
 
 LLViewerParcelOverlay::LLViewerParcelOverlay(LLViewerRegion* region, F32 region_width_meters)
@@ -122,8 +122,8 @@ LLViewerParcelOverlay::LLViewerParcelOverlay(LLViewerRegion* region, F32 region_
 LLViewerParcelOverlay::~LLViewerParcelOverlay()
 {
     delete[] mOwnership;
-    mOwnership = NULL;
-    mImageRaw = NULL;
+    mOwnership = nullptr;
+    mImageRaw = nullptr;
 }
 
 //---------------------------------------------------------------------------

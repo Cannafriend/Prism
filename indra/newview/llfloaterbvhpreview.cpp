@@ -298,8 +298,8 @@ bool LLFloaterBvhPreview::postBuild()
 //-----------------------------------------------------------------------------
 bool LLFloaterBvhPreview::loadBVH()
 {
-    LLKeyframeMotion* motionp = NULL;
-    LLBVHLoader* loaderp = NULL;
+    LLKeyframeMotion* motionp = nullptr;
+    LLBVHLoader* loaderp = nullptr;
 
     mPlayButton->setVisible(true);
     mPauseButton->setVisible(false);
@@ -318,7 +318,7 @@ bool LLFloaterBvhPreview::loadBVH()
         S32 file_size;
 
         LLAPRFile infile ;
-        infile.open(mFilenameAndPath, LL_APR_RB, NULL, &file_size);
+        infile.open(mFilenameAndPath, LL_APR_RB, nullptr, &file_size);
 
         if (!infile.getFileHandle())
         {
@@ -469,7 +469,7 @@ bool LLFloaterBvhPreview::loadBVH()
         }
         else
         {
-            mAnimPreview = NULL;
+            mAnimPreview = nullptr;
             mMotionID.setNull();
             getChild<LLUICtrl>("bad_animation_text")->setValue(getString("failed_to_initialize"));
         }
@@ -495,7 +495,7 @@ bool LLFloaterBvhPreview::loadBVH()
 
         //setEnabled(false);
         mMotionID.setNull();
-        mAnimPreview = NULL;
+        mAnimPreview = nullptr;
     }
 
     refresh();
@@ -522,7 +522,7 @@ void LLFloaterBvhPreview::unloadMotion()
     }
 
     mMotionID.setNull();
-    mAnimPreview = NULL;
+    mAnimPreview = nullptr;
 }
 // </FS>
 
@@ -531,7 +531,7 @@ void LLFloaterBvhPreview::unloadMotion()
 //-----------------------------------------------------------------------------
 LLFloaterBvhPreview::~LLFloaterBvhPreview()
 {
-    mAnimPreview = NULL;
+    mAnimPreview = nullptr;
 
     // <FS> Preview on own avatar
     if (mUseOwnAvatar)
@@ -661,7 +661,7 @@ void LLFloaterBvhPreview::resetMotion()
     }
     else
     {
-        mPauseRequest = NULL;
+        mPauseRequest = nullptr;
     }
 }
 
@@ -810,11 +810,11 @@ void LLFloaterBvhPreview::onBtnPlay()
         if (!avatarp->isMotionActive(mMotionID))
         {
             resetMotion();
-            mPauseRequest = NULL;
+            mPauseRequest = nullptr;
         }
         else if (avatarp->areAnimationsPaused())
         {
-            mPauseRequest = NULL;
+            mPauseRequest = nullptr;
         }
     }
 }
@@ -887,7 +887,7 @@ void LLFloaterBvhPreview::onSliderMove()
         avatarp->startMotion(mMotionID, delta_time);
         // <FS:Ansariel> FIRE-2083: Slider in upload animation floater doesn't work
         //mPauseRequest = avatarp->requestPause();
-        mPauseRequest = NULL;
+        mPauseRequest = nullptr;
         mTimer.resetWithExpiry(0.001f);
         mTimer.start();
         // </FS:Ansariel>
@@ -923,7 +923,7 @@ void LLFloaterBvhPreview::onCommitBaseAnim()
 
         if (!paused)
         {
-            mPauseRequest = NULL;
+            mPauseRequest = nullptr;
         }
     }
 }

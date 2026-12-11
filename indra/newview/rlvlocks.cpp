@@ -459,7 +459,7 @@ void RlvAttachmentLockWatchdog::RlvWearInfo::dumpInstance() const
         for (std::map<S32, uuid_vec_t>::const_iterator itAttachPt = attachPts.begin(); itAttachPt != attachPts.end(); ++itAttachPt)
         {
             const LLViewerJointAttachment* pAttachPt =
-                get_if_there(gAgentAvatarp->mAttachmentPoints, itAttachPt->first, (LLViewerJointAttachment*)NULL);
+                get_if_there(gAgentAvatarp->mAttachmentPoints, itAttachPt->first, (LLViewerJointAttachment*)nullptr);
             if (!itAttachPt->second.empty())
             {
                 for (uuid_vec_t::const_iterator itAttach = itAttachPt->second.begin(); itAttach != itAttachPt->second.end(); ++itAttach)
@@ -736,7 +736,7 @@ bool RlvAttachmentLockWatchdog::onTimer()
     while (itAttach != m_PendingAttach.end())
     {
         // Sanity check - make sure the item is still in the user's inventory
-        if (gInventory.getItem(itAttach->second.idItem) == NULL)
+        if (gInventory.getItem(itAttach->second.idItem) == nullptr)
         {
             m_PendingAttach.erase(itAttach++);
             continue;

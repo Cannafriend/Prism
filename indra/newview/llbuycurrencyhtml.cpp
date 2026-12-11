@@ -92,7 +92,7 @@ LLBuyCurrencyHTMLHandler gBuyCurrencyHTMLHandler;
 
 bool LLBuyCurrencyHTML::sWebFloaterEnabled = false;
 bool LLBuyCurrencyHTML::sAddPaymentEnabled = false;
-LLFetchAvatarPaymentInfo* LLBuyCurrencyHTML::sPaymentInfoRequest = NULL;
+LLFetchAvatarPaymentInfo* LLBuyCurrencyHTML::sPaymentInfoRequest = nullptr;
 
 ////////////////////////////////////////////////////////////////////////////////
 // static
@@ -199,7 +199,7 @@ void LLBuyCurrencyHTML::routeCurrencyRequest( bool has_target, const std::string
             [has_target, message, sum](bool has_piof)
             {
                 delete sPaymentInfoRequest;
-                sPaymentInfoRequest = NULL;
+                sPaymentInfoRequest = nullptr;
 
                 if (has_piof)
                 {

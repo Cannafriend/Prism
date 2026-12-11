@@ -84,7 +84,7 @@
 const S32 MAX_PASSWORD_SL = 16;
 const S32 MAX_PASSWORD_OPENSIM = 255;
 
-FSPanelLogin *FSPanelLogin::sInstance = NULL;
+FSPanelLogin *FSPanelLogin::sInstance = nullptr;
 bool FSPanelLogin::sCapslockDidNotification = false;
 bool FSPanelLogin::sCredentialSet = false;
 std::string FSPanelLogin::sPassword = "";
@@ -250,14 +250,14 @@ FSPanelLogin::FSPanelLogin(const LLRect &rect,
     }
 
     LLTextBox* create_new_account_text = getChild<LLTextBox>("create_new_account_text");
-    create_new_account_text->setClickedCallback(onClickNewAccount, NULL);
+    create_new_account_text->setClickedCallback(onClickNewAccount, nullptr);
 
     LLTextBox* grid_mgr_help_text = getChild<LLTextBox>("grid_login_text");
-    grid_mgr_help_text->setClickedCallback(onClickGridMgrHelp, NULL);
+    grid_mgr_help_text->setClickedCallback(onClickGridMgrHelp, nullptr);
 
 #ifdef OPENSIM
     LLTextBox* grid_builder_text = getChild<LLTextBox>("grid_builder_text");
-    grid_builder_text->setClickedCallback(onClickGridBuilder, NULL);
+    grid_builder_text->setClickedCallback(onClickGridBuilder, nullptr);
     grid_builder_text->setVisible(true);
 #endif
 
@@ -311,7 +311,7 @@ FSPanelLogin::FSPanelLogin(const LLRect &rect,
                                    LLVersionInfo::getInstance()->getBuild());
 
     LLTextBox* forgot_password_text = getChild<LLTextBox>("forgot_password_text");
-    forgot_password_text->setClickedCallback(onClickForgotPassword, NULL);
+    forgot_password_text->setClickedCallback(onClickForgotPassword, nullptr);
 
     loadLoginPage();
 
@@ -418,11 +418,11 @@ FSPanelLogin::~FSPanelLogin()
         mUsernameFocusLostConnection.disconnect();
     }
 
-    FSPanelLogin::sInstance = NULL;
+    FSPanelLogin::sInstance = nullptr;
 
     // Controls having keyboard focus by default
     // must reset it on destroy. (EXT-2748)
-    gFocusMgr.setDefaultKeyboardFocus(NULL);
+    gFocusMgr.setDefaultKeyboardFocus(nullptr);
 }
 
 // virtual
@@ -453,8 +453,8 @@ void FSPanelLogin::giveFocus()
         bool have_username = !username.empty();
         bool have_pass = !pass.empty();
 
-        LLLineEditor* edit = NULL;
-        LLComboBox* combo = NULL;
+        LLLineEditor* edit = nullptr;
+        LLComboBox* combo = nullptr;
         if (have_username && !have_pass)
         {
             // User saved his name but not his password.  Move
@@ -869,7 +869,7 @@ void FSPanelLogin::autologinToLocation(const LLSLURL& slurl)
     LL_DEBUGS("AppInit")<<"automatically logging into Location "<<slurl.asString()<<LL_ENDL;
     LLStartUp::setStartSLURL(slurl); // calls onUpdateStartSLURL, above
 
-    if ( FSPanelLogin::sInstance != NULL )
+    if ( FSPanelLogin::sInstance != nullptr )
     {
         void* unused_parameter = 0;
         FSPanelLogin::sInstance->onClickConnect(unused_parameter);
@@ -887,7 +887,7 @@ void FSPanelLogin::closePanel()
         }
 
         delete sInstance;
-        sInstance = NULL;
+        sInstance = nullptr;
     }
 }
 

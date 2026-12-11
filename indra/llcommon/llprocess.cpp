@@ -70,7 +70,7 @@
 
 namespace {
     // Global job object that will kill all child processes when parent terminates
-    HANDLE g_jobObject = NULL;
+    HANDLE g_jobObject = nullptr;
     bool g_jobObjectInitialized = false;
     std::mutex g_jobObjectMutex;
 
@@ -85,8 +85,8 @@ namespace {
         g_jobObjectInitialized = true;
 
         // Create a job object
-        g_jobObject = ::CreateJobObjectW(NULL, NULL);
-        if (g_jobObject == NULL)
+        g_jobObject = ::CreateJobObjectW(nullptr, nullptr);
+        if (g_jobObject == nullptr)
         {
             LL_WARNS("LLProcess") << "Failed to create job object: " << ::GetLastError() << LL_ENDL;
             return;
@@ -105,7 +105,7 @@ namespace {
         {
             LL_WARNS("LLProcess") << "Failed to set job object limits: " << ::GetLastError() << LL_ENDL;
             ::CloseHandle(g_jobObject);
-            g_jobObject = NULL;
+            g_jobObject = nullptr;
             return;
         }
 
@@ -117,7 +117,7 @@ namespace {
         if (!g_jobObjectInitialized)
             InitializeJobObject();
 
-        if (g_jobObject != NULL)
+        if (g_jobObject != nullptr)
         {
             if (!::AssignProcessToJobObject(g_jobObject, hProcess))
             {

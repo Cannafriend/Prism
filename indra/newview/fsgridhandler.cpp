@@ -122,7 +122,7 @@ void gridDownloadComplete(const LLSD& aData, LLGridManager* mOwner, GridEntry* m
         std::string stringData;
         stringData.assign(rawData.begin(),
                           rawData.end()); // LLXMLNode::parseBuffer wants a U8*, not a const U8*, so need to copy here just to be safe
-        if (LLXMLNode::parseBuffer(reinterpret_cast<char*>(&stringData[0]), (U64)stringData.size(), mData->info_root, NULL))
+        if (LLXMLNode::parseBuffer(reinterpret_cast<char*>(&stringData[0]), (U64)stringData.size(), mData->info_root, nullptr))
         {
             mOwner->gridInfoResponderCB(mData);
         }
@@ -345,7 +345,7 @@ void LLGridManager::getGridData(const std::string& grid, LLSD& grid_info)
 
 void LLGridManager::gridInfoResponderCB(GridEntry* grid_entry)
 {
-    for (LLXMLNode* node = grid_entry->info_root->getFirstChild(); node != NULL; node = node->getNextSibling())
+    for (LLXMLNode* node = grid_entry->info_root->getFirstChild(); node != nullptr; node = node->getNextSibling())
     {
         std::string check;
         check = "login";
@@ -841,7 +841,7 @@ void LLGridManager::addGrid(GridEntry* grid_entry, AddState state)
     if (grid_entry)
     {
         delete grid_entry;
-        grid_entry = NULL;
+        grid_entry = nullptr;
     }
 }
 

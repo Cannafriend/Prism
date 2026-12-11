@@ -55,7 +55,7 @@ const S32 CONVERSATION_HISTORY_PAGE_SIZE = 100;
 
 LLFloaterConversationPreview::LLFloaterConversationPreview(const LLSD& session_id)
 :   LLFloater(session_id),
-    mChatHistory(NULL),
+    mChatHistory(nullptr),
     mSessionID(session_id.asUUID()),
     mParticipantID(session_id[LL_FCP_PARTICIPANT_ID].asUUID()),
     mCurrentPage(0),
@@ -63,7 +63,7 @@ LLFloaterConversationPreview::LLFloaterConversationPreview(const LLSD& session_i
     mAccountName(session_id[LL_FCP_ACCOUNT_NAME]),
     mCompleteName(session_id[LL_FCP_COMPLETE_NAME]),
     mShowHistory(false),
-    mMessages(NULL),
+    mMessages(nullptr),
     mHistoryThreadsBusy(false),
     mIsGroup(false),
     mIsP2P(false),
@@ -333,7 +333,7 @@ void LLFloaterConversationPreview::showHistory()
 {
     // Both loaders publish on the main loop, so pages stay stable during rendering.
     mChatHistory->clear();
-    if(mMessages == NULL || !mMessages->size() || mCurrentPage * mPageSize >= mMessages->size())
+    if(mMessages == nullptr || !mMessages->size() || mCurrentPage * mPageSize >= mMessages->size())
     {
         return;
     }

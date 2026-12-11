@@ -72,7 +72,7 @@ bool LLImagePNG::updateData()
         }
 
         LLPngWrapper::ImageInfo infop;
-        if (!pngWrapper.readPng(getData(), getDataSize(), NULL, &infop))
+        if (!pngWrapper.readPng(getData(), getDataSize(), nullptr, &infop))
         {
             setLastError(pngWrapper.getErrorMessage());
             return false;
@@ -174,5 +174,5 @@ bool LLImagePNG::encode(const LLImageRaw* raw_image, F32 encode_time)
 
     delete[] tmpWriteBuffer;
 
-    return (getData()!=NULL);
+    return (getData()!=nullptr);
 }

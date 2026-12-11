@@ -104,12 +104,12 @@ void LLAttachmentsMgr::addAttachmentRequest(const LLUUID& item_id,
         if (!pItem)
             return;
 
-        LLViewerJointAttachment* pAttachPt = NULL;
+        LLViewerJointAttachment* pAttachPt = nullptr;
         ERlvWearMask eWearMask = gRlvAttachmentLocks.canAttach(pItem, &pAttachPt);
         if ( ((add) && ((RLV_WEAR_ADD & eWearMask) == 0)) || ((!add) && ((RLV_WEAR_REPLACE & eWearMask) == 0)) )
             return;
 
-        if ( (0 == attachment_pt) && (NULL != pAttachPt) )
+        if ( (0 == attachment_pt) && (nullptr != pAttachPt) )
             attachment.mAttachmentPt = RlvAttachPtLookup::getAttachPointIndex(pAttachPt);
         RlvAttachmentLockWatchdog::instance().onWearAttachment(pItem, (add) ? RLV_WEAR_ADD : RLV_WEAR_REPLACE);
         attachment.mAdd = true;

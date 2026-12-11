@@ -1936,7 +1936,7 @@ std::string LLUrlEntryIPv6::getUrl(const std::string &string) const
 //
 LLUrlEntryKeybinding::LLUrlEntryKeybinding()
     : LLUrlEntryBase()
-    , pHandler(NULL)
+    , pHandler(nullptr)
 {
     mPattern = boost::regex(APP_HEADER_REGEX "/keybinding/\\w+(\\?mode=\\w+)?$",
                             boost::regex::perl | boost::regex::icase);
@@ -2056,8 +2056,8 @@ void LLUrlEntryKeybinding::initLocalizationFromFile(const std::string& filename)
 //
 LLUrlEntryGameController::LLUrlEntryGameController()
     : LLUrlEntryBase()
-    , pKeyHandler(NULL)
-    , pControllerHandler(NULL)
+    , pKeyHandler(nullptr)
+    , pControllerHandler(nullptr)
 {
     mPattern = boost::regex(APP_HEADER_REGEX "/gamecontroller/[\\w+-]+(\\?mode=\\w+)?$",
                             boost::regex::perl | boost::regex::icase);

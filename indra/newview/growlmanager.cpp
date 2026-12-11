@@ -58,11 +58,11 @@
 #endif
 
 
-GrowlManager *gGrowlManager = NULL;
+GrowlManager *gGrowlManager = nullptr;
 
 GrowlManager::GrowlManager()
     : LLEventTimer(GROWL_THROTTLE_CLEANUP_PERIOD),
-    mNotifier(NULL),
+    mNotifier(nullptr),
     mNotificationConnection(),
     mInstantMessageConnection(),
     mScriptDialogConnection(),
@@ -445,7 +445,7 @@ void GrowlManager::destroyManager()
     if (gGrowlManager)
     {
         delete gGrowlManager;
-        gGrowlManager = NULL;
+        gGrowlManager = nullptr;
     }
 }
 

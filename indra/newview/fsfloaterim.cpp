@@ -108,15 +108,15 @@ bool FSFloaterIMTimer::tick()
 
 
 FSFloaterIM::FSFloaterIM(const LLUUID& session_id)
-  : LLTransientDockableFloater(NULL, true, session_id),
+  : LLTransientDockableFloater(nullptr, true, session_id),
   LLEventTimer(0.1f),
-    mControlPanel(NULL),
+    mControlPanel(nullptr),
     mSessionID(session_id),
     mLastMessageIndex(-1),
     mPendingMessages(0),
     mDialog(IM_NOTHING_SPECIAL),
-    mChatHistory(NULL),
-    mInputEditor(NULL),
+    mChatHistory(nullptr),
+    mInputEditor(nullptr),
     mSavedTitle(),
     mTypingStart(),
     mShouldSendTypingState(false),
@@ -125,18 +125,18 @@ FSFloaterIM::FSFloaterIM(const LLUUID& session_id)
     mTypingTimer(),
     mTypingTimeoutTimer(),
     mSessionInitialized(false),
-    mChatLayoutPanel(NULL),
-    mInputPanels(NULL),
+    mChatLayoutPanel(nullptr),
+    mInputPanels(nullptr),
     mChatLayoutPanelHeight(0),
     mAvatarNameCacheConnection(),
-    mVoiceChannel(NULL),
+    mVoiceChannel(nullptr),
     mMeTypingTimer(),
     mOtherTypingTimer(),
     mRefreshNameTimer(),
-    mUnreadMessagesNotificationPanel(NULL),
-    mUnreadMessagesNotificationTextBox(NULL),
+    mUnreadMessagesNotificationPanel(nullptr),
+    mUnreadMessagesNotificationTextBox(nullptr),
     mApplyRect(true),
-    mIMFloaterTimer(NULL),
+    mIMFloaterTimer(nullptr),
     mChatServiceLoadingPanel(nullptr),
     mChatLoadingVisible(false)
 {
@@ -1351,12 +1351,12 @@ FSFloaterIM* FSFloaterIM::show(const LLUUID& session_id)
 
         // only dock when chiclets are visible, or the floater will get stuck in the top left
         // FIRE-9984 -Zi
-        if (floater->getDockControl() == NULL && !gSavedSettings.getBOOL("FSDisableIMChiclets"))
+        if (floater->getDockControl() == nullptr && !gSavedSettings.getBOOL("FSDisableIMChiclets"))
         {
             LLChiclet* chiclet =
                     LLChicletBar::getInstance()->getChicletPanel()->findChiclet<LLChiclet>(
                             session_id);
-            if (chiclet == NULL)
+            if (chiclet == nullptr)
             {
                 LL_ERRS() << "Dock chiclet for FSFloaterIM doesn't exists" << LL_ENDL;
             }
@@ -1600,7 +1600,7 @@ void FSFloaterIM::updateMessages()
             // An active inline offer replaces only its explicitly linked text log.
             // The fallback can be absent or arrive after unrelated chat messages.
             const LLUUID notification_log_id = msg["notification_log_id"].asUUID();
-            if (notification_log_id.notNull() && LLNotificationsUtil::find(notification_log_id) != NULL)
+            if (notification_log_id.notNull() && LLNotificationsUtil::find(notification_log_id) != nullptr)
             {
                 continue;
             }
@@ -1657,7 +1657,7 @@ void FSFloaterIM::updateMessages()
             {
                 chat.mNotifId = msg["notification_id"].asUUID();
                 // if notification exists - embed it
-                if (LLNotificationsUtil::find(chat.mNotifId) != NULL)
+                if (LLNotificationsUtil::find(chat.mNotifId) != nullptr)
                 {
                     // remove embedded notification from channel
                     LLNotificationsUI::LLScreenChannel* channel = static_cast<LLNotificationsUI::LLScreenChannel*>
@@ -1699,7 +1699,7 @@ void FSFloaterIM::reloadMessages(bool clean_messages/* = false*/)
     {
         LLIMModel::LLIMSession * sessionp = LLIMModel::instance().findIMSession(mSessionID);
 
-        if (NULL != sessionp)
+        if (nullptr != sessionp)
         {
             sessionp->loadHistory();
         }
@@ -2138,7 +2138,7 @@ bool FSFloaterIM::isInviteAllowed() const
 bool FSFloaterIM::inviteToSession(const uuid_vec_t& ids)
 {
     LLViewerRegion* region = gAgent.getRegion();
-    bool is_region_exist = region != NULL;
+    bool is_region_exist = region != nullptr;
 
     if (is_region_exist)
     {
@@ -2349,7 +2349,7 @@ void FSFloaterIM::onClickCloseBtn(bool app_quitting)
 
     LLVoiceChannel* voice_channel = LLIMModel::getInstance()->getVoiceChannel(mSessionID);
 
-    if (is_call_with_chat && voice_channel != NULL && voice_channel->isActive())
+    if (is_call_with_chat && voice_channel != nullptr && voice_channel->isActive())
     {
         LLSD payload;
         payload["session_id"] = mSessionID;

@@ -129,12 +129,12 @@ LLFloater* LLFloaterScriptDebug::addOutputWindow(const LLUUID& object_id, bool s
 {
     LLMultiFloater* host = LLFloaterReg::showTypedInstance<LLMultiFloater>("script_debug", LLSD());
     if (!host)
-        return NULL;
+        return nullptr;
 
     LLFloater::setFloaterHost(host);
     // prevent stealing focus, see EXT-8040
     LLFloater* floaterp = LLFloaterReg::showInstance("script_debug_output", object_id, false);
-    LLFloater::setFloaterHost(NULL);
+    LLFloater::setFloaterHost(nullptr);
 
     // <FS:Ansariel> Script debug icon
     if (gSavedSettings.getS32("ShowScriptErrorsLocation") == 0 && !show)

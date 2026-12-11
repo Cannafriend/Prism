@@ -324,7 +324,7 @@ void LLFloaterLinkReplace::linkCreatedCallback(LLHandle<LLFloaterLinkReplace> fl
                 // Use the old description to set ordering info
                 LLSD updates;
                 updates["desc"] = old_description;
-                update_inventory_item(item->getUUID(), updates, LLPointer<LLInventoryCallback>(NULL));
+                update_inventory_item(item->getUUID(), updates, LLPointer<LLInventoryCallback>(nullptr));
             }
             else if ((item->getType() == LLAssetType::AT_BODYPART ||
                 item->getType() == LLAssetType::AT_OBJECT ||
@@ -335,7 +335,7 @@ void LLFloaterLinkReplace::linkCreatedCallback(LLHandle<LLFloaterLinkReplace> fl
 
                 LLSD updates;
                 updates["desc"] = "";
-                update_inventory_item(item->getUUID(), updates, LLPointer<LLInventoryCallback>(NULL));
+                update_inventory_item(item->getUUID(), updates, LLPointer<LLInventoryCallback>(nullptr));
             }
         }
     }

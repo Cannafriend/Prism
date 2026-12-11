@@ -162,7 +162,7 @@ void RlvUIEnabler::onToggleShowLoc()
     {
         // Reset the current location in the teleport history (also takes care of adding it to the persistent teleport history)
         LLTeleportHistory* pTpHistory = LLTeleportHistory::getInstance();
-        if ( (pTpHistory) && (NULL != gAgent.getRegion()) )
+        if ( (pTpHistory) && (nullptr != gAgent.getRegion()) )
             pTpHistory->updateCurrentLocation(gAgent.getPositionGlobal());
     }
 
@@ -213,11 +213,11 @@ void RlvUIEnabler::onToggleShowMinimap()
 
     // Break/reestablish the visibility connection for the nearby people panel embedded minimap instance
     LLPanel* pPeoplePanel = LLFloaterSidePanelContainer::getPanel("people", "panel_people");
-    LLPanel* pNetMapPanel = (pPeoplePanel) ? pPeoplePanel->getChild<LLPanel>("minimaplayout", true) : NULL;  //AO: firestorm specific
+    LLPanel* pNetMapPanel = (pPeoplePanel) ? pPeoplePanel->getChild<LLPanel>("minimaplayout", true) : nullptr;  //AO: firestorm specific
     RLV_ASSERT( (pPeoplePanel) && (pNetMapPanel) );
     if (pNetMapPanel)
     {
-        pNetMapPanel->setMakeVisibleControlVariable( (fEnable) ? gSavedSettings.getControl("ShowRadarMinimap").get() : NULL);
+        pNetMapPanel->setMakeVisibleControlVariable( (fEnable) ? gSavedSettings.getControl("ShowRadarMinimap").get() : nullptr);
         // Reestablishing the visiblity connection will show the panel if needed so we only need to take care of hiding it when needed
         if ( (!fEnable) && (pNetMapPanel->getVisible()) )
             pNetMapPanel->setVisible(false);
@@ -225,11 +225,11 @@ void RlvUIEnabler::onToggleShowMinimap()
 
     // Break/reestablish the visibility connection for the radar panel embedded minimap instance
     LLFloater* pRadarFloater = LLFloaterReg::getInstance("fs_radar");
-    LLPanel* pRadarNetMapPanel = (pRadarFloater) ? pRadarFloater->getChild<LLPanel>("minimaplayout", true) : NULL;  //AO: firestorm specific
+    LLPanel* pRadarNetMapPanel = (pRadarFloater) ? pRadarFloater->getChild<LLPanel>("minimaplayout", true) : nullptr;  //AO: firestorm specific
     RLV_ASSERT( (pRadarFloater) && (pRadarNetMapPanel) );
     if (pRadarNetMapPanel)
     {
-        pRadarNetMapPanel->setMakeVisibleControlVariable( (fEnable) ? gSavedSettings.getControl("ShowRadarMinimap").get() : NULL);
+        pRadarNetMapPanel->setMakeVisibleControlVariable( (fEnable) ? gSavedSettings.getControl("ShowRadarMinimap").get() : nullptr);
         // Reestablishing the visiblity connection will show the panel if needed so we only need to take care of hiding it when needed
         if ( (!fEnable) && (pRadarNetMapPanel->getVisible()) )
             pRadarNetMapPanel->setVisible(false);
@@ -418,7 +418,7 @@ bool RlvUIEnabler::canViewParcelProperties()
     if (gRlvHandler.hasBehaviour(RLV_BHVR_SHOWLOC))
     {
         // RELEASE-RLVa: [SL-3.2] Check that opening the "About Land" floater still sets focus to the current parcel is none is selected
-        const LLParcel* pParcel = NULL;
+        const LLParcel* pParcel = nullptr;
         if (LLViewerParcelMgr::getInstance()->selectionEmpty())
         {
             pParcel = LLViewerParcelMgr::getInstance()->getAgentParcel();
@@ -477,7 +477,7 @@ bool RlvUIEnabler::hasOpenIM(const LLUUID& idAgent)
     LLUUID idSession = LLIMMgr::computeSessionID(IM_NOTHING_SPECIAL, idAgent);
     // <FS:Ansariel> [FS communication UI]
     //return (NULL != LLFloaterReg::findInstance("impanel", idSession));
-    return (NULL != LLFloaterReg::findInstance("fs_impanel", idSession));
+    return (nullptr != LLFloaterReg::findInstance("fs_impanel", idSession));
     // </FS:Ansariel> [FS communication UI]
 }
 

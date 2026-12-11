@@ -71,7 +71,7 @@ bool LLPanelDirEvents::postBuild()
     //setDefaultBtn("Search");
     // </FS:Ansariel>
 
-    onDateModeCallback(NULL, this);
+    onDateModeCallback(nullptr, this);
 
     mCurrentSortColumn = "time";
 

@@ -436,7 +436,7 @@ void FSNearbyChat::setFocusedInputEditor(FSNearbyChatControl* inputEditor, bool 
     {
         // only remove focus if the request came from the previously active input editor
         // to avoid races
-        mFocusedInputEditor = NULL;
+        mFocusedInputEditor = nullptr;
     }
 }
 
@@ -623,7 +623,7 @@ LLWString FSNearbyChat::stripChannelNumber(const LLWString &mesg, S32* channel, 
             pos++;
         }
 
-        *last_channel = strtol(wstring_to_utf8str(channel_string).c_str(), NULL, 10);
+        *last_channel = strtol(wstring_to_utf8str(channel_string).c_str(), nullptr, 10);
         //<FS:TS> FIRE-11412: Allow saying /-channel for negative numbers
         //        (this code was here; documenting for the future)
         if (mesg[1] == '-')
@@ -799,7 +799,7 @@ void FSNearbyChat::handleChatBarKeystroke(LLUICtrl* source, S32 channel /* = 0 *
         {
             // Get a list of avatars within range
             uuid_vec_t avatar_ids;
-            LLWorld::getInstance()->getAvatars(&avatar_ids, NULL, gAgent.getPositionGlobal(), gSavedSettings.getF32("NearMeRange"));
+            LLWorld::getInstance()->getAvatars(&avatar_ids, nullptr, gAgent.getPositionGlobal(), gSavedSettings.getF32("NearMeRange"));
 
             if (avatar_ids.empty())
             {

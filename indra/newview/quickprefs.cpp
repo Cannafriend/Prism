@@ -1330,7 +1330,7 @@ void FloaterQuickPrefs::updateControl(const std::string& controlName, ControlEnt
 LLUICtrl* FloaterQuickPrefs::addControl(const std::string& controlName, const std::string& controlLabel, LLView* slot, ControlType type, bool integer, F32 min_value, F32 max_value, F32 increment)
 {
     // create a new controls panel
-    LLLayoutPanel* panel = LLUICtrlFactory::createFromFile<LLLayoutPanel>("panel_quickprefs_item.xml", NULL, LLLayoutStack::child_registry_t::instance());
+    LLLayoutPanel* panel = LLUICtrlFactory::createFromFile<LLLayoutPanel>("panel_quickprefs_item.xml", nullptr, LLLayoutStack::child_registry_t::instance());
     if (!panel)
     {
         LL_WARNS() << "could not add panel" << LL_ENDL;
@@ -2122,7 +2122,7 @@ void FloaterQuickPrefs::dockToToolbarButton()
         setUseTongue(false);
         setDocked(false, false);
         setCanDock(false);
-        setDockControl(NULL);
+        setDockControl(nullptr);
     }
 }
 

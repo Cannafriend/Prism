@@ -279,7 +279,7 @@ void fetch_items_from_llsd(const LLSD& items_llsd)
                     msg->nextBlockFast(_PREHASH_InventoryData);
                     msg->addUUIDFast(_PREHASH_OwnerID, item_entry["owner_id"].asUUID());
                     msg->addUUIDFast(_PREHASH_ItemID, item_entry["item_id"].asUUID());
-                    if (msg->isSendFull(NULL))
+                    if (msg->isSendFull(nullptr))
                     {
                         start_new_message = true;
                         gAgent.sendReliableMessage();
@@ -747,7 +747,7 @@ void LLInventoryCategoriesObserver::changed(U32 mask)
             // that the cat just doesn't have any items or subfolders).
             // Unrecoverable, so just skip this category.
 
-            llassert(cats != NULL && items != NULL);
+            llassert(cats != nullptr && items != nullptr);
 
             continue;
         }
@@ -837,7 +837,7 @@ bool LLInventoryCategoriesObserver::addCategory(const LLUUID& cat_id, callback_t
             // Unrecoverable, so just return "false" meaning that the category can't be observed.
             can_be_added = false;
 
-            llassert(cats != NULL && items != NULL);
+            llassert(cats != nullptr && items != nullptr);
         }
         else
         {

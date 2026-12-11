@@ -75,7 +75,7 @@ bool RlvUtil::isNearbyRegion(const std::string& strRegion)
     return false;
 }
 
-RlvHandler::RlvHandler() : m_pGCTimer(NULL)
+RlvHandler::RlvHandler() : m_pGCTimer(nullptr)
 {
     // Array auto-initialization to 0 is non-standard? (Compiler warning in VC-8.0)
     memset(m_Behaviours, 0, sizeof(S16) * RLV_BHVR_COUNT);
@@ -103,7 +103,7 @@ LLControlGroup::~LLControlGroup() {}
 LLControlVariable* LLControlGroup::declareString(const std::string& name,
                                    const std::string& initial_val,
                                    const std::string& comment,
-                                   LLControlVariable::ePersist persist) {return NULL;}
+                                   LLControlVariable::ePersist persist) {return nullptr;}
 void LLControlGroup::setString(std::string_view name, const std::string& val){}
 
 std::string gCmdLineLoginURI;

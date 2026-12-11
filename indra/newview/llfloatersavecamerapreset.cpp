@@ -53,7 +53,7 @@ bool LLFloaterSaveCameraPreset::postBuild()
     mPresetCombo = getChild<LLComboBox>("preset_combo");
 
     mNameEditor = getChild<LLLineEditor>("preset_txt_editor");
-    mNameEditor->setKeystrokeCallback(boost::bind(&LLFloaterSaveCameraPreset::onPresetNameEdited, this), NULL);
+    mNameEditor->setKeystrokeCallback(boost::bind(&LLFloaterSaveCameraPreset::onPresetNameEdited, this), nullptr);
     mNameEditor->setCommitCallback(boost::bind(&LLFloaterSaveCameraPreset::onBtnSave, this)); // <FS:Ansariel> Save on pressing enter
 
     mSaveButton = getChild<LLButton>("save");

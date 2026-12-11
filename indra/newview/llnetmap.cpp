@@ -1534,7 +1534,7 @@ void LLNetMap::renderPropertyLinesForRegion(const LLViewerRegion* pRegion, const
     const S32 GRIDS_PER_EDGE = (S32)(real_width / GRID_STEP);
 
     const U8* pOwnership = pRegion->getParcelOverlay()->getOwnership();
-    const U8* pCollision = (pRegion->getHandle() == LLViewerParcelMgr::instance().getCollisionRegionHandle()) ? LLViewerParcelMgr::instance().getCollisionBitmap() : NULL;
+    const U8* pCollision = (pRegion->getHandle() == LLViewerParcelMgr::instance().getCollisionRegionHandle()) ? LLViewerParcelMgr::instance().getCollisionBitmap() : nullptr;
     for (S32 idxRow = 0; idxRow < GRIDS_PER_EDGE; idxRow++)
     {
         for (S32 idxCol = 0; idxCol < GRIDS_PER_EDGE; idxCol++)
@@ -1703,7 +1703,7 @@ bool LLNetMap::handleMouseUp(S32 x, S32 y, MASK mask)
             mMouseDown.set(0, 0);
         }
         gViewerWindow->showCursor();
-        gFocusMgr.setMouseCapture(NULL);
+        gFocusMgr.setMouseCapture(nullptr);
         return true;
     }
 
@@ -2122,7 +2122,7 @@ void LLNetMap::handleStopTracking (const LLSD& userdata)
         //menu->setItemEnabled ("Stop Tracking", false);
         menu->setItemVisible ("Stop Tracking", false);
         // </FS:Ansariel>
-        LLTracker::stopTracking (LLTracker::isTracking(NULL));
+        LLTracker::stopTracking (LLTracker::isTracking(nullptr));
     }
 }
 
@@ -2178,7 +2178,7 @@ void LLNetMap::performDoubleClickAction(LLVector3d pos_global)
     if (fsNetMapDoubleClickAction == 1 || fsNetMapDoubleClickAction == 2)
     {
         // If we're not tracking a beacon already, double-click will set one
-        if (!LLTracker::isTracking(NULL))
+        if (!LLTracker::isTracking(nullptr))
         {
             LLFloaterWorldMap* world_map = LLFloaterWorldMap::getInstance();
             if (world_map)
