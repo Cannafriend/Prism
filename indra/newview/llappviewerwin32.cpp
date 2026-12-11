@@ -77,7 +77,7 @@
 #include "llcommandlineparser.h"
 #include "lltrans.h"
 
-#ifndef LL_RELEASE_FOR_DOWNLOAD
+#ifndef LL_BUGSPLAT
 #include "llwindebug.h"
 #endif
 
@@ -1130,8 +1130,10 @@ void LLAppViewerWin32::bugsplatAddStaticAttributes(const LLSD& info)
 void LLAppViewerWin32::disableWinErrorReporting()
 {
     std::string executable_name = gDirUtilp->getExecutableFilename();
+    const std::wstring wexe = ll_convert<std::wstring>(executable_name);
 
-    if( S_OK == WerAddExcludedApplication(ll_convert<std::wstring>(executable_name).c_str(), FALSE ) )
+#ifdef LL_BUGSPLAT
+    if (S_OK == WerAddExcludedApplication(wexe.c_str(), FALSE))
     {
         LL_INFOS() << "WerAddExcludedApplication() succeeded for " << executable_name << LL_ENDL;
     }
@@ -1139,6 +1141,14 @@ void LLAppViewerWin32::disableWinErrorReporting()
     {
         LL_INFOS() << "WerAddExcludedApplication() failed for " << executable_name << LL_ENDL;
     }
+#else
+    // Without BugSplat, Windows Error Reporting LocalDumps is the ONLY mechanism that can capture
+    // kernel __fastfail / STATUS_STACK_BUFFER_OVERRUN (0xc0000409) crashes inside GPU drivers
+    // (e.g. nvoglv64.dll). Remove any prior exclusion and silence interactive WER dialogs.
+    WerRemoveExcludedApplication(wexe.c_str(), FALSE);
+    WerSetFlags(WER_FAULT_REPORTING_NO_UI);
+    LL_INFOS("AppInit") << "Configured WER silent local dump eligibility for " << executable_name << LL_ENDL;
+#endif
 }
 
 const S32 MAX_CONSOLE_LINES = 7500;
@@ -1267,11 +1277,8 @@ static void checkTemp()
 }
 // </FS:ND>
 
-#include <dbghelp.h>
 #include <atomic>
 #include <thread>
-#include <fstream>
-#include <sstream>
 #include "llgl.h"
 
 extern U32 gFrameCount;
@@ -1279,133 +1286,9 @@ extern U32 gFrameCount;
 namespace
 {
     std::atomic<bool> sQADebuggerRunning{ false };
-    std::atomic<bool> sQADebuggerVisible{ true };
-    std::atomic<int>  sQACrashLogged{ 0 };
-
-    static std::string qa_get_log_dir()
-    {
-        char appdata[MAX_PATH] = {};
-        if (GetEnvironmentVariableA("APPDATA", appdata, MAX_PATH) > 0)
-        {
-            return std::string(appdata) + "\\BellaFirestorm_x64\\logs";
-        }
-        return ".";
-    }
-
-    static LONG CALLBACK qa_vectored_exception_handler(PEXCEPTION_POINTERS ep)
-    {
-        if (!ep || !ep->ExceptionRecord) return EXCEPTION_CONTINUE_SEARCH;
-        const DWORD code = ep->ExceptionRecord->ExceptionCode;
-        if (code != EXCEPTION_ACCESS_VIOLATION &&
-            code != EXCEPTION_ILLEGAL_INSTRUCTION &&
-            code != EXCEPTION_INT_DIVIDE_BY_ZERO &&
-            code != EXCEPTION_STACK_OVERFLOW &&
-            code != EXCEPTION_ARRAY_BOUNDS_EXCEEDED)
-        {
-            return EXCEPTION_CONTINUE_SEARCH;
-        }
-        if (sQACrashLogged.exchange(1) != 0)
-        {
-            return EXCEPTION_CONTINUE_SEARCH;
-        }
-
-        HMODULE hDbg = LoadLibraryA("dbghelp.dll");
-        const std::string logDir = qa_get_log_dir();
-        const std::string txtPath = logDir + "\\qa_crash_stack.txt";
-        const std::string dmpPath = logDir + "\\qa_crash_dump.dmp";
-
-        std::ofstream out(txtPath, std::ios::out | std::ios::trunc);
-        if (out.is_open())
-        {
-            out << "Exception Code: 0x" << std::hex << code
-                << " Address: 0x" << reinterpret_cast<uintptr_t>(ep->ExceptionRecord->ExceptionAddress)
-                << std::dec << "\n\n";
-        }
-
-        if (hDbg)
-        {
-            using SymInitFn = BOOL(WINAPI*)(HANDLE, PCSTR, BOOL);
-            using SymSetOptFn = DWORD(WINAPI*)(DWORD);
-            using StackWalkFn = BOOL(WINAPI*)(DWORD, HANDLE, HANDLE, LPSTACKFRAME64, PVOID, PREAD_PROCESS_MEMORY_ROUTINE64, PFUNCTION_TABLE_ACCESS_ROUTINE64, PGET_MODULE_BASE_ROUTINE64, PTRANSLATE_ADDRESS_ROUTINE64);
-            using SymFuncTableFn = PVOID(WINAPI*)(HANDLE, DWORD64);
-            using SymModBaseFn = DWORD64(WINAPI*)(HANDLE, DWORD64);
-            using SymFromAddrFn = BOOL(WINAPI*)(HANDLE, DWORD64, PDWORD64, PSYMBOL_INFO);
-            using SymGetLineFn = BOOL(WINAPI*)(HANDLE, DWORD64, PDWORD, PIMAGEHLP_LINE64);
-            using MiniDumpFn = BOOL(WINAPI*)(HANDLE, DWORD, HANDLE, MINIDUMP_TYPE, PMINIDUMP_EXCEPTION_INFORMATION, PMINIDUMP_USER_STREAM_INFORMATION, PMINIDUMP_CALLBACK_INFORMATION);
-
-            auto pSymInit = reinterpret_cast<SymInitFn>(GetProcAddress(hDbg, "SymInitialize"));
-            auto pSymSetOpt = reinterpret_cast<SymSetOptFn>(GetProcAddress(hDbg, "SymSetOptions"));
-            auto pStackWalk = reinterpret_cast<StackWalkFn>(GetProcAddress(hDbg, "StackWalk64"));
-            auto pFuncTable = reinterpret_cast<SymFuncTableFn>(GetProcAddress(hDbg, "SymFunctionTableAccess64"));
-            auto pModBase = reinterpret_cast<SymModBaseFn>(GetProcAddress(hDbg, "SymGetModuleBase64"));
-            auto pSymFromAddr = reinterpret_cast<SymFromAddrFn>(GetProcAddress(hDbg, "SymFromAddr"));
-            auto pSymGetLine = reinterpret_cast<SymGetLineFn>(GetProcAddress(hDbg, "SymGetLineFromAddr64"));
-            auto pMiniDump = reinterpret_cast<MiniDumpFn>(GetProcAddress(hDbg, "MiniDumpWriteDump"));
-
-            HANDLE hProc = GetCurrentProcess();
-            HANDLE hThread = GetCurrentThread();
-
-            if (pMiniDump)
-            {
-                HANDLE hFile = CreateFileA(dmpPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-                if (hFile != INVALID_HANDLE_VALUE)
-                {
-                    MINIDUMP_EXCEPTION_INFORMATION mei{};
-                    mei.ThreadId = GetCurrentThreadId();
-                    mei.ExceptionPointers = ep;
-                    mei.ClientPointers = FALSE;
-                    pMiniDump(hProc, GetCurrentProcessId(), hFile, MiniDumpNormal, &mei, nullptr, nullptr);
-                    CloseHandle(hFile);
-                }
-            }
-
-            if (pSymInit && pStackWalk && pFuncTable && pModBase && out.is_open())
-            {
-                if (pSymSetOpt) pSymSetOpt(SYMOPT_LOAD_LINES | SYMOPT_UNDNAME);
-                pSymInit(hProc, nullptr, TRUE);
-
-                CONTEXT ctx = *ep->ContextRecord;
-                STACKFRAME64 sf{};
-                sf.AddrPC.Offset = ctx.Rip;
-                sf.AddrPC.Mode = AddrModeFlat;
-                sf.AddrFrame.Offset = ctx.Rbp;
-                sf.AddrFrame.Mode = AddrModeFlat;
-                sf.AddrStack.Offset = ctx.Rsp;
-                sf.AddrStack.Mode = AddrModeFlat;
-
-                char symBuf[sizeof(SYMBOL_INFO) + 256] = {};
-                auto* sym = reinterpret_cast<SYMBOL_INFO*>(symBuf);
-                sym->SizeOfStruct = sizeof(SYMBOL_INFO);
-                sym->MaxNameLen = 255;
-
-                for (int frame = 0; frame < 48; ++frame)
-                {
-                    if (!pStackWalk(IMAGE_FILE_MACHINE_AMD64, hProc, hThread, &sf, &ctx, nullptr, pFuncTable, pModBase, nullptr))
-                        break;
-                    if (sf.AddrPC.Offset == 0) break;
-
-                    out << "#" << frame << " 0x" << std::hex << sf.AddrPC.Offset << std::dec << " ";
-                    DWORD64 disp = 0;
-                    if (pSymFromAddr && pSymFromAddr(hProc, sf.AddrPC.Offset, &disp, sym))
-                    {
-                        out << sym->Name << "+0x" << std::hex << disp << std::dec;
-                    }
-                    IMAGEHLP_LINE64 line{};
-                    line.SizeOfStruct = sizeof(line);
-                    DWORD ldisp = 0;
-                    if (pSymGetLine && pSymGetLine(hProc, sf.AddrPC.Offset, &ldisp, &line))
-                    {
-                        out << " [" << line.FileName << ":" << line.LineNumber << "]";
-                    }
-                    out << "\n";
-                }
-            }
-        }
-        if (out.is_open()) out.flush();
-        return EXCEPTION_CONTINUE_SEARCH;
-    }
-
 #ifdef ENABLE_QA_DEBUGGER
+    std::atomic<bool> sQADebuggerVisible{ true };
+
     static LRESULT CALLBACK qa_hud_wndproc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     {
         if (msg == WM_PAINT)
@@ -1443,7 +1326,6 @@ namespace
     static void qa_debugger_start()
     {
         if (sQADebuggerRunning.exchange(true)) return;
-        AddVectoredExceptionHandler(1, qa_vectored_exception_handler);
 
 #ifdef ENABLE_QA_DEBUGGER
         std::thread([]()
@@ -1542,15 +1424,10 @@ bool LLAppViewerWin32::init()
     bool success{ false }; // <FS:ND/> For BugSplat we need to call base::init() early on or there's no access to settings.
     // Platform specific initialization.
 
-    // Turn off Windows Error Reporting
-    // (Don't send our data to Microsoft--at least until we are Logo approved and have a way
-    // of getting the data back from them.)
-    //
-    LL_INFOS() << "Turning off Windows error reporting." << LL_ENDL;
     disableWinErrorReporting();
 
-#ifndef LL_RELEASE_FOR_DOWNLOAD
-    // Merely requesting the LLSingleton instance initializes it.
+#ifndef LL_BUGSPLAT
+    // Install in-process unhandled exception and CRT abort minidump handler.
     LLWinDebug::instance();
 #endif
 
@@ -1686,6 +1563,18 @@ bool LLAppViewerWin32::init()
     if( !success )
         success = LLAppViewer::init();
 
+#ifndef LL_BUGSPLAT
+    if (success)
+    {
+        LLWinDebug::updateDumpDir();
+        const bool wer_ready = LLWinDebug::isWerLocalDumpsConfigured();
+        LL_INFOS("AppInit") << "Crash minidump dir: " << LLWinDebug::getDumpDirUtf8()
+                            << " | WER LocalDumps (0xc0000409 driver fast-fail): "
+                            << (wer_ready ? "CONFIGURED" : "NOT CONFIGURED (run scripts/enable_wer_localdumps.ps1 -Enable as Admin)")
+                            << LL_ENDL;
+    }
+#endif
+
     // <FS:TJ> Detect and notify if the viewer is trying to run as admin on Windows
     if (success)
         detectRunningAsAdmin();
@@ -1758,6 +1647,9 @@ bool LLAppViewerWin32::reportCustomToBugsplat(const std::string &description)
         }
         return true;
     }
+#else
+    (void)description;
+    LLWinDebug::writeCurrentStateMinidump("freeze");
 #endif // LL_BUGSPLAT
     return false;
 }

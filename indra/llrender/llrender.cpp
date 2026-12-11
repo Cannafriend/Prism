@@ -827,11 +827,20 @@ LLRender::~LLRender()
 bool LLRender::init(bool needs_vertex_buffer)
 {
 #if GL_ARB_debug_output && !LL_DARWIN
-    if (gGLManager.mHasDebugOutput && gDebugGL)
+    if (gGLManager.mHasDebugOutput && (gDebugGL || gGLDebugOutput) && glDebugMessageCallback != nullptr)
     { //setup debug output callback
-        //glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DEBUG_SEVERITY_LOW_ARB, 0, NULL, GL_TRUE);
+        glEnable(GL_DEBUG_OUTPUT);
+        if (glDebugMessageControl != nullptr && gGLDebugOutput && !gDebugGL)
+        {
+            glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DONT_CARE, 0, nullptr, GL_FALSE);
+            glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DEBUG_SEVERITY_HIGH, 0, nullptr, GL_TRUE);
+            glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DEBUG_SEVERITY_MEDIUM, 0, nullptr, GL_TRUE);
+        }
         glDebugMessageCallback((GLDEBUGPROC) gl_debug_callback, nullptr);
         glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
+        LL_INFOS("RenderInit") << "OpenGL debug output active (PrismGLDebugOutput="
+                               << (gGLDebugOutput ? "TRUE" : "FALSE")
+                               << ", gDebugGL=" << (gDebugGL ? "TRUE" : "FALSE") << ")" << LL_ENDL;
     }
 #endif
 

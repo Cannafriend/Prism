@@ -3536,6 +3536,8 @@ namespace
             gSavedSettings.setBOOL("RenderDebugGLSession", false);
         }
 
+        gGLDebugOutput = gSavedSettings.getBOOL("PrismGLDebugOutput");
+
         return true;
     }
 
@@ -4030,7 +4032,7 @@ bool LLAppViewer::initWindow()
             },
             [](std::string &desc)
             {
-#if LL_WINDOWS && LL_BUGSPLAT
+#if LL_WINDOWS
                 LLAppViewer* app = LLAppViewer::instance();
                 app->writeDebugInfo();
                 return app->reportCustomToBugsplat(desc);

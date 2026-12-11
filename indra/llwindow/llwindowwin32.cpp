@@ -1944,12 +1944,13 @@ void* LLWindowWin32::createSharedContext()
     S32 version_major = llfloor(mMaxGLVersion);
     S32 version_minor = (S32)llround((mMaxGLVersion-version_major)*10);
 
+    const bool want_debug_ctx = (gDebugGL || gGLDebugOutput);
     S32 attribs[] =
     {
         WGL_CONTEXT_MAJOR_VERSION_ARB, version_major,
         WGL_CONTEXT_MINOR_VERSION_ARB, version_minor,
         WGL_CONTEXT_PROFILE_MASK_ARB,  LLRender::sGLCoreProfile ? WGL_CONTEXT_CORE_PROFILE_BIT_ARB : WGL_CONTEXT_COMPATIBILITY_PROFILE_BIT_ARB,
-        WGL_CONTEXT_FLAGS_ARB, gDebugGL ? WGL_CONTEXT_DEBUG_BIT_ARB : 0,
+        WGL_CONTEXT_FLAGS_ARB, want_debug_ctx ? WGL_CONTEXT_DEBUG_BIT_ARB : 0,
         0
     };
 
@@ -1979,7 +1980,8 @@ void* LLWindowWin32::createSharedContext()
         else
         {
             LL_INFOS() << "Created OpenGL " << llformat("%d.%d", attribs[1], attribs[3]) <<
-                (LLRender::sGLCoreProfile ? " core" : " compatibility") << " context." << LL_ENDL;
+                (LLRender::sGLCoreProfile ? " core" : " compatibility") <<
+                (want_debug_ctx ? " (debug)" : "") << " context." << LL_ENDL;
             done = true;
         }
     }
