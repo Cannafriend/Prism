@@ -192,7 +192,6 @@ public:
 // [RLVa:KB] - Checked: RLVa-2.2 (@setoverlay)
     bool getMask(const LLVector2 &tc) const;
 // [/RLVa:KB]
-//  bool getMask(const LLVector2 &tc);
 
     void checkTexSize(bool forced = false) const ;
 
@@ -237,6 +236,19 @@ private:
     U32 createPickMask(S32 pWidth, S32 pHeight);
     void freePickMask();
     bool isCompressed();
+
+    void releaseBindlessHandle();
+    void releaseBindlessAndDeleteOldTex(LLGLuint new_tex, bool free_accounting, bool mark_options_dirty);
+    bool swapBindlessTexNameForMutation(bool rebind_unit0, S32* usename_io = nullptr);
+    bool tryCompressBC7(LLGLuint dst_tex, S32 w, S32 h, const U8* data_in, bool generate_mips, S32 min_dim);
+    void uploadUncompressedLevel(S32 gl_level, S32 w, S32 h, LLGLenum pixtype, const U8* data, bool do_alpha, bool do_pick);
+    bool uploadMipmappedData(const U8* data_in, bool data_hasmips, bool is_compressed, S32 usename);
+    void uploadProvidedMips(const U8* data_in, bool is_compressed, LLGLuint dst_tex);
+    bool uploadGeneratedMipsCPU(const U8* data_in, S32 width, S32 height);
+    void uploadSingleLevelData(const U8* data_in, bool is_compressed, S32 usename);
+    bool scaleDownCompressed(S32 desired_discard, S32 mip, S32 desired_width, S32 desired_height);
+    bool scaleDownViaFBO(S32 desired_width, S32 desired_height);
+    bool scaleDownViaPBO(S32 desired_discard, S32 mip, S32 desired_width, S32 desired_height);
 
     LLPointer<LLImageRaw> mSaveData; // used for destroyGL/restoreGL
     LL::WorkQueue::weak_t mMainQueue;
@@ -316,10 +328,6 @@ private:
     static U32 sScratchPBO;
     static U32 sScratchPBOSize;
     static U32* sManualScratch;
-
-    //the flag to allow to call readBackRaw(...).
-    //can be removed if we do not use that function at all.
-    static bool sAllowReadBackRaw ;
 //
 //****************************************************************************************************
 //The below for texture auditing use only
@@ -338,15 +346,14 @@ public:
 private:
     U64      mBindlessHandle = 0;
     LLGLuint mBindlessTexName = 0;
+    U32      mBindlessSamplerKey = 0xFFFFFFFFu;
 public:
 
     //for debug use: show texture size distribution
     //----------------------------------------
     static S32 sCurTexSizeBar ;
-    static S32 sCurTexPickSize ;
 
     static void setCurTexSizebar(S32 index, bool set_pick_size = true) ;
-    static void resetCurTexSizebar();
 
 //****************************************************************************************************
 //End of definitions for texture auditing use only
