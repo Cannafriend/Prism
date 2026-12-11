@@ -14,9 +14,11 @@ on:
   push:
     tags:
       - '[0-9]*.[0-9]*.[0-9]*'
+      - '![0-9]*.[0-9]*.[0-9]*.*'
 
 permissions:
   contents: write
+  actions: read
 
 env:
   AUTOBUILD_ADDRSIZE: '64'
@@ -27,44 +29,73 @@ jobs:
   build-windows:
     name: Build Prism Windows x64
     runs-on: windows-latest
+    env:
+      # Evaluate secret availability at job level so step `if:` conditions inspect `env.*`
+      # (GitHub Actions disallows `secrets.*` inside `if:` and evaluates step `if:` before step `env:`).
+      SIGNPATH_ENABLED: ${{ secrets.SIGNPATH_API_TOKEN != '' && secrets.SIGNPATH_ORGANIZATION_ID != '' }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - name: Validate release tag and version
+      - name: Validate release tag, version format, and signing configuration
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          CREATE_RELEASE: ${{ inputs.create_release }}
+          OVERWRITE_RELEASE: ${{ inputs.overwrite_release }}
         run: |
+          $ErrorActionPreference = 'Stop'
           $ver = (Get-Content "VERSION" -Raw).Trim()
-          echo "PRISM_VERSION=$ver" >> $env:GITHUB_ENV
+          if ($ver -notmatch '^\d+\.\d+\.\d+$') {
+            throw "VERSION must be strict 3-part SemVer X.Y.Z (e.g. 1.0.7, not 1.0.7.0). Got: '$ver'"
+          }
+          "PRISM_VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
-          if ("${{ github.event_name }}" -eq "push") {
-            $pushedTag = "${{ github.ref_name }}"
+          if ($env:EVENT_NAME -eq "push") {
+            $pushedTag = $env:REF_NAME
+            if ($pushedTag -notmatch '^\d+\.\d+\.\d+$') {
+              throw "Pushed tag '$pushedTag' must be strict 3-part X.Y.Z (e.g. 1.0.7, not 1.0.7.0)."
+            }
             if ($pushedTag -ne $ver) {
               throw "Pushed tag '$pushedTag' does not match VERSION '$ver'. Update VERSION or push tag '$ver'."
             }
-            echo "RELEASE_TAG=$pushedTag" >> $env:GITHUB_ENV
+            "RELEASE_TAG=$pushedTag" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           } else {
-            echo "RELEASE_TAG=$ver" >> $env:GITHUB_ENV
-            if ("${{ inputs.create_release }}" -eq "true" -and "${{ inputs.overwrite_release }}" -ne "true") {
-              $existing = gh release view "$ver" --repo "${{ github.repository }}" 2>$null
+            "RELEASE_TAG=$ver" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            if ($env:CREATE_RELEASE -eq "true" -and $env:OVERWRITE_RELEASE -ne "true") {
+              $existing = gh release view "$ver" --repo "$env:GH_REPO" 2>$null
               if ($LASTEXITCODE -eq 0 -and $existing) {
                 throw "Release '$ver' already exists. Bump VERSION first or enable overwrite_release explicitly."
               }
             }
           }
 
+          if ($env:SIGNPATH_ENABLED -eq "true") {
+            Write-Host "Code signing: SignPath Foundation ENABLED."
+          } else {
+            Write-Host "Code signing: DISABLED (configure SIGNPATH_API_TOKEN and SIGNPATH_ORGANIZATION_ID secrets to enable)."
+          }
+
+      - name: Sync version files before configure
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -ExecutionPolicy Bypass -File scripts\set_version.ps1 -SkipBootstrapperBuild
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Checkout fs-build-variables
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: FirestormViewer/fs-build-variables
           path: build-variables
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
 
@@ -76,13 +107,18 @@ jobs:
       - name: Install Python build dependencies & Ninja
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           python -m pip install --upgrade pip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           pip install -r requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           choco install ninja innosetup -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Download WebView2 SDK for PrismBootstrapper
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Path "tools\webview2" -Force | Out-Null
           $nupkg = "$env:TEMP\webview2.zip"
           Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2" -OutFile $nupkg
@@ -94,6 +130,7 @@ jobs:
       - name: Configure Prism (ReleaseFS_open)
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $vsVer = (& $vswhere -latest -property installationVersion).Trim()
           $major = ($vsVer -split '\.')[0]
@@ -101,25 +138,34 @@ jobs:
           Write-Host "Detected Visual Studio $vsVer -> AUTOBUILD_VSVER=$($env:AUTOBUILD_VSVER)"
           $artworkDir = (Resolve-Path "indra\newview").Path -replace '\\', '/'
           autobuild configure -c ReleaseFS_open -A64 -- --avx2 --no-opensim --ninja -DARTWORK_DIR="$artworkDir" -DVIEWER_CHANNEL=Prism -DUSE_KDU=OFF -DUSE_FMODSTUDIO=OFF -DUSE_OPENAL=ON -DUSE_TRACY=OFF -DLL_TESTS=OFF
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build firestorm-bin.exe
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           $buildDir = Get-ChildItem -Directory -Filter "build-vc*" | Select-Object -First 1 -ExpandProperty Name
           if (-not $buildDir) { throw "Build directory not found" }
-          echo "BUILD_DIR=$buildDir" >> $env:GITHUB_ENV
+          "BUILD_DIR=$buildDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           cmake --build $buildDir --target llwebrtc stage_third_party_libs copy_win_scripts SLPlugin media_plugin_cef media_plugin_libvlc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Path "$buildDir\sharedlibs\Release" -Force | Out-Null
           Copy-Item "$buildDir\sharedlibs\*.dll" "$buildDir\sharedlibs\Release\" -Force
           cmake --build $buildDir --target firestorm-bin
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Sync build assets & verify Release CRT
+      - name: Sync assets, build PrismBootstrapper & verify Release CRT
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           if ($env:BUILD_DIR -ne "build-vc180-64" -and -not (Test-Path "build-vc180-64")) {
             cmd /c mklink /J build-vc180-64 $env:BUILD_DIR
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           powershell -ExecutionPolicy Bypass -File scripts\package_inno.ps1 -SyncOnly
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          powershell -ExecutionPolicy Bypass -File scripts\set_version.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           $nv = Join-Path $env:BUILD_DIR "newview"
           $debugHits = @()
@@ -135,59 +181,113 @@ jobs:
           }
           Write-Host "CRT_SCAN_DONE: zero Debug CRT dependencies."
 
-      - name: Build PrismBootstrapper & Package Release Artifacts
+      - name: Package Release Artifacts
         shell: pwsh
         run: |
-          powershell -ExecutionPolicy Bypass -File scripts\set_version.ps1
-          powershell -ExecutionPolicy Bypass -File scripts\package_inno.ps1
+          $ErrorActionPreference = 'Stop'
+          $ver = $env:PRISM_VERSION
+          powershell -ExecutionPolicy Bypass -File scripts\package_inno.ps1 -AppVersion "$ver"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $expected = @(
+            "release-dist\Prism-$ver-x64-Setup.exe",
+            "release-dist\Prism-$ver-x64-Portable.zip",
+            "release-dist\SHA256SUMS.txt",
+            "release-dist\latest.json"
+          )
+          foreach ($f in $expected) {
+            if (-not (Test-Path $f)) { throw "Expected release artifact missing: $f" }
+          }
+          $latest = Get-Content "release-dist\latest.json" -Raw | ConvertFrom-Json
+          if ($latest.version -ne $ver) {
+            throw "latest.json version '$($latest.version)' does not match PRISM_VERSION '$ver'"
+          }
 
       - name: Upload Unsigned Release Artifacts
         id: upload-unsigned
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: prism-windows-x64-unsigned
           path: |
-            release-dist/Prism-*-x64-Setup.exe
-            release-dist/Prism-*-x64-Portable.zip
+            release-dist/Prism-${{ env.PRISM_VERSION }}-x64-Setup.exe
+            release-dist/Prism-${{ env.PRISM_VERSION }}-x64-Portable.zip
             release-dist/SHA256SUMS.txt
             release-dist/latest.json
           if-no-files-found: error
 
-      # SignPath Foundation OSS Code Signing (activates once SIGNPATH_API_TOKEN is configured)
       - name: Sign Artifacts via SignPath Foundation
-        env:
-          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
-        if: ${{ env.SIGNPATH_API_TOKEN != '' }}
+        if: ${{ env.SIGNPATH_ENABLED == 'true' }}
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: 'prism'
-          signing-policy-slug: 'release-signing'
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'prism' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
           github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
           wait-for-completion: true
           output-artifact-directory: './signed-dist'
 
-      - name: Refresh SHA256SUMS.txt & latest.json after signing
-        env:
-          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
-        if: ${{ env.SIGNPATH_API_TOKEN != '' }}
+      - name: Verify Signed Artifacts & Refresh Manifests
+        if: ${{ env.SIGNPATH_ENABLED == 'true' }}
         shell: pwsh
         run: |
-          Get-ChildItem -Path ".\signed-dist" -Recurse -Filter "Prism-*-x64-Setup.exe" | ForEach-Object {
-            Copy-Item $_.FullName -Destination "release-dist\$($_.Name)" -Force
+          $ErrorActionPreference = 'Stop'
+          $ver = $env:PRISM_VERSION
+          $setupName = "Prism-$ver-x64-Setup.exe"
+          $portableName = "Prism-$ver-x64-Portable.zip"
+
+          $signedSetup = Get-ChildItem -Path ".\signed-dist" -Recurse -Filter $setupName -File | Select-Object -First 1
+          if (-not $signedSetup) {
+            Get-ChildItem -Path ".\signed-dist" -Recurse -Filter "*.zip" -File |
+              Where-Object { $_.Name -ne $portableName } |
+              ForEach-Object {
+                Expand-Archive -Path $_.FullName -DestinationPath ".\signed-dist\_unpacked" -Force
+              }
+            $signedSetup = Get-ChildItem -Path ".\signed-dist" -Recurse -Filter $setupName -File | Select-Object -First 1
           }
-          powershell -ExecutionPolicy Bypass -File scripts\write_release_manifest.ps1 -AppVersion "$env:PRISM_VERSION"
+          if (-not $signedSetup) {
+            throw "Signed installer '$setupName' not found under .\signed-dist"
+          }
+          Copy-Item $signedSetup.FullName -Destination "release-dist\$setupName" -Force
+
+          $signedPortable = Get-ChildItem -Path ".\signed-dist" -Recurse -Filter $portableName -File | Select-Object -First 1
+          if ($signedPortable) {
+            Copy-Item $signedPortable.FullName -Destination "release-dist\$portableName" -Force
+          }
+
+          $sig = Get-AuthenticodeSignature "release-dist\$setupName"
+          if ($sig.Status -ne 'Valid') {
+            throw "Authenticode signature check failed for release-dist\$setupName (Status=$($sig.Status): $($sig.StatusMessage))"
+          }
+          Write-Host "Verified Authenticode signature: $($sig.SignerCertificate.Subject)"
+
+          powershell -ExecutionPolicy Bypass -File scripts\write_release_manifest.ps1 -AppVersion "$ver"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload Signed Release Artifacts
+        if: ${{ env.SIGNPATH_ENABLED == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: prism-windows-x64-signed
+          path: |
+            release-dist/Prism-${{ env.PRISM_VERSION }}-x64-Setup.exe
+            release-dist/Prism-${{ env.PRISM_VERSION }}-x64-Portable.zip
+            release-dist/SHA256SUMS.txt
+            release-dist/latest.json
+          if-no-files-found: error
 
       - name: Publish GitHub Release
         if: ${{ github.event_name == 'push' || inputs.create_release }}
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ env.RELEASE_TAG }}
+          target_commitish: ${{ github.sha }}
           name: Prism ${{ env.RELEASE_TAG }}
+          overwrite_files: ${{ github.event_name == 'push' || inputs.overwrite_release }}
+          fail_on_unmatched_files: true
           files: |
-            release-dist/Prism-*-x64-Setup.exe
-            release-dist/Prism-*-x64-Portable.zip
+            release-dist/Prism-${{ env.PRISM_VERSION }}-x64-Setup.exe
+            release-dist/Prism-${{ env.PRISM_VERSION }}-x64-Portable.zip
             release-dist/SHA256SUMS.txt
             release-dist/latest.json
         env:
