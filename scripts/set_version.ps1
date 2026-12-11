@@ -38,7 +38,7 @@ $iss = [regex]::Replace($iss, '#define AppVersion "\d+\.\d+\.\d+"', "#define App
 Set-Content -Path $issPath -Value $iss -NoNewline -Encoding UTF8
 Write-Host "  [ok] indra/newview/installers/windows/prism_setup.iss"
 
-# 3. indra/newview/installers/windows/bootstrapper/installer_ui.html
+# 3. indra/newview/installers/windows/bootstrapper/installer_ui.html, bootstrapper.rc, bootstrapper.manifest
 $uiPath = Join-Path $repo "indra\newview\installers\windows\bootstrapper\installer_ui.html"
 $ui = Get-Content $uiPath -Raw -Encoding UTF8
 $ui = [regex]::Replace($ui, 'v\d+\.\d+\.\d+', "v$v")
@@ -46,6 +46,27 @@ $ui = [regex]::Replace($ui, 'Release \d+\.\d+\.\d+', "Release $v")
 $ui = [regex]::Replace($ui, 'Prism \d+\.\d+\.\d+', "Prism $v")
 Set-Content -Path $uiPath -Value $ui -NoNewline -Encoding UTF8
 Write-Host "  [ok] indra/newview/installers/windows/bootstrapper/installer_ui.html"
+
+$vComma = ($v -replace '\.', ',') + ",0"
+$rcPath = Join-Path $repo "indra\newview\installers\windows\bootstrapper\bootstrapper.rc"
+if (Test-Path $rcPath) {
+    $rc = Get-Content $rcPath -Raw -Encoding UTF8
+    $rc = [regex]::Replace($rc, 'FILEVERSION \d+,\d+,\d+,\d+', "FILEVERSION $vComma")
+    $rc = [regex]::Replace($rc, 'PRODUCTVERSION \d+,\d+,\d+,\d+', "PRODUCTVERSION $vComma")
+    $rc = [regex]::Replace($rc, '"FileVersion", "\d+\.\d+\.\d+\.\d+"', "`"FileVersion`", `"$v.0`"")
+    $rc = [regex]::Replace($rc, '"ProductVersion", "\d+\.\d+\.\d+"', "`"ProductVersion`", `"$v`"")
+    $rc = [regex]::Replace($rc, 'Prism-\d+\.\d+\.\d+-x64-Setup\.exe', "Prism-$v-x64-Setup.exe")
+    Set-Content -Path $rcPath -Value $rc -NoNewline -Encoding UTF8
+    Write-Host "  [ok] indra/newview/installers/windows/bootstrapper/bootstrapper.rc"
+}
+
+$manifestPath = Join-Path $repo "indra\newview\installers\windows\bootstrapper\bootstrapper.manifest"
+if (Test-Path $manifestPath) {
+    $mf = Get-Content $manifestPath -Raw -Encoding UTF8
+    $mf = [regex]::Replace($mf, 'version="\d+\.\d+\.\d+\.\d+"', "version=`"$v.0`"")
+    Set-Content -Path $manifestPath -Value $mf -NoNewline -Encoding UTF8
+    Write-Host "  [ok] indra/newview/installers/windows/bootstrapper/bootstrapper.manifest"
+}
 
 # 4. docs/login/index.html (fallback version strings)
 $loginPath = Join-Path $repo "docs\login\index.html"

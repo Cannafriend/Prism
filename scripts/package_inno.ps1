@@ -1,6 +1,7 @@
 param(
     [string]$AppVersion = "",
-    [string]$AppFullVersion = ""
+    [string]$AppFullVersion = "",
+    [switch]$SyncOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -51,6 +52,11 @@ Copy-Item "$repo\indra\newview\app_settings\settings.xml" "$nv\app_settings\sett
 $relSdl = Join-Path $build "packages\lib\release\SDL3.dll"
 if (Test-Path $relSdl) {
     Copy-Item $relSdl (Join-Path $nv "SDL3.dll") -Force
+}
+
+if ($SyncOnly) {
+    Write-Host "SyncOnly complete."
+    exit 0
 }
 
 Write-Host "[2/4] Building Inno Setup payload with ($iscc)..."
@@ -109,22 +115,9 @@ if ($LASTEXITCODE -ne 0) { throw "tar.exe zip failed with exit code $LASTEXITCOD
 Remove-Item $stage -Recurse -Force
 
 Write-Host "[4/4] Generating SHA256SUMS.txt and latest.json..."
-$setupName = "Prism-$AppVersion-x64-Setup.exe"
-$portableName = "Prism-$AppVersion-x64-Portable.zip"
-$setupPath = Join-Path $dist $setupName
-$h1 = (Get-FileHash $setupPath -Algorithm SHA256).Hash.ToLower()
-$h2 = (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLower()
-@("$h1  $setupName", "$h2  $portableName") | Set-Content (Join-Path $dist "SHA256SUMS.txt") -Encoding ASCII
-
-$latest = [ordered]@{
-    version           = $AppVersion
-    setup_url         = "https://github.com/bella-by-design/Prism/releases/download/v$AppVersion/$setupName"
-    sha256            = $h1
-    release_notes_url = "https://github.com/bella-by-design/Prism/releases/tag/v$AppVersion"
-}
-$latest | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $dist "latest.json") -Encoding UTF8
+& (Join-Path $PSScriptRoot "write_release_manifest.ps1") -AppVersion $AppVersion -DistDir $dist
+if ($LASTEXITCODE -ne 0) { throw "write_release_manifest.ps1 failed with exit code $LASTEXITCODE" }
 
 $sw.Stop()
 Write-Host "Packaging complete in $([math]::Round($sw.Elapsed.TotalSeconds, 1))s!"
 Get-ChildItem $dist | Format-Table Name, Length, LastWriteTime
-Get-Content (Join-Path $dist "SHA256SUMS.txt")

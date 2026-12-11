@@ -7,9 +7,13 @@ on:
         description: 'Publish GitHub Release with packaged artifacts'
         type: boolean
         default: false
+      overwrite_release:
+        description: 'Allow overwriting an existing GitHub Release for VERSION'
+        type: boolean
+        default: false
   push:
     tags:
-      - 'v*'
+      - '[0-9]*.[0-9]*.[0-9]*'
 
 permissions:
   contents: write
@@ -26,6 +30,32 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate release tag and version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ver = (Get-Content "VERSION" -Raw).Trim()
+          echo "PRISM_VERSION=$ver" >> $env:GITHUB_ENV
+
+          if ("${{ github.event_name }}" -eq "push") {
+            $pushedTag = "${{ github.ref_name }}"
+            if ($pushedTag -ne $ver) {
+              throw "Pushed tag '$pushedTag' does not match VERSION '$ver'. Update VERSION or push tag '$ver'."
+            }
+            echo "RELEASE_TAG=$pushedTag" >> $env:GITHUB_ENV
+          } else {
+            echo "RELEASE_TAG=$ver" >> $env:GITHUB_ENV
+            if ("${{ inputs.create_release }}" -eq "true" -and "${{ inputs.overwrite_release }}" -ne "true") {
+              $existing = gh release view "$ver" --repo "${{ github.repository }}" 2>$null
+              if ($LASTEXITCODE -eq 0 -and $existing) {
+                throw "Release '$ver' already exists. Bump VERSION first or enable overwrite_release explicitly."
+              }
+            }
+          }
 
       - name: Checkout fs-build-variables
         uses: actions/checkout@v4
@@ -83,16 +113,15 @@ jobs:
           Copy-Item "$buildDir\sharedlibs\*.dll" "$buildDir\sharedlibs\Release\" -Force
           cmake --build $buildDir --target firestorm-bin
 
-      - name: Sync Release SDL3.dll, shaders, settings.xml & verify Release CRT
+      - name: Sync build assets & verify Release CRT
         shell: pwsh
         run: |
-          $nv = Join-Path $env:BUILD_DIR "newview"
-          $relSdl = Join-Path $env:BUILD_DIR "packages\lib\release\SDL3.dll"
-          if (Test-Path $relSdl) { Copy-Item $relSdl (Join-Path $nv "SDL3.dll") -Force }
-          robocopy "indra\newview\app_settings\shaders" "$nv\app_settings\shaders" *.glsl /S /NFL /NDL /NJH /NJS /NC /NS | Out-Null
-          if ($LASTEXITCODE -ge 8) { exit $LASTEXITCODE }
-          Copy-Item "indra\newview\app_settings\settings.xml" "$nv\app_settings\settings.xml" -Force
+          if ($env:BUILD_DIR -ne "build-vc180-64" -and -not (Test-Path "build-vc180-64")) {
+            cmd /c mklink /J build-vc180-64 $env:BUILD_DIR
+          }
+          powershell -ExecutionPolicy Bypass -File scripts\package_inno.ps1 -SyncOnly
 
+          $nv = Join-Path $env:BUILD_DIR "newview"
           $debugHits = @()
           Get-ChildItem $nv -Recurse -Include *.exe,*.dll | ForEach-Object {
             $deps = & dumpbin /dependents $_.FullName 2>$null
@@ -109,11 +138,6 @@ jobs:
       - name: Build PrismBootstrapper & Package Release Artifacts
         shell: pwsh
         run: |
-          $ver = (Get-Content "VERSION" -Raw).Trim()
-          echo "PRISM_VERSION=$ver" >> $env:GITHUB_ENV
-          if ($env:BUILD_DIR -ne "build-vc180-64" -and -not (Test-Path "build-vc180-64")) {
-            cmd /c mklink /J build-vc180-64 $env:BUILD_DIR
-          }
           powershell -ExecutionPolicy Bypass -File scripts\set_version.ps1
           powershell -ExecutionPolicy Bypass -File scripts\package_inno.ps1
 
@@ -153,26 +177,14 @@ jobs:
           Get-ChildItem -Path ".\signed-dist" -Recurse -Filter "Prism-*-x64-Setup.exe" | ForEach-Object {
             Copy-Item $_.FullName -Destination "release-dist\$($_.Name)" -Force
           }
-          $ver = (Get-Content "VERSION" -Raw).Trim()
-          $setupName = "Prism-$ver-x64-Setup.exe"
-          $portableName = "Prism-$ver-x64-Portable.zip"
-          $h1 = (Get-FileHash "release-dist\$setupName" -Algorithm SHA256).Hash.ToLower()
-          $h2 = (Get-FileHash "release-dist\$portableName" -Algorithm SHA256).Hash.ToLower()
-          @("$h1  $setupName", "$h2  $portableName") | Set-Content "release-dist\SHA256SUMS.txt" -Encoding ASCII
-          $latest = [ordered]@{
-            version           = $ver
-            setup_url         = "https://github.com/bella-by-design/Prism/releases/download/v$ver/$setupName"
-            sha256            = $h1
-            release_notes_url = "https://github.com/bella-by-design/Prism/releases/tag/v$ver"
-          }
-          $latest | ConvertTo-Json -Depth 4 | Set-Content "release-dist\latest.json" -Encoding UTF8
+          powershell -ExecutionPolicy Bypass -File scripts\write_release_manifest.ps1 -AppVersion "$env:PRISM_VERSION"
 
       - name: Publish GitHub Release
         if: ${{ github.event_name == 'push' || inputs.create_release }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ env.PRISM_VERSION }}
-          name: Prism ${{ env.PRISM_VERSION }}
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: Prism ${{ env.RELEASE_TAG }}
           files: |
             release-dist/Prism-*-x64-Setup.exe
             release-dist/Prism-*-x64-Portable.zip
