@@ -84,6 +84,8 @@ bool LLCrashLock::isProcessAlive(U32 pid, const std::string& pname)
 #include <limits>
 #include <signal.h>
 #include <sstream>
+#include <string_view>
+#include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -114,7 +116,11 @@ bool LLCrashLock::isProcessAlive(U32 pid, const std::string& pname)
         std::string argv0;
         if (std::getline(cmdline_file, argv0, '\0') && !argv0.empty())
         {
-            if (argv0.find(pname) != std::string::npos)
+            const std::size_t slash = argv0.find_last_of('/');
+            const std::string_view base = (slash != std::string::npos)
+                ? std::string_view(argv0).substr(slash + 1)
+                : std::string_view(argv0);
+            if (base.find(pname) != std::string_view::npos)
             {
                 return true;
             }
@@ -146,6 +152,7 @@ bool LLCrashLock::isProcessAlive(U32 pid, const std::string& pname)
         return false;
     }
 
+    const char* const pattern = pname.c_str();
     const pid_t child = fork();
     if (child < 0)
     {
@@ -157,16 +164,22 @@ bool LLCrashLock::isProcessAlive(U32 pid, const std::string& pname)
     if (child == 0)
     {
         close(pipefd[0]);
-        if (dup2(pipefd[1], STDOUT_FILENO) < 0)
+        if (pipefd[1] != STDOUT_FILENO)
         {
-            _exit(127);
+            while (dup2(pipefd[1], STDOUT_FILENO) < 0)
+            {
+                if (errno != EINTR)
+                {
+                    _exit(127);
+                }
+            }
+            close(pipefd[1]);
         }
-        close(pipefd[1]);
 
         char* const argv[] = {
             const_cast<char*>("pgrep"),
             const_cast<char*>("--"),
-            const_cast<char*>(pname.c_str()),
+            const_cast<char*>(pattern),
             nullptr
         };
         execvp("pgrep", argv);
@@ -177,6 +190,7 @@ bool LLCrashLock::isProcessAlive(U32 pid, const std::string& pname)
 
     std::string output;
     char buf[256];
+    bool read_error = false;
     for (;;)
     {
         const ssize_t n = read(pipefd[0], buf, sizeof(buf));
@@ -184,23 +198,30 @@ bool LLCrashLock::isProcessAlive(U32 pid, const std::string& pname)
         {
             output.append(buf, static_cast<size_t>(n));
         }
-        else if (n < 0 && errno == EINTR)
+        else if (n == 0)
+        {
+            break;
+        }
+        else if (errno == EINTR)
         {
             continue;
         }
         else
         {
+            read_error = true;
             break;
         }
     }
     close(pipefd[0]);
 
     int status = 0;
-    while (waitpid(child, &status, 0) < 0 && errno == EINTR)
+    pid_t wret = -1;
+    do
     {
-    }
+        wret = waitpid(child, &status, 0);
+    } while (wret < 0 && errno == EINTR);
 
-    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
+    if (read_error || wret < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
     {
         return false;
     }

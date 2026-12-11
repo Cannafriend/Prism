@@ -270,18 +270,84 @@ LLColor4 vec3to4(const LLColor3& vec)
     return temp;
 }
 
+static F32 hueToRgb(F32 val1In, F32 val2In, F32 valHUeIn)
+{
+    if (valHUeIn < 0.0f)
+        valHUeIn += 1.0f;
+    if (valHUeIn > 1.0f)
+        valHUeIn -= 1.0f;
+    if ((6.0f * valHUeIn) < 1.0f)
+        return (val1In + (val2In - val1In) * 6.0f * valHUeIn);
+    if ((2.0f * valHUeIn) < 1.0f)
+        return (val2In);
+    if ((3.0f * valHUeIn) < 2.0f)
+        return (val1In + (val2In - val1In) * ((2.0f / 3.0f) - valHUeIn) * 6.0f);
+    return (val1In);
+}
+
 void LLColor4::setHSL(F32 hValIn, F32 sValIn, F32 lValIn)
 {
-    LLColor3 temp;
-    temp.setHSL(hValIn, sValIn, lValIn);
-    mV[VRED]   = temp.mV[VRED];
-    mV[VGREEN] = temp.mV[VGREEN];
-    mV[VBLUE]  = temp.mV[VBLUE];
+    if (sValIn < 0.00001f)
+    {
+        mV[VRED]   = lValIn;
+        mV[VGREEN] = lValIn;
+        mV[VBLUE]  = lValIn;
+    }
+    else
+    {
+        F32 interVal2 = (lValIn < 0.5f)
+            ? (lValIn * (1.0f + sValIn))
+            : ((lValIn + sValIn) - (sValIn * lValIn));
+        F32 interVal1 = 2.0f * lValIn - interVal2;
+
+        mV[VRED]   = hueToRgb(interVal1, interVal2, hValIn + (1.f / 3.f));
+        mV[VGREEN] = hueToRgb(interVal1, interVal2, hValIn);
+        mV[VBLUE]  = hueToRgb(interVal1, interVal2, hValIn - (1.f / 3.f));
+    }
 }
 
 void LLColor4::calcHSL(F32* hue, F32* saturation, F32* luminance) const
 {
-    LLColor3(mV[VRED], mV[VGREEN], mV[VBLUE]).calcHSL(hue, saturation, luminance);
+    F32 var_R = mV[VRED];
+    F32 var_G = mV[VGREEN];
+    F32 var_B = mV[VBLUE];
+
+    F32 var_Min = (var_R < (var_G < var_B ? var_G : var_B) ? var_R : (var_G < var_B ? var_G : var_B));
+    F32 var_Max = (var_R > (var_G > var_B ? var_G : var_B) ? var_R : (var_G > var_B ? var_G : var_B));
+
+    F32 del_Max = var_Max - var_Min;
+
+    F32 L = (var_Max + var_Min) / 2.0f;
+    F32 H = 0.0f;
+    F32 S = 0.0f;
+
+    if (del_Max != 0.0f)
+    {
+        S = (L < 0.5f) ? (del_Max / (var_Max + var_Min)) : (del_Max / (2.0f - var_Max - var_Min));
+
+        F32 del_R = (((var_Max - var_R) / 6.0f) + (del_Max / 2.0f)) / del_Max;
+        F32 del_G = (((var_Max - var_G) / 6.0f) + (del_Max / 2.0f)) / del_Max;
+        F32 del_B = (((var_Max - var_B) / 6.0f) + (del_Max / 2.0f)) / del_Max;
+
+        if (var_R >= var_Max)
+            H = del_B - del_G;
+        else if (var_G >= var_Max)
+            H = (1.0f / 3.0f) + del_R - del_B;
+        else if (var_B >= var_Max)
+            H = (2.0f / 3.0f) + del_G - del_R;
+
+        if (H < 0.0f)
+            H += 1.0f;
+        if (H > 1.0f)
+            H -= 1.0f;
+    }
+
+    if (hue)
+        *hue = H;
+    if (saturation)
+        *saturation = S;
+    if (luminance)
+        *luminance = L;
 }
 
 // static
