@@ -330,7 +330,7 @@ public:
     // set env_mat parameter in given shader
     void setEnvMat(LLGLSLShader& shader);
 
-    void bindReflectionProbes(LLGLSLShader& shader);
+    void bindReflectionProbes(LLGLSLShader& shader, bool use_alpha_pass_cache = false);
     void unbindReflectionProbes(LLGLSLShader& shader);
 
     void renderDeferredLighting();

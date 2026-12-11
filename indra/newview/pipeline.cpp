@@ -28,6 +28,9 @@
 
 #include "pipeline.h"
 
+#include <array>
+#include <cmath>
+
 // library includes
 #include "llimagepng.h"
 #include "llaudioengine.h" // For debugging.
@@ -271,7 +274,7 @@ bool    gAvatarBacklight = false;
 
 bool    gDebugPipeline = false;
 LLPipeline gPipeline;
-const LLMatrix4* gGLLastMatrix = NULL;
+const LLMatrix4* gGLLastMatrix = nullptr;
 
 LLTrace::BlockTimerStatHandle FTM_RENDER_GEOMETRY("Render Geometry");
 LLTrace::BlockTimerStatHandle FTM_RENDER_GRASS("Grass");
@@ -384,7 +387,7 @@ bool    LLPipeline::sRenderTextures = true;
 // EventHost API LLPipeline listener.
 static LLPipelineListener sPipelineListener;
 
-static LLCullResult* sCull = NULL;
+static LLCullResult* sCull = nullptr;
 
 void validate_framebuffer_object();
 
@@ -440,7 +443,7 @@ LLPipeline::LLPipeline() :
     mMeshDirtyQueryObject(0),
     mGroupQ1Locked(false),
     mResetVertexBuffers(false),
-    mLastRebuildPool(NULL),
+    mLastRebuildPool(nullptr),
     mLightMask(0),
     mLightMovingMask(0)
 {
@@ -765,29 +768,29 @@ void LLPipeline::cleanup()
     delete mAlphaPoolPostWater;
     mAlphaPoolPostWater = nullptr;
     delete mSkyPool;
-    mSkyPool = NULL;
+    mSkyPool = nullptr;
     delete mTerrainPool;
-    mTerrainPool = NULL;
+    mTerrainPool = nullptr;
     delete mWaterPool;
-    mWaterPool = NULL;
+    mWaterPool = nullptr;
     delete mSimplePool;
-    mSimplePool = NULL;
+    mSimplePool = nullptr;
     delete mFullbrightPool;
-    mFullbrightPool = NULL;
+    mFullbrightPool = nullptr;
     delete mGlowPool;
-    mGlowPool = NULL;
+    mGlowPool = nullptr;
     delete mBumpPool;
-    mBumpPool = NULL;
+    mBumpPool = nullptr;
     // don't delete wl sky pool it was handled above in the for loop
     //delete mWLSkyPool;
-    mWLSkyPool = NULL;
+    mWLSkyPool = nullptr;
     delete mWaterExclusionPool;
     mWaterExclusionPool = nullptr;
 
     releaseGLBuffers();
     LLVOAvatar::cleanupBoneUboRing();
 
-    mFaceSelectImagep = NULL;
+    mFaceSelectImagep = nullptr;
 
     mMovedList.clear();
     mMovedBridge.clear();
@@ -795,10 +798,10 @@ void LLPipeline::cleanup()
 
     mInitialized = false;
 
-    mDeferredVB = NULL;
+    mDeferredVB = nullptr;
     mScreenTriangleVB = nullptr;
 
-    mCubeVB = NULL;
+    mCubeVB = nullptr;
 
     mReflectionMapManager.cleanup();
     mHeroProbeManager.cleanup();
@@ -1853,7 +1856,7 @@ LLDrawPool *LLPipeline::findPool(const U32 type, LLViewerTexture *tex0)
 {
     assertInitialized();
 
-    LLDrawPool *poolp = NULL;
+    LLDrawPool *poolp = nullptr;
     switch( type )
     {
     case LLDrawPool::POOL_SIMPLE:
@@ -2087,12 +2090,12 @@ void LLPipeline::unlinkDrawable(LLDrawable *drawable)
     {
         if (mShadowSpotLight[i] == drawablep)
         {
-            mShadowSpotLight[i] = NULL;
+            mShadowSpotLight[i] = nullptr;
         }
 
         if (mTargetShadowSpotLight[i] == drawablep)
         {
-            mTargetShadowSpotLight[i] = NULL;
+            mTargetShadowSpotLight[i] = nullptr;
         }
     }
 }
@@ -2180,7 +2183,7 @@ void LLPipeline::createObject(LLViewerObject* vobj)
     }
     else
     {
-        vobj->setDrawableParent(NULL); // LLPipeline::addObject 2
+        vobj->setDrawableParent(nullptr); // LLPipeline::addObject 2
     }
 
     markRebuild(drawablep, LLDrawable::REBUILD_ALL);
@@ -2428,152 +2431,20 @@ void LLPipeline::grabReferences(LLCullResult& result)
 void LLPipeline::clearReferences()
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_PIPELINE;
-    sCull = NULL;
+    sCull = nullptr;
     mGroupSaveQ1.clear();
 }
 
-void check_references(LLSpatialGroup* group, LLDrawable* drawable)
+void LLPipeline::checkReferences(LLFace* /*face*/)
 {
-    for (LLSpatialGroup::element_iter i = group->getDataBegin(); i != group->getDataEnd(); ++i)
-    {
-        LLDrawable* drawablep = (LLDrawable*)(*i)->getDrawable();
-        if (drawable == drawablep)
-        {
-            LL_ERRS() << "LLDrawable deleted while actively reference by LLPipeline." << LL_ENDL;
-        }
-    }
 }
 
-void check_references(LLDrawable* drawable, LLFace* face)
+void LLPipeline::checkReferences(LLDrawable* /*drawable*/)
 {
-    for (S32 i = 0; i < drawable->getNumFaces(); ++i)
-    {
-        if (drawable->getFace(i) == face)
-        {
-            LL_ERRS() << "LLFace deleted while actively referenced by LLPipeline." << LL_ENDL;
-        }
-    }
 }
 
-void check_references(LLSpatialGroup* group, LLFace* face)
+void LLPipeline::checkReferences(LLDrawInfo* /*draw_info*/)
 {
-    for (LLSpatialGroup::element_iter i = group->getDataBegin(); i != group->getDataEnd(); ++i)
-    {
-        LLDrawable* drawable = (LLDrawable*)(*i)->getDrawable();
-        if(drawable)
-        {
-        check_references(drawable, face);
-    }
-}
-}
-
-void LLPipeline::checkReferences(LLFace* face)
-{
-#if 0
-    if (sCull)
-    {
-        for (LLCullResult::sg_iterator iter = sCull->beginVisibleGroups(); iter != sCull->endVisibleGroups(); ++iter)
-        {
-            LLSpatialGroup* group = *iter;
-            check_references(group, face);
-        }
-
-        for (LLCullResult::sg_iterator iter = sCull->beginAlphaGroups(); iter != sCull->endAlphaGroups(); ++iter)
-        {
-            LLSpatialGroup* group = *iter;
-            check_references(group, face);
-        }
-
-        for (LLCullResult::sg_iterator iter = sCull->beginDrawableGroups(); iter != sCull->endDrawableGroups(); ++iter)
-        {
-            LLSpatialGroup* group = *iter;
-            check_references(group, face);
-        }
-
-        for (LLCullResult::drawable_iterator iter = sCull->beginVisibleList(); iter != sCull->endVisibleList(); ++iter)
-        {
-            LLDrawable* drawable = *iter;
-            check_references(drawable, face);
-        }
-    }
-#endif
-}
-
-void LLPipeline::checkReferences(LLDrawable* drawable)
-{
-#if 0
-    if (sCull)
-    {
-        for (LLCullResult::sg_iterator iter = sCull->beginVisibleGroups(); iter != sCull->endVisibleGroups(); ++iter)
-        {
-            LLSpatialGroup* group = *iter;
-            check_references(group, drawable);
-        }
-
-        for (LLCullResult::sg_iterator iter = sCull->beginAlphaGroups(); iter != sCull->endAlphaGroups(); ++iter)
-        {
-            LLSpatialGroup* group = *iter;
-            check_references(group, drawable);
-        }
-
-        for (LLCullResult::sg_iterator iter = sCull->beginDrawableGroups(); iter != sCull->endDrawableGroups(); ++iter)
-        {
-            LLSpatialGroup* group = *iter;
-            check_references(group, drawable);
-        }
-
-        for (LLCullResult::drawable_iterator iter = sCull->beginVisibleList(); iter != sCull->endVisibleList(); ++iter)
-        {
-            if (drawable == *iter)
-            {
-                LL_ERRS() << "LLDrawable deleted while actively referenced by LLPipeline." << LL_ENDL;
-            }
-        }
-    }
-#endif
-}
-
-void check_references(LLSpatialGroup* group, LLDrawInfo* draw_info)
-{
-    for (LLSpatialGroup::draw_map_t::iterator i = group->mDrawMap.begin(); i != group->mDrawMap.end(); ++i)
-    {
-        LLSpatialGroup::drawmap_elem_t& draw_vec = i->second;
-        for (LLSpatialGroup::drawmap_elem_t::iterator j = draw_vec.begin(); j != draw_vec.end(); ++j)
-        {
-            LLDrawInfo* params = *j;
-            if (params == draw_info)
-            {
-                LL_ERRS() << "LLDrawInfo deleted while actively referenced by LLPipeline." << LL_ENDL;
-            }
-        }
-    }
-}
-
-
-void LLPipeline::checkReferences(LLDrawInfo* draw_info)
-{
-#if 0
-    if (sCull)
-    {
-        for (LLCullResult::sg_iterator iter = sCull->beginVisibleGroups(); iter != sCull->endVisibleGroups(); ++iter)
-        {
-            LLSpatialGroup* group = *iter;
-            check_references(group, draw_info);
-        }
-
-        for (LLCullResult::sg_iterator iter = sCull->beginAlphaGroups(); iter != sCull->endAlphaGroups(); ++iter)
-        {
-            LLSpatialGroup* group = *iter;
-            check_references(group, draw_info);
-        }
-
-        for (LLCullResult::sg_iterator iter = sCull->beginDrawableGroups(); iter != sCull->endDrawableGroups(); ++iter)
-        {
-            LLSpatialGroup* group = *iter;
-            check_references(group, draw_info);
-        }
-    }
-#endif
 }
 
 void LLPipeline::checkReferences(LLSpatialGroup* group)
@@ -2609,30 +2480,41 @@ void LLPipeline::checkReferences(LLSpatialGroup* group)
 }
 
 
-bool LLPipeline::visibleObjectsInFrustum(LLCamera& camera)
+namespace
 {
-    for (LLWorld::region_list_t::const_iterator iter = LLWorld::getInstance()->getRegionList().begin();
-            iter != LLWorld::getInstance()->getRegionList().end(); ++iter)
+template <typename Fn>
+void forEachActiveSpatialPartition(const LLPipeline& pipeline, Fn&& fn)
+{
+    for (LLViewerRegion* region : LLWorld::getInstance()->getRegionList())
     {
-        LLViewerRegion* region = *iter;
-
-        for (U32 i = 0; i < LLViewerRegion::NUM_PARTITIONS; i++)
+        for (U32 i = 0; i < LLViewerRegion::NUM_PARTITIONS; ++i)
         {
             LLSpatialPartition* part = region->getSpatialPartition(i);
-            if (part)
+            if (part && pipeline.hasRenderType(part->mDrawableType))
             {
-                if (hasRenderType(part->mDrawableType))
+                if (!fn(part))
                 {
-                    if (part->visibleObjectsInFrustum(camera))
-                    {
-                        return true;
-                    }
+                    return;
                 }
             }
         }
     }
+}
+}
 
-    return false;
+bool LLPipeline::visibleObjectsInFrustum(LLCamera& camera)
+{
+    bool visible = false;
+    forEachActiveSpatialPartition(*this, [&](LLSpatialPartition* part) {
+        if (part->visibleObjectsInFrustum(camera))
+        {
+            visible = true;
+            return false;
+        }
+        return true;
+    });
+
+    return visible;
 }
 
 bool LLPipeline::getVisibleExtents(LLCamera& camera, LLVector3& min, LLVector3& max)
@@ -2647,26 +2529,13 @@ bool LLPipeline::getVisibleExtents(LLCamera& camera, LLVector3& min, LLVector3& 
 
     bool res = true;
 
-    for (LLWorld::region_list_t::const_iterator iter = LLWorld::getInstance()->getRegionList().begin();
-            iter != LLWorld::getInstance()->getRegionList().end(); ++iter)
-    {
-        LLViewerRegion* region = *iter;
-
-        for (U32 i = 0; i < LLViewerRegion::NUM_PARTITIONS; i++)
+    forEachActiveSpatialPartition(*this, [&](LLSpatialPartition* part) {
+        if (!part->getVisibleExtents(camera, min, max))
         {
-            LLSpatialPartition* part = region->getSpatialPartition(i);
-            if (part)
-            {
-                if (hasRenderType(part->mDrawableType))
-                {
-                    if (!part->getVisibleExtents(camera, min, max))
-                    {
-                        res = false;
-                    }
-                }
-            }
+            res = false;
         }
-    }
+        return true;
+    });
 
     LLViewerCamera::sCurCameraID = saved_camera_id;
     return res;
@@ -2807,6 +2676,27 @@ static inline bool isSubTexelShadowSphere(const LLVector4a& center, F32 radius)
     return false;
 }
 
+static inline bool shouldCullShadowGroup(const LLSpatialGroup* group)
+{
+    if (group->mRadius <= 0.f)
+    {
+        return false;
+    }
+    if (sCurSunShadowCascade >= 2)
+    {
+        const F32 min_r = (sCurSunShadowCascade == 2) ? 1.5f : 3.5f;
+        if (group->mRadius < min_r)
+        {
+            return true;
+        }
+    }
+    else if (sCurSunShadowCascade < 0 && group->mRadius < 0.25f)
+    {
+        return true;
+    }
+    return isSubTexelShadowSphere(group->getBounds()[0], group->mRadius);
+}
+
 void LLPipeline::markNotCulled(LLSpatialGroup* group, LLCamera& camera)
 {
     if (group->isEmpty())
@@ -2814,24 +2704,9 @@ void LLPipeline::markNotCulled(LLSpatialGroup* group, LLCamera& camera)
         return;
     }
 
-    if (sShadowRender && group->mRadius > 0.f)
+    if (sShadowRender && shouldCullShadowGroup(group))
     {
-        if (sCurSunShadowCascade >= 2)
-        {
-            const F32 min_r = (sCurSunShadowCascade == 2) ? 1.5f : 3.5f;
-            if (group->mRadius < min_r)
-            {
-                return;
-            }
-        }
-        else if (sCurSunShadowCascade < 0 && group->mRadius < 0.25f)
-        {
-            return;
-        }
-        if (isSubTexelShadowSphere(group->getBounds()[0], group->mRadius))
-        {
-            return;
-        }
+        return;
     }
 
     LLSpatialPartition* part = group->getSpatialPartition();
@@ -2910,24 +2785,9 @@ void LLPipeline::markNotCulledShadow(LLSpatialGroup* group)
         return;
     }
 
-    if (group->mRadius > 0.f)
+    if (shouldCullShadowGroup(group))
     {
-        if (sCurSunShadowCascade >= 2)
-        {
-            const F32 min_r = (sCurSunShadowCascade == 2) ? 1.5f : 3.5f;
-            if (group->mRadius < min_r)
-            {
-                return;
-            }
-        }
-        else if (sCurSunShadowCascade < 0 && group->mRadius < 0.25f)
-        {
-            return;
-        }
-        if (isSubTexelShadowSphere(group->getBounds()[0], group->mRadius))
-        {
-            return;
-        }
+        return;
     }
 
     LLSpatialPartition* part = group->getSpatialPartition();
@@ -3221,6 +3081,36 @@ void LLPipeline::updateGeom(F32 max_dtime)
     updateMovedList(mMovedBridge);
 }
 
+namespace
+{
+template <typename VisitFn>
+inline void traverseBridgeOctree(const LLSpatialBridge* bridge, LLSpatialGroup* root_group, VisitFn&& visit)
+{
+    if (bridge->mOctree->getChildCount() == 0)
+    {
+        root_group->setVisible();
+        visit(root_group);
+        return;
+    }
+
+    const OctreeNode* stack[64];
+    int sp = 0;
+    stack[sp++] = bridge->mOctree;
+    while (sp > 0)
+    {
+        const OctreeNode* node = stack[--sp];
+        LLSpatialGroup* ng = static_cast<LLSpatialGroup*>(node->getListener(0));
+        ng->setVisible();
+        visit(ng);
+        const S32 child_count = node->getChildCount();
+        for (S32 ci = 0; ci < child_count && sp < 64; ++ci)
+        {
+            stack[sp++] = node->getChild(ci);
+        }
+    }
+}
+}
+
 void LLPipeline::cullAvatarAttachments(LLVOAvatar* av, LLCamera& camera)
 {
     const U32 cam_id = static_cast<U32>(LLViewerCamera::sCurCameraID);
@@ -3352,82 +3242,16 @@ void LLPipeline::cullAvatarAttachments(LLVOAvatar* av, LLCamera& camera)
 
         if (sShadowRender)
         {
-            if (bridge->mOctree->getChildCount() == 0)
-            {
-                group->setVisible();
-                markNotCulledShadow(group);
-            }
-            else
-            {
-                const OctreeNode* stack[64];
-                int sp = 0;
-                stack[sp++] = bridge->mOctree;
-                while (sp > 0)
-                {
-                    const OctreeNode* node = stack[--sp];
-                    LLSpatialGroup* ng = static_cast<LLSpatialGroup*>(node->getListener(0));
-                    ng->setVisible();
-                    markNotCulledShadow(ng);
-                    const S32 child_count = node->getChildCount();
-                    for (S32 ci = 0; ci < child_count && sp < 64; ++ci)
-                    {
-                        stack[sp++] = node->getChild(ci);
-                    }
-                }
-            }
+            traverseBridgeOctree(bridge, group, [this](LLSpatialGroup* ng) { markNotCulledShadow(ng); });
         }
         else if (!world_cam)
         {
-            if (bridge->mOctree->getChildCount() == 0)
-            {
-                group->setVisible();
-                markNotCulled(group, camera);
-            }
-            else
-            {
-                const OctreeNode* stack[64];
-                int sp = 0;
-                stack[sp++] = bridge->mOctree;
-                while (sp > 0)
-                {
-                    const OctreeNode* node = stack[--sp];
-                    LLSpatialGroup* ng = static_cast<LLSpatialGroup*>(node->getListener(0));
-                    ng->setVisible();
-                    markNotCulled(ng, camera);
-                    const S32 child_count = node->getChildCount();
-                    for (S32 ci = 0; ci < child_count && sp < 64; ++ci)
-                    {
-                        stack[sp++] = node->getChild(ci);
-                    }
-                }
-            }
+            traverseBridgeOctree(bridge, group, [this, &camera](LLSpatialGroup* ng) { markNotCulled(ng, camera); });
         }
         else
         {
             LLCamera trans_camera = bridge->transformCamera(camera);
-            if (bridge->mOctree->getChildCount() == 0)
-            {
-                group->setVisible();
-                markNotCulled(group, trans_camera);
-            }
-            else
-            {
-                const OctreeNode* stack[64];
-                int sp = 0;
-                stack[sp++] = bridge->mOctree;
-                while (sp > 0)
-                {
-                    const OctreeNode* node = stack[--sp];
-                    LLSpatialGroup* ng = static_cast<LLSpatialGroup*>(node->getListener(0));
-                    ng->setVisible();
-                    markNotCulled(ng, trans_camera);
-                    const S32 child_count = node->getChildCount();
-                    for (S32 ci = 0; ci < child_count && sp < 64; ++ci)
-                    {
-                        stack[sp++] = node->getChild(ci);
-                    }
-                }
-            }
+            traverseBridgeOctree(bridge, group, [this, &trans_camera](LLSpatialGroup* ng) { markNotCulled(ng, trans_camera); });
         }
     }
 }
@@ -3775,7 +3599,7 @@ void LLPipeline::stateSort(LLCamera& camera, LLCullResult &result)
     if (LLViewerCamera::sCurCameraID == LLViewerCamera::CAMERA_WORLD && !gCubeSnapshot)
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("WorldCamera");
-        LLSpatialGroup* last_group = NULL;
+        LLSpatialGroup* last_group = nullptr;
         bool fov_changed = LLViewerCamera::getInstance()->isDefaultFOVChanged();
         for (LLCullResult::bridge_iterator i = sCull->beginVisibleBridge(); i != sCull->endVisibleBridge(); ++i)
         {
@@ -3783,7 +3607,7 @@ void LLPipeline::stateSort(LLCamera& camera, LLCullResult &result)
             LLSpatialBridge* bridge = *cur_iter;
             LLSpatialGroup* group = bridge->getSpatialGroup();
 
-            if (last_group == NULL)
+            if (last_group == nullptr)
             {
                 last_group = group;
             }
@@ -3947,7 +3771,7 @@ void LLPipeline::stateSort(LLDrawable* drawablep, LLCamera& camera)
 
     if (drawablep->isAvatar())
     { //don't draw avatars beyond render distance or if we don't have a spatial group.
-        if ((drawablep->getSpatialGroup() == NULL) ||
+        if ((drawablep->getSpatialGroup() == nullptr) ||
             (drawablep->getSpatialGroup()->mDistance > LLVOAvatar::sRenderDistance))
         {
             return;
@@ -3964,7 +3788,7 @@ void LLPipeline::stateSort(LLDrawable* drawablep, LLCamera& camera)
 
     if (!drawablep->isState(LLDrawable::INVISIBLE|LLDrawable::FORCE_INVISIBLE))
     {
-        drawablep->setVisible(camera, NULL, false);
+        drawablep->setVisible(camera, nullptr, false);
     }
 
     if (LLViewerCamera::sCurCameraID == LLViewerCamera::CAMERA_WORLD && !gCubeSnapshot)
@@ -4028,6 +3852,38 @@ void LLPipeline::forAllVisibleDrawables(void (*func)(LLDrawable*))
     forAllDrawables(sCull->beginVisibleGroups(), sCull->endVisibleGroups(), func);
 }
 
+namespace
+{
+void collectHighlightFaces(LLDrawable* drawablep)
+{
+    if (!gPipeline.sRenderHighlight)
+    {
+        return;
+    }
+
+    const S32 count = drawablep->getNumFaces();
+    for (S32 face_id = 0; face_id < count; ++face_id)
+    {
+        LLFace* facep = drawablep->getFace(face_id);
+        if (facep)
+        {
+            gPipeline.mHighlightFaces.push_back(facep);
+        }
+    }
+}
+
+void emitBeaconAndCollectHighlights(LLDrawable* drawablep, LLViewerObject* vobj, const LLColor4& beacon_color)
+{
+    if (gPipeline.sRenderBeacons)
+    {
+        gObjectList.addDebugBeacon(vobj->getPositionAgent(), "", beacon_color, LLColor4(1.f, 1.f, 1.f, 0.5f),
+                                   LLPipeline::DebugBeaconLineWidth);
+    }
+
+    collectHighlightFaces(drawablep);
+}
+}
+
 //function for creating scripted beacons
 void renderScriptedBeacons(LLDrawable* drawablep)
 {
@@ -4037,24 +3893,7 @@ void renderScriptedBeacons(LLDrawable* drawablep)
         && !vobj->getParent()
         && vobj->flagScripted())
     {
-        if (gPipeline.sRenderBeacons)
-        {
-            gObjectList.addDebugBeacon(vobj->getPositionAgent(), "", LLColor4(1.f, 0.f, 0.f, 0.5f), LLColor4(1.f, 1.f, 1.f, 0.5f), LLPipeline::DebugBeaconLineWidth);
-        }
-
-        if (gPipeline.sRenderHighlight)
-        {
-            S32 face_id;
-            S32 count = drawablep->getNumFaces();
-            for (face_id = 0; face_id < count; face_id++)
-            {
-                LLFace * facep = drawablep->getFace(face_id);
-                if (facep)
-                {
-                    gPipeline.mHighlightFaces.push_back(facep);
-                }
-            }
-        }
+        emitBeaconAndCollectHighlights(drawablep, vobj, LLColor4(1.f, 0.f, 0.f, 0.5f));
     }
 }
 
@@ -4063,25 +3902,7 @@ void renderScriptedTouchBeacons(LLDrawable *drawablep)
     LLViewerObject *vobj = drawablep->getVObj();
     if (vobj && !vobj->isAvatar() && !vobj->getParent() && vobj->flagScripted() && vobj->flagHandleTouch())
     {
-        if (gPipeline.sRenderBeacons)
-        {
-            gObjectList.addDebugBeacon(vobj->getPositionAgent(), "", LLColor4(1.f, 0.f, 0.f, 0.5f), LLColor4(1.f, 1.f, 1.f, 0.5f),
-                                       LLPipeline::DebugBeaconLineWidth);
-        }
-
-        if (gPipeline.sRenderHighlight)
-        {
-            S32 face_id;
-            S32 count = drawablep->getNumFaces();
-            for (face_id = 0; face_id < count; face_id++)
-            {
-                LLFace *facep = drawablep->getFace(face_id);
-                if (facep)
-                {
-                    gPipeline.mHighlightFaces.push_back(facep);
-                }
-            }
-        }
+        emitBeaconAndCollectHighlights(drawablep, vobj, LLColor4(1.f, 0.f, 0.f, 0.5f));
     }
 }
 
@@ -4093,25 +3914,7 @@ void renderPhysicalBeacons(LLDrawable *drawablep)
         //&& !vobj->getParent()
         && vobj->flagUsePhysics())
     {
-        if (gPipeline.sRenderBeacons)
-        {
-            gObjectList.addDebugBeacon(vobj->getPositionAgent(), "", LLColor4(0.f, 1.f, 0.f, 0.5f), LLColor4(1.f, 1.f, 1.f, 0.5f),
-                                       LLPipeline::DebugBeaconLineWidth);
-        }
-
-        if (gPipeline.sRenderHighlight)
-        {
-            S32 face_id;
-            S32 count = drawablep->getNumFaces();
-            for (face_id = 0; face_id < count; face_id++)
-            {
-                LLFace *facep = drawablep->getFace(face_id);
-                if (facep)
-                {
-                    gPipeline.mHighlightFaces.push_back(facep);
-                }
-            }
-        }
+        emitBeaconAndCollectHighlights(drawablep, vobj, LLColor4(0.f, 1.f, 0.f, 0.5f));
     }
 }
 
@@ -4134,25 +3937,7 @@ void renderMOAPBeacons(LLDrawable *drawablep)
     }
     if (beacon)
     {
-        if (gPipeline.sRenderBeacons)
-        {
-            gObjectList.addDebugBeacon(vobj->getPositionAgent(), "", LLColor4(1.f, 1.f, 1.f, 0.5f), LLColor4(1.f, 1.f, 1.f, 0.5f),
-                                       LLPipeline::DebugBeaconLineWidth);
-        }
-
-        if (gPipeline.sRenderHighlight)
-        {
-            S32 face_id;
-            S32 count = drawablep->getNumFaces();
-            for (face_id = 0; face_id < count; face_id++)
-            {
-                LLFace *facep = drawablep->getFace(face_id);
-                if (facep)
-                {
-                    gPipeline.mHighlightFaces.push_back(facep);
-                }
-            }
-        }
+        emitBeaconAndCollectHighlights(drawablep, vobj, LLColor4(1.f, 1.f, 1.f, 0.5f));
     }
 }
 
@@ -4162,26 +3947,7 @@ void renderParticleBeacons(LLDrawable *drawablep)
     LLViewerObject *vobj = drawablep->getVObj();
     if (vobj && vobj->isParticleSource())
     {
-        if (gPipeline.sRenderBeacons)
-        {
-            LLColor4 light_blue(0.5f, 0.5f, 1.f, 0.5f);
-            gObjectList.addDebugBeacon(vobj->getPositionAgent(), "", light_blue, LLColor4(1.f, 1.f, 1.f, 0.5f),
-                                       LLPipeline::DebugBeaconLineWidth);
-        }
-
-        if (gPipeline.sRenderHighlight)
-        {
-            S32 face_id;
-            S32 count = drawablep->getNumFaces();
-            for (face_id = 0; face_id < count; face_id++)
-            {
-                LLFace *facep = drawablep->getFace(face_id);
-                if (facep)
-                {
-                    gPipeline.mHighlightFaces.push_back(facep);
-                }
-            }
-        }
+        emitBeaconAndCollectHighlights(drawablep, vobj, LLColor4(0.5f, 0.5f, 1.f, 0.5f));
     }
 }
 
@@ -4191,21 +3957,448 @@ void renderSoundHighlights(LLDrawable *drawablep)
     LLViewerObject *vobj = drawablep->getVObj();
     if (vobj && vobj->isAudioSource())
     {
-        if (gPipeline.sRenderHighlight)
+        collectHighlightFaces(drawablep);
+    }
+}
+
+namespace
+{
+inline U32 mapShadowPassType(U32 pass_type)
+{
+    switch (pass_type)
+    {
+    case LLRenderPass::PASS_SIMPLE:
+    case LLRenderPass::PASS_FULLBRIGHT:
+    case LLRenderPass::PASS_SHINY:
+    case LLRenderPass::PASS_BUMP:
+    case LLRenderPass::PASS_FULLBRIGHT_SHINY:
+    case LLRenderPass::PASS_MATERIAL:
+    case LLRenderPass::PASS_MATERIAL_ALPHA_EMISSIVE:
+    case LLRenderPass::PASS_SPECMAP:
+    case LLRenderPass::PASS_SPECMAP_EMISSIVE:
+    case LLRenderPass::PASS_NORMMAP:
+    case LLRenderPass::PASS_NORMMAP_EMISSIVE:
+    case LLRenderPass::PASS_NORMSPEC:
+    case LLRenderPass::PASS_NORMSPEC_EMISSIVE:
+        return LLRenderPass::PASS_SIMPLE;
+    case LLRenderPass::PASS_SIMPLE_RIGGED:
+    case LLRenderPass::PASS_FULLBRIGHT_RIGGED:
+    case LLRenderPass::PASS_SHINY_RIGGED:
+    case LLRenderPass::PASS_BUMP_RIGGED:
+    case LLRenderPass::PASS_FULLBRIGHT_SHINY_RIGGED:
+    case LLRenderPass::PASS_MATERIAL_RIGGED:
+    case LLRenderPass::PASS_MATERIAL_ALPHA_EMISSIVE_RIGGED:
+    case LLRenderPass::PASS_SPECMAP_RIGGED:
+    case LLRenderPass::PASS_SPECMAP_EMISSIVE_RIGGED:
+    case LLRenderPass::PASS_NORMMAP_RIGGED:
+    case LLRenderPass::PASS_NORMMAP_EMISSIVE_RIGGED:
+    case LLRenderPass::PASS_NORMSPEC_RIGGED:
+    case LLRenderPass::PASS_NORMSPEC_EMISSIVE_RIGGED:
+        return LLRenderPass::PASS_SIMPLE_RIGGED;
+    case LLRenderPass::PASS_NORMSPEC_MASK:
+    case LLRenderPass::PASS_MATERIAL_ALPHA_MASK:
+    case LLRenderPass::PASS_SPECMAP_MASK:
+    case LLRenderPass::PASS_NORMMAP_MASK:
+        return LLRenderPass::PASS_NORMSPEC_MASK;
+    case LLRenderPass::PASS_NORMSPEC_MASK_RIGGED:
+    case LLRenderPass::PASS_MATERIAL_ALPHA_MASK_RIGGED:
+    case LLRenderPass::PASS_SPECMAP_MASK_RIGGED:
+    case LLRenderPass::PASS_NORMMAP_MASK_RIGGED:
+        return LLRenderPass::PASS_NORMSPEC_MASK_RIGGED;
+    default:
+        return pass_type;
+    }
+}
+
+struct PostSortShard
+{
+    std::vector<std::pair<U32, const LLSpatialGroup::drawmap_elem_t*>> batches;
+    std::vector<LLSpatialGroup*> alpha_groups;
+    std::vector<LLSpatialGroup*> rigged_alpha_groups;
+    U32 tri_sum = 0;
+};
+
+struct PostSortPool
+{
+    enum : size_t { NUM_SHARDS = 6, NUM_WORKERS = 5 };
+    std::thread workers[NUM_WORKERS];
+    std::mutex mtx;
+    std::condition_variable cv_work;
+    std::atomic<U64> epoch{ 0 };
+    std::atomic<size_t> pending{ 0 };
+    std::atomic<int> sleeping{ 0 };
+    std::atomic<bool> stop{ false };
+    LLSpatialGroup* const* groups = nullptr;
+    size_t count = 0;
+    bool use_occ = false;
+    bool r_alpha = false;
+    bool r_pool_alpha = false;
+    bool samp_tri = false;
+    bool shadow_render = false;
+    F32 hide_limit = 0.f;
+    U64 rt_mask = 0;
+    LLPipeline* pipe = nullptr;
+    PostSortShard shards[NUM_SHARDS];
+
+    void runShard(size_t t)
+    {
+        const size_t chunk = (count + NUM_SHARDS - 1) / NUM_SHARDS;
+        const size_t s = t * chunk;
+        const size_t e = (s + chunk < count) ? (s + chunk) : count;
+        auto& out = shards[t];
+        out.batches.clear();
+        out.alpha_groups.clear();
+        out.rigged_alpha_groups.clear();
+        out.tri_sum = 0;
+
+        for (size_t idx = s; idx < e; ++idx)
         {
-            S32 face_id;
-            S32 count = drawablep->getNumFaces();
-            for (face_id = 0; face_id < count; face_id++)
+#if defined(_MSC_VER)
+            if (idx + 4 < e)
             {
-                LLFace *facep = drawablep->getFace(face_id);
-                if (facep)
+                _mm_prefetch(reinterpret_cast<const char*>(groups[idx + 4]), _MM_HINT_T0);
+            }
+#endif
+            LLSpatialGroup* group = groups[idx];
+            if (group->isDead() || group->mDrawMap.empty()) continue;
+            if ((use_occ && group->isOcclusionState(LLSpatialGroup::OCCLUDED)) ||
+                (hide_limit > 0.f && group->mSurfaceArea > hide_limit * llmax(group->mObjectBoxSize, 10.f)))
+            {
+                continue;
+            }
+
+            bool has_alpha = false;
+            bool has_rigged_alpha = false;
+            for (auto j = group->mDrawMap.begin(), j_end = group->mDrawMap.end(); j != j_end; ++j)
+            {
+                const U32 pass_type = j->first;
+                if (r_alpha)
                 {
-                    gPipeline.mHighlightFaces.push_back(facep);
+                    has_alpha |= (pass_type == LLRenderPass::PASS_ALPHA);
+                    has_rigged_alpha |= (pass_type == LLRenderPass::PASS_ALPHA_RIGGED);
+                }
+                if (pass_type < 64 ? !(rt_mask & (1ULL << pass_type)) : !pipe->hasRenderType(pass_type))
+                {
+                    continue;
+                }
+                const auto& src_vec = j->second;
+                if (src_vec.empty()) continue;
+                const U32 out_pass = shadow_render ? mapShadowPassType(pass_type) : pass_type;
+                out.batches.emplace_back(out_pass, &src_vec);
+                if (samp_tri)
+                {
+                    for (const auto& info : src_vec)
+                    {
+                        out.tri_sum += info->mCount;
+                    }
+                }
+            }
+            if (r_alpha)
+            {
+                if (has_alpha) out.alpha_groups.push_back(group);
+                if (has_rigged_alpha && r_pool_alpha) out.rigged_alpha_groups.push_back(group);
+            }
+        }
+    }
+
+    PostSortPool()
+    {
+        for (size_t t = 0; t < NUM_SHARDS; ++t)
+        {
+            shards[t].batches.reserve(1024);
+            shards[t].alpha_groups.reserve(256);
+            shards[t].rigged_alpha_groups.reserve(64);
+        }
+        for (size_t w = 0; w < NUM_WORKERS; ++w)
+        {
+            workers[w] = std::thread([this, shard_id = w + 1]()
+            {
+                U64 my_epoch = 0;
+                for (;;)
+                {
+                    for (int spin = 0; spin < 1024 && epoch.load(std::memory_order_acquire) == my_epoch && !stop.load(std::memory_order_relaxed); ++spin)
+                    {
+#if defined(_MSC_VER)
+                        _mm_pause();
+#endif
+                    }
+                    if (epoch.load(std::memory_order_acquire) == my_epoch)
+                    {
+                        std::unique_lock<std::mutex> lk(mtx);
+                        sleeping.fetch_add(1, std::memory_order_relaxed);
+                        cv_work.wait(lk, [this, my_epoch]() { return stop.load(std::memory_order_relaxed) || epoch.load(std::memory_order_acquire) != my_epoch; });
+                        sleeping.fetch_sub(1, std::memory_order_relaxed);
+                    }
+                    if (stop.load(std::memory_order_acquire)) return;
+                    my_epoch = epoch.load(std::memory_order_acquire);
+
+                    runShard(shard_id);
+                    pending.fetch_sub(1, std::memory_order_release);
+                }
+            });
+        }
+    }
+
+    ~PostSortPool()
+    {
+        stop.store(true, std::memory_order_release);
+        {
+            std::lock_guard<std::mutex> lk(mtx);
+        }
+        cv_work.notify_all();
+        for (auto& w : workers) if (w.joinable()) w.join();
+    }
+
+    void dispatch()
+    {
+        pending.store(NUM_WORKERS, std::memory_order_release);
+        epoch.fetch_add(1, std::memory_order_release);
+        if (sleeping.load(std::memory_order_acquire) > 0)
+        {
+            std::lock_guard<std::mutex> lk(mtx);
+            cv_work.notify_all();
+        }
+        runShard(0);
+        while (pending.load(std::memory_order_acquire) > 0)
+        {
+#if defined(_MSC_VER)
+            _mm_pause();
+#endif
+        }
+    }
+};
+
+template <bool Rigged, U8 Kind>
+void sortRenderPass(LLCullResult::drawinfo_iterator b, LLCullResult::drawinfo_iterator e)
+{
+    if (e - b <= 1) return;
+    std::sort(b, e, [](const LLDrawInfo* a, const LLDrawInfo* c)
+    {
+        if (!a || !c) return a != nullptr;
+        if constexpr (Rigged)
+        {
+            if (a->mAvatar != c->mAvatar) return a->mAvatar < c->mAvatar;
+            if (a->mSkinInfo != c->mSkinInfo) return a->mSkinInfo < c->mSkinInfo;
+        }
+        if constexpr (Kind == 1)
+        {
+            if (a->mGLTFMaterial.get() != c->mGLTFMaterial.get()) return a->mGLTFMaterial.get() < c->mGLTFMaterial.get();
+        }
+        else if constexpr (Kind == 2)
+        {
+            if (a->mMaterial.get() != c->mMaterial.get()) return a->mMaterial.get() < c->mMaterial.get();
+            if (a->mTexture.get() != c->mTexture.get()) return a->mTexture.get() < c->mTexture.get();
+        }
+        else
+        {
+            if (a->mTexture.get() != c->mTexture.get()) return a->mTexture.get() < c->mTexture.get();
+        }
+        if (a->mVertexBuffer.get() != c->mVertexBuffer.get()) return a->mVertexBuffer.get() < c->mVertexBuffer.get();
+        if (a->mModelMatrix != c->mModelMatrix) return a->mModelMatrix < c->mModelMatrix;
+        return a->mOffset < c->mOffset;
+    });
+}
+
+void sortOpaqueRenderPasses(LLCullResult* cull)
+{
+    struct PassJob
+    {
+        LLCullResult::drawinfo_iterator b, e;
+        U8 mode; // 0=tex, 1=gltf, 2=mat, 3=rigged_tex, 4=rigged_gltf, 5=rigged_mat
+    };
+    PassJob jobs[] = {
+        { cull->beginRenderMap(LLRenderPass::PASS_FULLBRIGHT),                 cull->endRenderMap(LLRenderPass::PASS_FULLBRIGHT),                 0 },
+        { cull->beginRenderMap(LLRenderPass::PASS_ALPHA_MASK),                 cull->endRenderMap(LLRenderPass::PASS_ALPHA_MASK),                 0 },
+        { cull->beginRenderMap(LLRenderPass::PASS_BUMP),                       cull->endRenderMap(LLRenderPass::PASS_BUMP),                       0 },
+        { cull->beginRenderMap(LLRenderPass::PASS_GLTF_PBR),                   cull->endRenderMap(LLRenderPass::PASS_GLTF_PBR),                   1 },
+        { cull->beginRenderMap(LLRenderPass::PASS_GLTF_PBR_ALPHA_MASK),        cull->endRenderMap(LLRenderPass::PASS_GLTF_PBR_ALPHA_MASK),        1 },
+        { cull->beginRenderMap(LLRenderPass::PASS_MATERIAL),                   cull->endRenderMap(LLRenderPass::PASS_MATERIAL),                   2 },
+        { cull->beginRenderMap(LLRenderPass::PASS_MATERIAL_ALPHA_MASK),        cull->endRenderMap(LLRenderPass::PASS_MATERIAL_ALPHA_MASK),        2 },
+        { cull->beginRenderMap(LLRenderPass::PASS_SIMPLE_RIGGED),              cull->endRenderMap(LLRenderPass::PASS_SIMPLE_RIGGED),              3 },
+        { cull->beginRenderMap(LLRenderPass::PASS_ALPHA_MASK_RIGGED),          cull->endRenderMap(LLRenderPass::PASS_ALPHA_MASK_RIGGED),          3 },
+        { cull->beginRenderMap(LLRenderPass::PASS_GLTF_PBR_RIGGED),            cull->endRenderMap(LLRenderPass::PASS_GLTF_PBR_RIGGED),            4 },
+        { cull->beginRenderMap(LLRenderPass::PASS_GLTF_PBR_ALPHA_MASK_RIGGED), cull->endRenderMap(LLRenderPass::PASS_GLTF_PBR_ALPHA_MASK_RIGGED), 4 },
+        { cull->beginRenderMap(LLRenderPass::PASS_MATERIAL_RIGGED),            cull->endRenderMap(LLRenderPass::PASS_MATERIAL_RIGGED),            5 },
+        { cull->beginRenderMap(LLRenderPass::PASS_NORMMAP_RIGGED),             cull->endRenderMap(LLRenderPass::PASS_NORMMAP_RIGGED),             5 },
+        { cull->beginRenderMap(LLRenderPass::PASS_SPECMAP_RIGGED),             cull->endRenderMap(LLRenderPass::PASS_SPECMAP_RIGGED),             5 },
+        { cull->beginRenderMap(LLRenderPass::PASS_NORMSPEC_RIGGED),            cull->endRenderMap(LLRenderPass::PASS_NORMSPEC_RIGGED),            5 }
+    };
+    constexpr int NUM_JOBS = static_cast<int>(sizeof(jobs) / sizeof(jobs[0]));
+    std::future<void> futs[NUM_JOBS];
+    auto run_job = [](const PassJob& job)
+    {
+        switch (job.mode)
+        {
+        case 0: sortRenderPass<false, 0>(job.b, job.e); break;
+        case 1: sortRenderPass<false, 1>(job.b, job.e); break;
+        case 2: sortRenderPass<false, 2>(job.b, job.e); break;
+        case 3: sortRenderPass<true,  0>(job.b, job.e); break;
+        case 4: sortRenderPass<true,  1>(job.b, job.e); break;
+        default: sortRenderPass<true, 2>(job.b, job.e); break;
+        }
+    };
+    for (int i = 0; i < NUM_JOBS; ++i)
+    {
+        if (jobs[i].e - jobs[i].b > 64)
+        {
+            futs[i] = std::async(std::launch::async, [&, i]() { run_job(jobs[i]); });
+        }
+    }
+    sortRenderPass<false, 0>(cull->beginRenderMap(LLRenderPass::PASS_SIMPLE), cull->endRenderMap(LLRenderPass::PASS_SIMPLE));
+    for (int i = 0; i < NUM_JOBS; ++i)
+    {
+        if (futs[i].valid()) futs[i].get();
+        else if (jobs[i].e - jobs[i].b > 1)
+        {
+            run_job(jobs[i]);
+        }
+    }
+}
+
+void pushAlphaGroupWithBridgeUpdate(LLCullResult* cull, LLSpatialGroup* group, LLCamera& camera, bool update_bridge_dist, bool render_pool_alpha)
+{
+    if (update_bridge_dist)
+    {
+        if (LLSpatialBridge* bridge = group->getSpatialPartition()->asBridge())
+        {
+            LLCamera trans_camera = bridge->transformCamera(camera);
+            group->updateDistance(trans_camera);
+        }
+    }
+    if (render_pool_alpha)
+    {
+        cull->pushAlphaGroup(group);
+    }
+}
+
+void renderPostSortBeacons(LLPipeline& pipe,
+                           bool scripted_touch,
+                           bool scripted,
+                           bool physical,
+                           bool moap,
+                           bool particle,
+                           bool sound,
+                           const std::map<LLUUID, LLAudioSource*>* sound_sources,
+                           bool region_corner)
+{
+    LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("beacon rendering flags");
+    if (scripted_touch)
+    {
+        pipe.forAllVisibleDrawables(renderScriptedTouchBeacons);
+    }
+    else if (scripted)
+    {
+        pipe.forAllVisibleDrawables(renderScriptedBeacons);
+    }
+    if (physical)
+    {
+        pipe.forAllVisibleDrawables(renderPhysicalBeacons);
+    }
+    if (moap)
+    {
+        pipe.forAllVisibleDrawables(renderMOAPBeacons);
+    }
+    if (particle)
+    {
+        pipe.forAllVisibleDrawables(renderParticleBeacons);
+    }
+    if (sound && sound_sources)
+    {
+        for (const auto& kv : *sound_sources)
+        {
+            LLAudioSource* sourcep = kv.second;
+            LLVector3 pos = gAgent.getPosAgentFromGlobal(sourcep->getPositionGlobal());
+            if (LLPipeline::sRenderBeacons)
+            {
+                gObjectList.addDebugBeacon(pos, "", LLColor4(1.f, 1.f, 0.f, 0.5f), LLColor4(1.f, 1.f, 1.f, 0.5f), LLPipeline::DebugBeaconLineWidth);
+            }
+        }
+        pipe.forAllVisibleDrawables(renderSoundHighlights);
+    }
+    // <FS:PP> FIRE-33085 Region corner markers
+    if (region_corner)
+    {
+        if (LLViewerRegion* region = gAgent.getRegion())
+        {
+            LLVector3 origin = region->getOriginAgent();
+            F32 width = region->getWidth();
+            LLVector3 corners[4] = {
+                origin,
+                origin + LLVector3(width, 0, 0),
+                origin + LLVector3(0, width, 0),
+                origin + LLVector3(width, width, 0)
+            };
+            static constexpr const char* kLabels[4] = { "SW", "SE", "NW", "NE" };
+            corners[0].mV[VZ] = region->getLandHeightRegion(LLVector3(0, 0, 0));
+            corners[1].mV[VZ] = region->getLandHeightRegion(LLVector3(width, 0, 0));
+            corners[2].mV[VZ] = region->getLandHeightRegion(LLVector3(0, width, 0));
+            corners[3].mV[VZ] = region->getLandHeightRegion(LLVector3(width, width, 0));
+
+            LLColor4 corner_color(1.0f, 1.0f, 0.0f, 0.8f);
+            LLColor4 text_color(1.0f, 1.0f, 1.0f, 1.0f);
+            for (int c = 0; c < 4; ++c)
+            {
+                gObjectList.addDebugBeacon(corners[c], kLabels[c], corner_color, text_color, LLPipeline::DebugBeaconLineWidth);
+            }
+        }
+    }
+    // </FS:PP>
+}
+
+void updateSelectedFaceHighlights(LLPipeline& pipe, std::vector<LLFace*>& selected_faces)
+{
+    LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("Render face highlights");
+    selected_faces.clear();
+
+    bool tex_index_changed = false;
+    if (!gNonInteractive)
+    {
+        LLRender::eTexIndex tex_index = LLPipeline::sRenderHighlightTextureChannel;
+        LLPipeline::setRenderHighlightTextureChannel(gFloaterTools->getTextureChannelToEdit());
+        tex_index_changed = LLPipeline::sRenderHighlightTextureChannel != tex_index;
+    }
+
+    if (!LLSelectMgr::getInstance()->getTEMode())
+    {
+        return;
+    }
+
+    struct SelectedFaceCollector : public LLSelectedTEFunctor
+    {
+        std::vector<LLFace*>& mOut;
+        explicit SelectedFaceCollector(std::vector<LLFace*>& out) : mOut(out) {}
+        bool apply(LLViewerObject* object, S32 te) override
+        {
+            if (object->mDrawable)
+            {
+                if (LLFace* facep = object->mDrawable->getFace(te))
+                {
+                    mOut.push_back(facep);
+                }
+            }
+            return true;
+        }
+    } func(selected_faces);
+    LLSelectMgr::getInstance()->getSelection()->applyToTEs(&func);
+
+    if (tex_index_changed)
+    {
+        for (const LLFace* face : selected_faces)
+        {
+            if (const LLViewerObject* vobj = face->getViewerObject())
+            {
+                if (const LLTextureEntry* tep = vobj->getTE(face->getTEOffset()))
+                {
+                    if (tep->getGLTFRenderMaterial())
+                    {
+                        pipe.markRebuild(face->getDrawable(), LLDrawable::REBUILD_VOLUME);
+                    }
                 }
             }
         }
     }
 }
+} // anonymous namespace
 
 void LLPipeline::postSort(LLCamera &camera)
 {
@@ -4218,14 +4411,10 @@ void LLPipeline::postSort(LLCamera &camera)
 
     if (!gCubeSnapshot)
     {
-        // rebuild drawable geometry
         for (LLCullResult::sg_iterator i = sCull->beginDrawableGroups(); i != sCull->endDrawableGroups(); ++i)
         {
-            LLSpatialGroup *group = *i;
-            if (group->isDead())
-            {
-                continue;
-            }
+            LLSpatialGroup* group = *i;
+            if (group->isDead()) continue;
             if (group->hasState(LLSpatialGroup::GEOM_DIRTY | LLSpatialGroup::MESH_DIRTY)
                 && (!sUseOcclusion || !group->isOcclusionState(LLSpatialGroup::OCCLUDED)))
             {
@@ -4236,9 +4425,7 @@ void LLPipeline::postSort(LLCamera &camera)
             }
         }
         LL_PUSH_CALLSTACKS();
-        // rebuild groups
         sCull->assertDrawMapsEmpty();
-
         rebuildPriorityGroups();
     }
 
@@ -4247,441 +4434,150 @@ void LLPipeline::postSort(LLCamera &camera)
     // build render map
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("build render map");
-    const bool track_triangles = !sShadowRender && !sReflectionRender && !gCubeSnapshot;
-    const bool sample_triangles = track_triangles && ((gFrameCount & 7) == 0);
-    static U32 sCachedTriSum = 0;
-    U32 frame_tri_sum = 0;
-    const bool render_pass_alpha = hasRenderType(LLPipeline::RENDER_TYPE_PASS_ALPHA);
-    const bool render_pool_alpha = render_pass_alpha && hasRenderType(LLDrawPool::POOL_ALPHA);
-    const bool use_occlusion = sUseOcclusion != 0;
-    U64 render_type_mask = 0;
-    for (U32 rt = 1; rt < 64 && rt < END_RENDER_TYPES; ++rt)
-    {
-        if (mRenderTypeEnabled[rt])
-        {
-            render_type_mask |= (1ULL << rt);
-        }
-    }
-    const LLCullResult::sg_iterator i_begin = sCull->beginVisibleGroups();
-    const LLCullResult::sg_iterator i_end = sCull->endVisibleGroups();
-    const size_t total_groups = static_cast<size_t>(i_end - i_begin);
+        const bool track_triangles = !sShadowRender && !sReflectionRender && !gCubeSnapshot;
+        const bool sample_triangles = track_triangles && ((gFrameCount & 7) == 0);
+        static U32 sCachedTriSum = 0;
+        U32 frame_tri_sum = 0;
+        const bool render_pass_alpha = hasRenderType(LLPipeline::RENDER_TYPE_PASS_ALPHA);
+        const bool render_pool_alpha = render_pass_alpha && hasRenderType(LLDrawPool::POOL_ALPHA);
+        const bool use_occlusion = sUseOcclusion != 0;
+        const bool update_bridge_dist = (LLViewerCamera::sCurCameraID == LLViewerCamera::CAMERA_WORLD && !gCubeSnapshot);
 
-    if (total_groups >= 512)
-    {
-        // First handle any dirty geom rebuilds on the main GL thread
-        if (!gCubeSnapshot)
+        U64 render_type_mask = 0;
+        for (U32 rt = 1; rt < 64 && rt < END_RENDER_TYPES; ++rt)
         {
-            for (size_t idx = 0; idx < total_groups; ++idx)
+            if (mRenderTypeEnabled[rt])
             {
-                LLSpatialGroup* group = i_begin[idx];
-                if (!group->isDead() &&
-                    group->hasState(LLSpatialGroup::NEW_DRAWINFO) &&
-                    group->hasState(LLSpatialGroup::GEOM_DIRTY | LLSpatialGroup::MESH_DIRTY) &&
-                    !(use_occlusion && group->isOcclusionState(LLSpatialGroup::OCCLUDED)))
+                render_type_mask |= (1ULL << rt);
+            }
+        }
+        const LLCullResult::sg_iterator i_begin = sCull->beginVisibleGroups();
+        const LLCullResult::sg_iterator i_end = sCull->endVisibleGroups();
+        const size_t total_groups = static_cast<size_t>(i_end - i_begin);
+
+        if (total_groups >= 512)
+        {
+            if (!gCubeSnapshot)
+            {
+                for (size_t idx = 0; idx < total_groups; ++idx)
                 {
-                    if (!sShadowRender || group->mDrawMap.empty() || ((gFrameCount + static_cast<U32>(reinterpret_cast<uintptr_t>(group) >> 6)) & 7u) == 0u)
+                    LLSpatialGroup* group = i_begin[idx];
+                    if (!group->isDead() &&
+                        group->hasState(LLSpatialGroup::NEW_DRAWINFO) &&
+                        group->hasState(LLSpatialGroup::GEOM_DIRTY | LLSpatialGroup::MESH_DIRTY) &&
+                        !(use_occlusion && group->isOcclusionState(LLSpatialGroup::OCCLUDED)))
                     {
-                        group->rebuildGeom();
+                        if (!sShadowRender || group->mDrawMap.empty() || ((gFrameCount + static_cast<U32>(reinterpret_cast<uintptr_t>(group) >> 6)) & 7u) == 0u)
+                        {
+                            group->rebuildGeom();
+                        }
                     }
                 }
             }
-        }
 
-        // Persistent 4-thread worker pool for parallel postSort filtering & drawmap flattening
-        struct PostSortShard
-        {
-            std::vector<std::pair<U32, const LLSpatialGroup::drawmap_elem_t*>> batches;
-            std::vector<LLSpatialGroup*> alpha_groups;
-            std::vector<LLSpatialGroup*> rigged_alpha_groups;
-            U32 tri_sum = 0;
-        };
-        struct PostSortPool
-        {
-            enum : size_t { NUM_SHARDS = 6, NUM_WORKERS = 5 };
-            std::thread workers[NUM_WORKERS];
-            std::mutex mtx;
-            std::condition_variable cv_work;
-            std::atomic<U64> epoch{ 0 };
-            std::atomic<size_t> pending{ 0 };
-            std::atomic<int> sleeping{ 0 };
-            std::atomic<bool> stop{ false };
-            LLSpatialGroup* const* groups = nullptr;
-            size_t count = 0;
-            bool use_occ = false;
-            bool r_alpha = false;
-            bool r_pool_alpha = false;
-            bool samp_tri = false;
-            bool shadow_render = false;
-            F32 hide_limit = 0.f;
-            U64 rt_mask = 0;
-            LLPipeline* pipe = nullptr;
-            PostSortShard shards[NUM_SHARDS];
+            static PostSortPool sPool;
+            sPool.groups = i_begin;
+            sPool.count = total_groups;
+            sPool.use_occ = use_occlusion;
+            sPool.r_alpha = render_pass_alpha;
+            sPool.r_pool_alpha = render_pool_alpha;
+            sPool.samp_tri = sample_triangles;
+            sPool.hide_limit = RenderAutoHideSurfaceAreaLimit;
+            sPool.rt_mask = render_type_mask;
+            sPool.shadow_render = sShadowRender;
+            sPool.pipe = this;
+            sPool.dispatch();
 
-            void runShard(size_t t)
+            for (size_t t = 0; t < PostSortPool::NUM_SHARDS; ++t)
             {
-                const size_t chunk = (count + NUM_SHARDS - 1) / NUM_SHARDS;
-                const size_t s = t * chunk;
-                const size_t e = (s + chunk < count) ? (s + chunk) : count;
-                auto& out = shards[t];
-                out.batches.clear();
-                out.alpha_groups.clear();
-                out.rigged_alpha_groups.clear();
-                out.tri_sum = 0;
-
-                for (size_t idx = s; idx < e; ++idx)
+                const auto& out = sPool.shards[t];
+                frame_tri_sum += out.tri_sum;
+                for (const auto& kv : out.batches)
                 {
+                    sCull->pushDrawInfoBatch(kv.first, *kv.second);
+                }
+                for (LLSpatialGroup* group : out.alpha_groups)
+                {
+                    pushAlphaGroupWithBridgeUpdate(sCull, group, camera, update_bridge_dist, render_pool_alpha);
+                }
+                for (LLSpatialGroup* group : out.rigged_alpha_groups)
+                {
+                    sCull->pushRiggedAlphaGroup(group);
+                }
+            }
+        }
+        else
+        {
+            for (LLCullResult::sg_iterator i = i_begin; i != i_end; ++i)
+            {
 #if defined(_MSC_VER)
-                    if (idx + 4 < e)
-                    {
-                        _mm_prefetch(reinterpret_cast<const char*>(groups[idx + 4]), _MM_HINT_T0);
-                    }
+                if (i + 2 < i_end)
+                {
+                    _mm_prefetch(reinterpret_cast<const char*>(*(i + 2)), _MM_HINT_T0);
+                }
 #endif
-                    LLSpatialGroup* group = groups[idx];
-                    if (group->isDead() || group->mDrawMap.empty()) continue;
-                    if ((use_occ && group->isOcclusionState(LLSpatialGroup::OCCLUDED)) ||
-                        (hide_limit > 0.f && group->mSurfaceArea > hide_limit * llmax(group->mObjectBoxSize, 10.f)))
+                LLSpatialGroup* group = *i;
+                if (group->isDead()) continue;
+                if ((use_occlusion && group->isOcclusionState(LLSpatialGroup::OCCLUDED)) ||
+                    (RenderAutoHideSurfaceAreaLimit > 0.f &&
+                     group->mSurfaceArea > RenderAutoHideSurfaceAreaLimit * llmax(group->mObjectBoxSize, 10.f)))
+                {
+                    continue;
+                }
+                if (group->hasState(LLSpatialGroup::NEW_DRAWINFO) && group->hasState(LLSpatialGroup::GEOM_DIRTY) && !gCubeSnapshot)
+                {
+                    group->rebuildGeom();
+                }
+                if (group->mDrawMap.empty()) continue;
+
+                bool has_alpha = false;
+                bool has_rigged_alpha = false;
+                for (auto j = group->mDrawMap.begin(), j_end = group->mDrawMap.end(); j != j_end; ++j)
+                {
+                    const U32 pass_type = j->first;
+                    has_alpha |= (pass_type == LLRenderPass::PASS_ALPHA);
+                    has_rigged_alpha |= (pass_type == LLRenderPass::PASS_ALPHA_RIGGED);
+                    if (pass_type < 64 ? !(render_type_mask & (1ULL << pass_type)) : !hasRenderType(pass_type))
                     {
                         continue;
                     }
-
-                    bool has_alpha = false;
-                    bool has_rigged_alpha = false;
-                    for (auto j = group->mDrawMap.begin(), j_end = group->mDrawMap.end(); j != j_end; ++j)
+                    LLSpatialGroup::drawmap_elem_t& src_vec = j->second;
+                    if (src_vec.empty()) continue;
+                    const U32 out_pass = sShadowRender ? mapShadowPassType(pass_type) : pass_type;
+                    sCull->pushDrawInfoBatch(out_pass, src_vec);
+                    if (sample_triangles)
                     {
-                        const U32 pass_type = j->first;
-                        if (r_alpha)
+                        U32 tri_sum = 0;
+                        const size_t n_infos = src_vec.size();
+                        for (size_t k = 0; k < n_infos; ++k)
                         {
-                            has_alpha |= (pass_type == LLRenderPass::PASS_ALPHA);
-                            has_rigged_alpha |= (pass_type == LLRenderPass::PASS_ALPHA_RIGGED);
-                        }
-                        if (pass_type < 64 ? !(rt_mask & (1ULL << pass_type)) : !pipe->hasRenderType(pass_type))
-                        {
-                            continue;
-                        }
-                        const auto& src_vec = j->second;
-                        if (src_vec.empty()) continue;
-                        U32 out_pass = pass_type;
-                        if (shadow_render)
-                        {
-                            switch (pass_type)
-                            {
-                            case LLRenderPass::PASS_SIMPLE:
-                            case LLRenderPass::PASS_FULLBRIGHT:
-                            case LLRenderPass::PASS_SHINY:
-                            case LLRenderPass::PASS_BUMP:
-                            case LLRenderPass::PASS_FULLBRIGHT_SHINY:
-                            case LLRenderPass::PASS_MATERIAL:
-                            case LLRenderPass::PASS_MATERIAL_ALPHA_EMISSIVE:
-                            case LLRenderPass::PASS_SPECMAP:
-                            case LLRenderPass::PASS_SPECMAP_EMISSIVE:
-                            case LLRenderPass::PASS_NORMMAP:
-                            case LLRenderPass::PASS_NORMMAP_EMISSIVE:
-                            case LLRenderPass::PASS_NORMSPEC:
-                            case LLRenderPass::PASS_NORMSPEC_EMISSIVE:
-                                out_pass = LLRenderPass::PASS_SIMPLE;
-                                break;
-                            case LLRenderPass::PASS_SIMPLE_RIGGED:
-                            case LLRenderPass::PASS_FULLBRIGHT_RIGGED:
-                            case LLRenderPass::PASS_SHINY_RIGGED:
-                            case LLRenderPass::PASS_BUMP_RIGGED:
-                            case LLRenderPass::PASS_FULLBRIGHT_SHINY_RIGGED:
-                            case LLRenderPass::PASS_MATERIAL_RIGGED:
-                            case LLRenderPass::PASS_MATERIAL_ALPHA_EMISSIVE_RIGGED:
-                            case LLRenderPass::PASS_SPECMAP_RIGGED:
-                            case LLRenderPass::PASS_SPECMAP_EMISSIVE_RIGGED:
-                            case LLRenderPass::PASS_NORMMAP_RIGGED:
-                            case LLRenderPass::PASS_NORMMAP_EMISSIVE_RIGGED:
-                            case LLRenderPass::PASS_NORMSPEC_RIGGED:
-                            case LLRenderPass::PASS_NORMSPEC_EMISSIVE_RIGGED:
-                                out_pass = LLRenderPass::PASS_SIMPLE_RIGGED;
-                                break;
-                            case LLRenderPass::PASS_NORMSPEC_MASK:
-                            case LLRenderPass::PASS_MATERIAL_ALPHA_MASK:
-                            case LLRenderPass::PASS_SPECMAP_MASK:
-                            case LLRenderPass::PASS_NORMMAP_MASK:
-                                out_pass = LLRenderPass::PASS_NORMSPEC_MASK;
-                                break;
-                            case LLRenderPass::PASS_NORMSPEC_MASK_RIGGED:
-                            case LLRenderPass::PASS_MATERIAL_ALPHA_MASK_RIGGED:
-                            case LLRenderPass::PASS_SPECMAP_MASK_RIGGED:
-                            case LLRenderPass::PASS_NORMMAP_MASK_RIGGED:
-                                out_pass = LLRenderPass::PASS_NORMSPEC_MASK_RIGGED;
-                                break;
-                            default:
-                                break;
-                            }
-                        }
-                        out.batches.emplace_back(out_pass, &src_vec);
-                        if (samp_tri)
-                        {
-                            for (const auto& info : src_vec)
-                            {
-                                out.tri_sum += info->mCount;
-                            }
-                        }
-                    }
-                    if (r_alpha)
-                    {
-                        if (has_alpha) out.alpha_groups.push_back(group);
-                        if (has_rigged_alpha && r_pool_alpha) out.rigged_alpha_groups.push_back(group);
-                    }
-                }
-            }
-
-            PostSortPool()
-            {
-                for (size_t t = 0; t < NUM_SHARDS; ++t)
-                {
-                    shards[t].batches.reserve(1024);
-                    shards[t].alpha_groups.reserve(256);
-                    shards[t].rigged_alpha_groups.reserve(64);
-                }
-                for (size_t w = 0; w < NUM_WORKERS; ++w)
-                {
-                    workers[w] = std::thread([this, shard_id = w + 1]()
-                    {
-                        U64 my_epoch = 0;
-                        for (;;)
-                        {
-                            for (int spin = 0; spin < 1024 && epoch.load(std::memory_order_acquire) == my_epoch && !stop.load(std::memory_order_relaxed); ++spin)
-                            {
 #if defined(_MSC_VER)
-                                _mm_pause();
-#endif
-                            }
-                            if (epoch.load(std::memory_order_acquire) == my_epoch)
+                            if (k + 4 < n_infos)
                             {
-                                std::unique_lock<std::mutex> lk(mtx);
-                                sleeping.fetch_add(1, std::memory_order_relaxed);
-                                cv_work.wait(lk, [this, my_epoch]() { return stop.load(std::memory_order_relaxed) || epoch.load(std::memory_order_acquire) != my_epoch; });
-                                sleeping.fetch_sub(1, std::memory_order_relaxed);
+                                _mm_prefetch(reinterpret_cast<const char*>(src_vec[k + 4].get()), _MM_HINT_T0);
                             }
-                            if (stop.load(std::memory_order_acquire)) return;
-                            my_epoch = epoch.load(std::memory_order_acquire);
-
-                            runShard(shard_id);
-                            pending.fetch_sub(1, std::memory_order_release);
+#endif
+                            tri_sum += src_vec[k]->mCount;
                         }
-                    });
-                }
-            }
-            ~PostSortPool()
-            {
-                stop.store(true, std::memory_order_release);
-                {
-                    std::lock_guard<std::mutex> lk(mtx);
-                }
-                cv_work.notify_all();
-                for (auto& w : workers) if (w.joinable()) w.join();
-            }
-        };
-
-        static PostSortPool sPool;
-        sPool.groups = i_begin;
-        sPool.count = total_groups;
-        sPool.use_occ = use_occlusion;
-        sPool.r_alpha = render_pass_alpha;
-        sPool.r_pool_alpha = render_pool_alpha;
-        sPool.samp_tri = sample_triangles;
-        sPool.hide_limit = RenderAutoHideSurfaceAreaLimit;
-        sPool.rt_mask = render_type_mask;
-        sPool.shadow_render = sShadowRender;
-        sPool.pipe = this;
-        sPool.pending.store(PostSortPool::NUM_WORKERS, std::memory_order_release);
-        sPool.epoch.fetch_add(1, std::memory_order_release);
-        if (sPool.sleeping.load(std::memory_order_acquire) > 0)
-        {
-            std::lock_guard<std::mutex> lk(sPool.mtx);
-            sPool.cv_work.notify_all();
-        }
-        sPool.runShard(0);
-        while (sPool.pending.load(std::memory_order_acquire) > 0)
-        {
-#if defined(_MSC_VER)
-            _mm_pause();
-#endif
-        }
-
-        const bool update_bridge_dist = (LLViewerCamera::sCurCameraID == LLViewerCamera::CAMERA_WORLD && !gCubeSnapshot);
-        for (size_t t = 0; t < PostSortPool::NUM_SHARDS; ++t)
-        {
-            const auto& out = sPool.shards[t];
-            frame_tri_sum += out.tri_sum;
-            for (const auto& kv : out.batches)
-            {
-                sCull->pushDrawInfoBatch(kv.first, *kv.second);
-            }
-            for (LLSpatialGroup* group : out.alpha_groups)
-            {
-                if (update_bridge_dist)
-                {
-                    LLSpatialBridge* bridge = group->getSpatialPartition()->asBridge();
-                    if (bridge)
-                    {
-                        LLCamera trans_camera = bridge->transformCamera(camera);
-                        group->updateDistance(trans_camera);
-                    }
-                }
-                if (render_pool_alpha)
-                {
-                    sCull->pushAlphaGroup(group);
-                }
-            }
-            for (LLSpatialGroup* group : out.rigged_alpha_groups)
-            {
-                sCull->pushRiggedAlphaGroup(group);
-            }
-        }
-    }
-    else
-    for (LLCullResult::sg_iterator i = i_begin; i != i_end; ++i)
-    {
-#if defined(_MSC_VER)
-        if (i + 2 < i_end)
-        {
-            _mm_prefetch(reinterpret_cast<const char*>(*(i + 2)), _MM_HINT_T0);
-        }
-#endif
-        LLSpatialGroup *group = *i;
-
-        if (group->isDead())
-        {
-            continue;
-        }
-
-        if ((use_occlusion && group->isOcclusionState(LLSpatialGroup::OCCLUDED)) ||
-            (RenderAutoHideSurfaceAreaLimit > 0.f &&
-             group->mSurfaceArea > RenderAutoHideSurfaceAreaLimit * llmax(group->mObjectBoxSize, 10.f)))
-        {
-            continue;
-        }
-
-        if (group->hasState(LLSpatialGroup::NEW_DRAWINFO) && group->hasState(LLSpatialGroup::GEOM_DIRTY) && !gCubeSnapshot)
-        {  // no way this group is going to be drawable without a rebuild
-            group->rebuildGeom();
-        }
-
-        if (group->mDrawMap.empty())
-        {
-            continue;
-        }
-
-        bool has_alpha = false;
-        bool has_rigged_alpha = false;
-
-        for (auto j = group->mDrawMap.begin(), j_end = group->mDrawMap.end(); j != j_end; ++j)
-        {
-            const U32 pass_type = j->first;
-            has_alpha |= (pass_type == LLRenderPass::PASS_ALPHA);
-            has_rigged_alpha |= (pass_type == LLRenderPass::PASS_ALPHA_RIGGED);
-
-            if (pass_type < 64 ? !(render_type_mask & (1ULL << pass_type)) : !hasRenderType(pass_type))
-            {
-                continue;
-            }
-
-            LLSpatialGroup::drawmap_elem_t &src_vec = j->second;
-            if (src_vec.empty())
-            {
-                continue;
-            }
-            U32 out_pass = pass_type;
-            if (sShadowRender)
-            {
-                switch (pass_type)
-                {
-                case LLRenderPass::PASS_SIMPLE:
-                case LLRenderPass::PASS_FULLBRIGHT:
-                case LLRenderPass::PASS_SHINY:
-                case LLRenderPass::PASS_BUMP:
-                case LLRenderPass::PASS_FULLBRIGHT_SHINY:
-                case LLRenderPass::PASS_MATERIAL:
-                case LLRenderPass::PASS_MATERIAL_ALPHA_EMISSIVE:
-                case LLRenderPass::PASS_SPECMAP:
-                case LLRenderPass::PASS_SPECMAP_EMISSIVE:
-                case LLRenderPass::PASS_NORMMAP:
-                case LLRenderPass::PASS_NORMMAP_EMISSIVE:
-                case LLRenderPass::PASS_NORMSPEC:
-                case LLRenderPass::PASS_NORMSPEC_EMISSIVE:
-                    out_pass = LLRenderPass::PASS_SIMPLE;
-                    break;
-                case LLRenderPass::PASS_SIMPLE_RIGGED:
-                case LLRenderPass::PASS_FULLBRIGHT_RIGGED:
-                case LLRenderPass::PASS_SHINY_RIGGED:
-                case LLRenderPass::PASS_BUMP_RIGGED:
-                case LLRenderPass::PASS_FULLBRIGHT_SHINY_RIGGED:
-                case LLRenderPass::PASS_MATERIAL_RIGGED:
-                case LLRenderPass::PASS_MATERIAL_ALPHA_EMISSIVE_RIGGED:
-                case LLRenderPass::PASS_SPECMAP_RIGGED:
-                case LLRenderPass::PASS_SPECMAP_EMISSIVE_RIGGED:
-                case LLRenderPass::PASS_NORMMAP_RIGGED:
-                case LLRenderPass::PASS_NORMMAP_EMISSIVE_RIGGED:
-                case LLRenderPass::PASS_NORMSPEC_RIGGED:
-                case LLRenderPass::PASS_NORMSPEC_EMISSIVE_RIGGED:
-                    out_pass = LLRenderPass::PASS_SIMPLE_RIGGED;
-                    break;
-                case LLRenderPass::PASS_NORMSPEC_MASK:
-                case LLRenderPass::PASS_MATERIAL_ALPHA_MASK:
-                case LLRenderPass::PASS_SPECMAP_MASK:
-                case LLRenderPass::PASS_NORMMAP_MASK:
-                    out_pass = LLRenderPass::PASS_NORMSPEC_MASK;
-                    break;
-                case LLRenderPass::PASS_NORMSPEC_MASK_RIGGED:
-                case LLRenderPass::PASS_MATERIAL_ALPHA_MASK_RIGGED:
-                case LLRenderPass::PASS_SPECMAP_MASK_RIGGED:
-                case LLRenderPass::PASS_NORMMAP_MASK_RIGGED:
-                    out_pass = LLRenderPass::PASS_NORMSPEC_MASK_RIGGED;
-                    break;
-                default:
-                    break;
-                }
-            }
-            sCull->pushDrawInfoBatch(out_pass, src_vec);
-            if (sample_triangles)
-            {
-                U32 tri_sum = 0;
-                const size_t n_infos = src_vec.size();
-                for (size_t k = 0; k < n_infos; ++k)
-                {
-#if defined(_MSC_VER)
-                    if (k + 4 < n_infos)
-                    {
-                        _mm_prefetch(reinterpret_cast<const char*>(src_vec[k + 4].get()), _MM_HINT_T0);
-                    }
-#endif
-                    tri_sum += src_vec[k]->mCount;
-                }
-                frame_tri_sum += tri_sum;
-            }
-        }
-
-        if (render_pass_alpha)
-        {
-            LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("Collect Alpha groups");
-            if (has_alpha)
-            {  // store alpha groups for sorting
-                if (LLViewerCamera::sCurCameraID == LLViewerCamera::CAMERA_WORLD && !gCubeSnapshot)
-                {
-                    LLSpatialBridge *bridge = group->getSpatialPartition()->asBridge();
-                    if (bridge)
-                    {
-                        LLCamera trans_camera = bridge->transformCamera(camera);
-                        group->updateDistance(trans_camera);
+                        frame_tri_sum += tri_sum;
                     }
                 }
 
-                if (render_pool_alpha)
+                if (render_pass_alpha)
                 {
-                    sCull->pushAlphaGroup(group);
+                    LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("Collect Alpha groups");
+                    if (has_alpha)
+                    {
+                        pushAlphaGroupWithBridgeUpdate(sCull, group, camera, update_bridge_dist, render_pool_alpha);
+                    }
+                    if (has_rigged_alpha && render_pool_alpha)
+                    {
+                        sCull->pushRiggedAlphaGroup(group);
+                    }
                 }
             }
-
-            if (has_rigged_alpha && render_pool_alpha)
-            {  // store rigged alpha groups for LLDrawPoolAlpha prepass (skip distance update, rigged attachments use depth buffer)
-                sCull->pushRiggedAlphaGroup(group);
-            }
         }
-    }
+
         if (track_triangles)
         {
             if (sample_triangles)
@@ -4691,355 +4587,52 @@ void LLPipeline::postSort(LLCamera &camera)
             addTrianglesDrawn(sCachedTriSum);
         }
 
-        // Sort main-camera textured opaque passes in parallel by (Material/Texture, VBO, ModelMatrix, Offset)
         if (!sShadowRender)
         {
-            auto sort_tex_pass = [](LLCullResult::drawinfo_iterator b, LLCullResult::drawinfo_iterator e)
-            {
-                if (e - b > 1)
-                {
-                    std::sort(b, e, [](const LLDrawInfo* a, const LLDrawInfo* c)
-                    {
-                        if (!a || !c) return a != nullptr;
-                        if (a->mTexture.get() != c->mTexture.get()) return a->mTexture.get() < c->mTexture.get();
-                        if (a->mVertexBuffer.get() != c->mVertexBuffer.get()) return a->mVertexBuffer.get() < c->mVertexBuffer.get();
-                        if (a->mModelMatrix != c->mModelMatrix) return a->mModelMatrix < c->mModelMatrix;
-                        return a->mOffset < c->mOffset;
-                    });
-                }
-            };
-            auto sort_gltf_pass = [](LLCullResult::drawinfo_iterator b, LLCullResult::drawinfo_iterator e)
-            {
-                if (e - b > 1)
-                {
-                    std::sort(b, e, [](const LLDrawInfo* a, const LLDrawInfo* c)
-                    {
-                        if (!a || !c) return a != nullptr;
-                        if (a->mGLTFMaterial.get() != c->mGLTFMaterial.get()) return a->mGLTFMaterial.get() < c->mGLTFMaterial.get();
-                        if (a->mVertexBuffer.get() != c->mVertexBuffer.get()) return a->mVertexBuffer.get() < c->mVertexBuffer.get();
-                        if (a->mModelMatrix != c->mModelMatrix) return a->mModelMatrix < c->mModelMatrix;
-                        return a->mOffset < c->mOffset;
-                    });
-                }
-            };
-            auto sort_mat_pass = [](LLCullResult::drawinfo_iterator b, LLCullResult::drawinfo_iterator e)
-            {
-                if (e - b > 1)
-                {
-                    std::sort(b, e, [](const LLDrawInfo* a, const LLDrawInfo* c)
-                    {
-                        if (!a || !c) return a != nullptr;
-                        if (a->mMaterial.get() != c->mMaterial.get()) return a->mMaterial.get() < c->mMaterial.get();
-                        if (a->mTexture.get() != c->mTexture.get()) return a->mTexture.get() < c->mTexture.get();
-                        if (a->mVertexBuffer.get() != c->mVertexBuffer.get()) return a->mVertexBuffer.get() < c->mVertexBuffer.get();
-                        if (a->mModelMatrix != c->mModelMatrix) return a->mModelMatrix < c->mModelMatrix;
-                        return a->mOffset < c->mOffset;
-                    });
-                }
-            };
-
-            auto sort_rigged_tex_pass = [](LLCullResult::drawinfo_iterator b, LLCullResult::drawinfo_iterator e)
-            {
-                if (e - b > 1)
-                {
-                    std::sort(b, e, [](const LLDrawInfo* a, const LLDrawInfo* c)
-                    {
-                        if (!a || !c) return a != nullptr;
-                        if (a->mAvatar != c->mAvatar) return a->mAvatar < c->mAvatar;
-                        if (a->mSkinInfo != c->mSkinInfo) return a->mSkinInfo < c->mSkinInfo;
-                        if (a->mTexture.get() != c->mTexture.get()) return a->mTexture.get() < c->mTexture.get();
-                        if (a->mVertexBuffer.get() != c->mVertexBuffer.get()) return a->mVertexBuffer.get() < c->mVertexBuffer.get();
-                        if (a->mModelMatrix != c->mModelMatrix) return a->mModelMatrix < c->mModelMatrix;
-                        return a->mOffset < c->mOffset;
-                    });
-                }
-            };
-            auto sort_rigged_gltf_pass = [](LLCullResult::drawinfo_iterator b, LLCullResult::drawinfo_iterator e)
-            {
-                if (e - b > 1)
-                {
-                    std::sort(b, e, [](const LLDrawInfo* a, const LLDrawInfo* c)
-                    {
-                        if (!a || !c) return a != nullptr;
-                        if (a->mAvatar != c->mAvatar) return a->mAvatar < c->mAvatar;
-                        if (a->mSkinInfo != c->mSkinInfo) return a->mSkinInfo < c->mSkinInfo;
-                        if (a->mGLTFMaterial.get() != c->mGLTFMaterial.get()) return a->mGLTFMaterial.get() < c->mGLTFMaterial.get();
-                        if (a->mVertexBuffer.get() != c->mVertexBuffer.get()) return a->mVertexBuffer.get() < c->mVertexBuffer.get();
-                        if (a->mModelMatrix != c->mModelMatrix) return a->mModelMatrix < c->mModelMatrix;
-                        return a->mOffset < c->mOffset;
-                    });
-                }
-            };
-            auto sort_rigged_mat_pass = [](LLCullResult::drawinfo_iterator b, LLCullResult::drawinfo_iterator e)
-            {
-                if (e - b > 1)
-                {
-                    std::sort(b, e, [](const LLDrawInfo* a, const LLDrawInfo* c)
-                    {
-                        if (!a || !c) return a != nullptr;
-                        if (a->mAvatar != c->mAvatar) return a->mAvatar < c->mAvatar;
-                        if (a->mSkinInfo != c->mSkinInfo) return a->mSkinInfo < c->mSkinInfo;
-                        if (a->mMaterial.get() != c->mMaterial.get()) return a->mMaterial.get() < c->mMaterial.get();
-                        if (a->mTexture.get() != c->mTexture.get()) return a->mTexture.get() < c->mTexture.get();
-                        if (a->mVertexBuffer.get() != c->mVertexBuffer.get()) return a->mVertexBuffer.get() < c->mVertexBuffer.get();
-                        if (a->mModelMatrix != c->mModelMatrix) return a->mModelMatrix < c->mModelMatrix;
-                        return a->mOffset < c->mOffset;
-                    });
-                }
-            };
-
-            struct PassJob {
-                LLCullResult::drawinfo_iterator b, e;
-                U8 mode; // 0=tex, 1=gltf, 2=mat, 3=rigged_tex, 4=rigged_gltf, 5=rigged_mat
-            };
-            PassJob jobs[] = {
-                { sCull->beginRenderMap(LLRenderPass::PASS_FULLBRIGHT),                sCull->endRenderMap(LLRenderPass::PASS_FULLBRIGHT),                0 },
-                { sCull->beginRenderMap(LLRenderPass::PASS_ALPHA_MASK),                sCull->endRenderMap(LLRenderPass::PASS_ALPHA_MASK),                0 },
-                { sCull->beginRenderMap(LLRenderPass::PASS_BUMP),                      sCull->endRenderMap(LLRenderPass::PASS_BUMP),                      0 },
-                { sCull->beginRenderMap(LLRenderPass::PASS_GLTF_PBR),                  sCull->endRenderMap(LLRenderPass::PASS_GLTF_PBR),                  1 },
-                { sCull->beginRenderMap(LLRenderPass::PASS_GLTF_PBR_ALPHA_MASK),       sCull->endRenderMap(LLRenderPass::PASS_GLTF_PBR_ALPHA_MASK),       1 },
-                { sCull->beginRenderMap(LLRenderPass::PASS_MATERIAL),                  sCull->endRenderMap(LLRenderPass::PASS_MATERIAL),                  2 },
-                { sCull->beginRenderMap(LLRenderPass::PASS_MATERIAL_ALPHA_MASK),       sCull->endRenderMap(LLRenderPass::PASS_MATERIAL_ALPHA_MASK),       2 },
-                { sCull->beginRenderMap(LLRenderPass::PASS_SIMPLE_RIGGED),             sCull->endRenderMap(LLRenderPass::PASS_SIMPLE_RIGGED),             3 },
-                { sCull->beginRenderMap(LLRenderPass::PASS_ALPHA_MASK_RIGGED),         sCull->endRenderMap(LLRenderPass::PASS_ALPHA_MASK_RIGGED),         3 },
-                { sCull->beginRenderMap(LLRenderPass::PASS_GLTF_PBR_RIGGED),           sCull->endRenderMap(LLRenderPass::PASS_GLTF_PBR_RIGGED),           4 },
-                { sCull->beginRenderMap(LLRenderPass::PASS_GLTF_PBR_ALPHA_MASK_RIGGED),sCull->endRenderMap(LLRenderPass::PASS_GLTF_PBR_ALPHA_MASK_RIGGED),4 },
-                { sCull->beginRenderMap(LLRenderPass::PASS_MATERIAL_RIGGED),           sCull->endRenderMap(LLRenderPass::PASS_MATERIAL_RIGGED),           5 },
-                { sCull->beginRenderMap(LLRenderPass::PASS_NORMMAP_RIGGED),            sCull->endRenderMap(LLRenderPass::PASS_NORMMAP_RIGGED),            5 },
-                { sCull->beginRenderMap(LLRenderPass::PASS_SPECMAP_RIGGED),            sCull->endRenderMap(LLRenderPass::PASS_SPECMAP_RIGGED),            5 },
-                { sCull->beginRenderMap(LLRenderPass::PASS_NORMSPEC_RIGGED),           sCull->endRenderMap(LLRenderPass::PASS_NORMSPEC_RIGGED),           5 }
-            };
-            constexpr int NUM_JOBS = static_cast<int>(sizeof(jobs) / sizeof(jobs[0]));
-            std::future<void> futs[NUM_JOBS];
-            auto run_job = [&](const PassJob& job)
-            {
-                switch (job.mode)
-                {
-                case 0: sort_tex_pass(job.b, job.e); break;
-                case 1: sort_gltf_pass(job.b, job.e); break;
-                case 2: sort_mat_pass(job.b, job.e); break;
-                case 3: sort_rigged_tex_pass(job.b, job.e); break;
-                case 4: sort_rigged_gltf_pass(job.b, job.e); break;
-                default: sort_rigged_mat_pass(job.b, job.e); break;
-                }
-            };
-            for (int i = 0; i < NUM_JOBS; ++i)
-            {
-                if (jobs[i].e - jobs[i].b > 64)
-                {
-                    futs[i] = std::async(std::launch::async, [&, i]() { run_job(jobs[i]); });
-                }
-            }
-            sort_tex_pass(sCull->beginRenderMap(LLRenderPass::PASS_SIMPLE), sCull->endRenderMap(LLRenderPass::PASS_SIMPLE));
-            for (int i = 0; i < NUM_JOBS; ++i)
-            {
-                if (futs[i].valid()) futs[i].get();
-                else if (jobs[i].e - jobs[i].b > 1)
-                {
-                    run_job(jobs[i]);
-                }
-            }
+            sortOpaqueRenderPasses(sCull);
         }
     }
-
-    /*bool use_transform_feedback = gTransformPositionProgram.mProgramObject && !mMeshDirtyGroup.empty();
-
-    if (use_transform_feedback)
-    { //place a query around potential transform feedback code for synchronization
-        mTransformFeedbackPrimitives = 0;
-
-        if (!mMeshDirtyQueryObject)
-        {
-            glGenQueries(1, &mMeshDirtyQueryObject);
-        }
-
-        glBeginQuery(GL_TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN, mMeshDirtyQueryObject);
-    }*/
 
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("rebuild delayed upd groups");
-    // pack vertex buffers for groups that chose to delay their updates
-    {
         LL_PROFILE_GPU_ZONE("rebuildMesh");
-        for (LLSpatialGroup::sg_vector_t::iterator iter = mMeshDirtyGroup.begin(); iter != mMeshDirtyGroup.end(); ++iter)
+        for (LLSpatialGroup* group : mMeshDirtyGroup)
         {
-            (*iter)->rebuildMesh();
+            group->rebuildMesh();
         }
     }
-    }
-
-    /*if (use_transform_feedback)
-    {
-        glEndQuery(GL_TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN);
-    }*/
-
     mMeshDirtyGroup.clear();
 
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("sort alpha groups");
-    if (!sShadowRender)
-    {
-        // order alpha groups by distance
-        std::sort(sCull->beginAlphaGroups(), sCull->endAlphaGroups(), LLSpatialGroup::CompareDepthGreater());
-
-        // order rigged alpha groups by avatar attachment order
-        std::sort(sCull->beginRiggedAlphaGroups(), sCull->endRiggedAlphaGroups(), LLSpatialGroup::CompareRenderOrder());
-    }
+        if (!sShadowRender)
+        {
+            std::sort(sCull->beginAlphaGroups(), sCull->endAlphaGroups(), LLSpatialGroup::CompareDepthGreater());
+            std::sort(sCull->beginRiggedAlphaGroups(), sCull->endRiggedAlphaGroups(), LLSpatialGroup::CompareRenderOrder());
+        }
     }
 
     LL_PUSH_CALLSTACKS();
-    {
-        LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("beacon rendering flags");
-    // only render if the flag is set. The flag is only set if we are in edit mode or the toggle is set in the menus
-    // <FS:Ansariel> Make beacons also show when beacons floater is closed.
-    if (/*LLFloaterReg::instanceVisible("beacons") &&*/ !sShadowRender && !gCubeSnapshot)
-    {
-        if (sRenderScriptedTouchBeacons)
-        {
-            // Only show the beacon on the root object.
-            forAllVisibleDrawables(renderScriptedTouchBeacons);
-        }
-        else if (sRenderScriptedBeacons)
-        {
-            // Only show the beacon on the root object.
-            forAllVisibleDrawables(renderScriptedBeacons);
-        }
-
-        if (sRenderPhysicalBeacons)
-        {
-            // Only show the beacon on the root object.
-            forAllVisibleDrawables(renderPhysicalBeacons);
-        }
-
-        if (sRenderMOAPBeacons)
-        {
-            forAllVisibleDrawables(renderMOAPBeacons);
-        }
-
-        if (sRenderParticleBeacons)
-        {
-            forAllVisibleDrawables(renderParticleBeacons);
-        }
-
-        // If god mode, also show audio cues
-        if (sRenderSoundBeacons && gAudiop)
-        {
-            // Walk all sound sources and render out beacons for them. Note, this isn't done in the ForAllVisibleDrawables function, because
-            // some are not visible.
-            LLAudioEngine::source_map::iterator iter;
-            for (iter = gAudiop->mAllSources.begin(); iter != gAudiop->mAllSources.end(); ++iter)
-            {
-                LLAudioSource *sourcep = iter->second;
-
-                LLVector3d pos_global = sourcep->getPositionGlobal();
-                LLVector3  pos        = gAgent.getPosAgentFromGlobal(pos_global);
-                if (gPipeline.sRenderBeacons)
-                {
-                    // pos += LLVector3(0.f, 0.f, 0.2f);
-                    gObjectList.addDebugBeacon(pos, "", LLColor4(1.f, 1.f, 0.f, 0.5f), LLColor4(1.f, 1.f, 1.f, 0.5f), DebugBeaconLineWidth);
-                }
-            }
-            // now deal with highlights for all those seeable sound sources
-            forAllVisibleDrawables(renderSoundHighlights);
-        }
-
-        // <FS:PP> FIRE-33085 Region corner markers
-        if (sRenderRegionCornerBeacons)
-        {
-            LLViewerRegion* region = gAgent.getRegion();
-            if (region)
-            {
-                LLVector3 origin = region->getOriginAgent();
-                F32 width = region->getWidth();
-
-                LLVector3 corner1 = origin; // Southwest
-                LLVector3 corner2 = origin + LLVector3(width, 0, 0); // Southeast
-                LLVector3 corner3 = origin + LLVector3(0, width, 0); // Northwest
-                LLVector3 corner4 = origin + LLVector3(width, width, 0); // Northeast
-
-                corner1.mV[VZ] = region->getLandHeightRegion(LLVector3(0, 0, 0));
-                corner2.mV[VZ] = region->getLandHeightRegion(LLVector3(width, 0, 0));
-                corner3.mV[VZ] = region->getLandHeightRegion(LLVector3(0, width, 0));
-                corner4.mV[VZ] = region->getLandHeightRegion(LLVector3(width, width, 0));
-
-                LLColor4 corner_color(1.0f, 1.0f, 0.0f, 0.8f);
-                LLColor4 text_color(1.0f, 1.0f, 1.0f, 1.0f);
-
-                gObjectList.addDebugBeacon(corner1, "SW", corner_color, text_color, DebugBeaconLineWidth);
-                gObjectList.addDebugBeacon(corner2, "SE", corner_color, text_color, DebugBeaconLineWidth);
-                gObjectList.addDebugBeacon(corner3, "NW", corner_color, text_color, DebugBeaconLineWidth);
-                gObjectList.addDebugBeacon(corner4, "NE", corner_color, text_color, DebugBeaconLineWidth);
-            }
-        }
-        // </FS:PP>
-
-    }
-    }
-    LL_PUSH_CALLSTACKS();
-    // If managing your telehub, draw beacons at telehub and currently selected spawnpoint.
-    if (LLFloaterTelehub::renderBeacons() && !sShadowRender && !gCubeSnapshot)
-    {
-        LLFloaterTelehub::addBeacons();
-    }
-
     if (!sShadowRender && !gCubeSnapshot)
     {
-        LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("Render face highlights");
-        mSelectedFaces.clear();
-
-        bool tex_index_changed = false;
-        if (!gNonInteractive)
+        renderPostSortBeacons(*this,
+                              sRenderScriptedTouchBeacons,
+                              sRenderScriptedBeacons,
+                              sRenderPhysicalBeacons,
+                              sRenderMOAPBeacons,
+                              sRenderParticleBeacons,
+                              sRenderSoundBeacons,
+                              gAudiop ? &gAudiop->mAllSources : nullptr,
+                              sRenderRegionCornerBeacons);
+        LL_PUSH_CALLSTACKS();
+        if (LLFloaterTelehub::renderBeacons())
         {
-            LLRender::eTexIndex tex_index = sRenderHighlightTextureChannel;
-            // <FS:Zi> switchable edit texture/materials panel
-            //setRenderHighlightTextureChannel(gFloaterTools->getPanelFace()->getTextureChannelToEdit());
-            setRenderHighlightTextureChannel(gFloaterTools->getTextureChannelToEdit());
-            // </FS:Zi>
-            tex_index_changed = sRenderHighlightTextureChannel != tex_index;
+            LLFloaterTelehub::addBeacons();
         }
-
-        // Draw face highlights for selected faces.
-        if (LLSelectMgr::getInstance()->getTEMode())
-        {
-            struct f : public LLSelectedTEFunctor
-            {
-                virtual bool apply(LLViewerObject *object, S32 te)
-                {
-                    if (object->mDrawable)
-                    {
-                        LLFace *facep = object->mDrawable->getFace(te);
-                        if (facep)
-                        {
-                            gPipeline.mSelectedFaces.push_back(facep);
-                        }
-                    }
-                    return true;
-                }
-            } func;
-            LLSelectMgr::getInstance()->getSelection()->applyToTEs(&func);
-
-            if (tex_index_changed)
-            {
-                // Rebuild geometry for all selected faces with PBR textures
-                for (const LLFace* face : gPipeline.mSelectedFaces)
-                {
-                    if (const LLViewerObject* vobj = face->getViewerObject())
-                    {
-                        if (const LLTextureEntry* tep = vobj->getTE(face->getTEOffset()))
-                        {
-                            if (tep->getGLTFRenderMaterial())
-                            {
-                                gPipeline.markRebuild(face->getDrawable(), LLDrawable::REBUILD_VOLUME);
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        updateSelectedFaceHighlights(*this, mSelectedFaces);
     }
 
     LLVertexBuffer::flushBuffers();
-    // LLSpatialGroup::sNoDelete = false;
     LL_PUSH_CALLSTACKS();
 }
 
@@ -5269,7 +4862,7 @@ void LLPipeline::renderGeomDeferred(LLCamera& camera, bool do_occlusion)
             {
                 llassert(!gCubeSnapshot); // never do occlusion culling on cube snapshots
                 occlude = false;
-                gGLLastMatrix = NULL;
+                gGLLastMatrix = nullptr;
                 gGL.loadMatrix(gGLModelView);
                 doOcclusion(camera);
             }
@@ -5279,7 +4872,7 @@ void LLPipeline::renderGeomDeferred(LLCamera& camera, bool do_occlusion)
             {
                 LL_PROFILE_ZONE_NAMED_CATEGORY_DRAWPOOL("deferred pool render");
 
-                gGLLastMatrix = NULL;
+                gGLLastMatrix = nullptr;
                 gGL.loadMatrix(gGLModelView);
 
                 // Only static opaque pools rendered in the Mega Depth Pre-Pass need GL_LEQUAL;
@@ -5351,7 +4944,7 @@ void LLPipeline::renderGeomDeferred(LLCamera& camera, bool do_occlusion)
             stop_glerror();
         }
 
-        gGLLastMatrix = NULL;
+        gGLLastMatrix = nullptr;
         gGL.matrixMode(LLRender::MM_MODELVIEW);
         gGL.loadMatrix(gGLModelView);
 
@@ -5447,7 +5040,7 @@ void LLPipeline::renderGeomPostDeferred(LLCamera& camera)
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_DRAWPOOL("deferred poolrender");
 
-            gGLLastMatrix = NULL;
+            gGLLastMatrix = nullptr;
             gGL.loadMatrix(gGLModelView);
 
             for( S32 i = 0; i < poolp->getNumPostDeferredPasses(); i++ )
@@ -5489,7 +5082,7 @@ void LLPipeline::renderGeomPostDeferred(LLCamera& camera)
         stop_glerror();
     }
 
-    gGLLastMatrix = NULL;
+    gGLLastMatrix = nullptr;
     gGL.matrixMode(LLRender::MM_MODELVIEW);
     gGL.loadMatrix(gGLModelView);
 
@@ -5531,7 +5124,7 @@ void LLPipeline::renderGeomShadow(LLCamera& camera)
         {
             poolp->prerender() ;
 
-            gGLLastMatrix = NULL;
+            gGLLastMatrix = nullptr;
             gGL.loadMatrix(gGLModelView);
 
             for( S32 i = 0; i < poolp->getNumShadowPasses(); i++ )
@@ -5568,7 +5161,7 @@ void LLPipeline::renderGeomShadow(LLCamera& camera)
         stop_glerror();
     }
 
-    gGLLastMatrix = NULL;
+    gGLLastMatrix = nullptr;
     gGL.loadMatrix(gGLModelView);
 }
 
@@ -6055,7 +5648,7 @@ void LLPipeline::renderDebug()
     {
         //Render any navmesh geometry
         LLPathingLib *llPathingLibInstance = LLPathingLib::getInstance();
-        if ( llPathingLibInstance != NULL )
+        if ( llPathingLibInstance != nullptr )
         {
             //character floater renderables
 
@@ -6171,7 +5764,7 @@ void LLPipeline::renderDebug()
                         gPathfindingProgram.bind();
                     }
 
-                    if ( pathfindingConsole->isRenderWaterPlane() )
+                    if ( pathfindingConsole->isRenderWaterPlane() && gAgent.getRegion() )
                     {
                         LLGLEnable blend(GL_BLEND);
                         gPathfindingProgram.uniform1f(sAlphaScale, 0.90f);
@@ -6325,7 +5918,7 @@ void LLPipeline::renderDebug()
         }
     }
 
-    gGLLastMatrix = NULL;
+    gGLLastMatrix = nullptr;
     gGL.loadMatrix(gGLModelView);
     gGL.setColorMask(true, false);
 
@@ -6348,17 +5941,15 @@ void LLPipeline::renderDebug()
             blip.mAge += gFrameIntervalSeconds.value();
             if (blip.mAge > 2.f)
             {
-                mDebugBlips.erase(iter++);
-            }
-            else
-            {
-                iter++;
+                iter = mDebugBlips.erase(iter);
+                continue;
             }
 
             blip.mPosition.mV[2] += gFrameIntervalSeconds.value()*2.f;
 
             gGL.color4fv(blip.mColor.mV);
             gGL.vertex3fv(blip.mPosition.mV);
+            ++iter;
         }
         gGL.end();
         gGL.flush();
@@ -6449,7 +6040,7 @@ void LLPipeline::renderDebug()
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("probe debug display");
 
-        bindDeferredShader(gReflectionProbeDisplayProgram, NULL);
+        bindDeferredShader(gReflectionProbeDisplayProgram, nullptr);
         mScreenTriangleVB->setBuffer();
 
         LLGLEnable blend(GL_BLEND);
@@ -6604,31 +6195,10 @@ void LLPipeline::renderDebug()
                     gGL.end();
                 }
             }
-
-            /*gGL.flush();
-             gGL.setLineWidth(16-i*2);
-            for (LLWorld::region_list_t::const_iterator iter = LLWorld::getInstance()->getRegionList().begin();
-                    iter != LLWorld::getInstance()->getRegionList().end(); ++iter)
-            {
-                LLViewerRegion* region = *iter;
-                for (U32 j = 0; j < LLViewerRegion::NUM_PARTITIONS; j++)
-                {
-                    LLSpatialPartition* part = region->getSpatialPartition(j);
-                    if (part)
-                    {
-                        if (hasRenderType(part->mDrawableType))
-                        {
-                            part->renderIntersectingBBoxes(&mShadowCamera[i]);
-                        }
-                    }
-                }
-            }
-            gGL.flush();
-             gGL.setLineWidth(1.f);*/
         }
     }
 
-    if (mRenderDebugMask & RENDER_DEBUG_WIND_VECTORS)
+    if ((mRenderDebugMask & RENDER_DEBUG_WIND_VECTORS) && gAgent.getRegion())
     {
         gAgent.getRegion()->mWind.renderVectors();
     }
@@ -6692,7 +6262,7 @@ void LLPipeline::rebuildPools()
             removeFromQuickLookup( poolp );
             if (poolp == mLastRebuildPool)
             {
-                mLastRebuildPool = NULL;
+                mLastRebuildPool = nullptr;
             }
             delete poolp;
         }
@@ -6936,37 +6506,37 @@ void LLPipeline::removeFromQuickLookup( LLDrawPool* poolp )
     {
     case LLDrawPool::POOL_SIMPLE:
         llassert(mSimplePool == poolp);
-        mSimplePool = NULL;
+        mSimplePool = nullptr;
         break;
 
     case LLDrawPool::POOL_ALPHA_MASK:
         llassert(mAlphaMaskPool == poolp);
-        mAlphaMaskPool = NULL;
+        mAlphaMaskPool = nullptr;
         break;
 
     case LLDrawPool::POOL_FULLBRIGHT_ALPHA_MASK:
         llassert(mFullbrightAlphaMaskPool == poolp);
-        mFullbrightAlphaMaskPool = NULL;
+        mFullbrightAlphaMaskPool = nullptr;
         break;
 
     case LLDrawPool::POOL_GRASS:
         llassert(mGrassPool == poolp);
-        mGrassPool = NULL;
+        mGrassPool = nullptr;
         break;
 
     case LLDrawPool::POOL_FULLBRIGHT:
         llassert(mFullbrightPool == poolp);
-        mFullbrightPool = NULL;
+        mFullbrightPool = nullptr;
         break;
 
     case LLDrawPool::POOL_WL_SKY:
         llassert(mWLSkyPool == poolp);
-        mWLSkyPool = NULL;
+        mWLSkyPool = nullptr;
         break;
 
     case LLDrawPool::POOL_GLOW:
         llassert(mGlowPool == poolp);
-        mGlowPool = NULL;
+        mGlowPool = nullptr;
         break;
 
     case LLDrawPool::POOL_TREE:
@@ -6993,12 +6563,12 @@ void LLPipeline::removeFromQuickLookup( LLDrawPool* poolp )
 
     case LLDrawPool::POOL_BUMP:
         llassert( poolp == mBumpPool );
-        mBumpPool = NULL;
+        mBumpPool = nullptr;
         break;
 
     case LLDrawPool::POOL_MATERIALS:
         llassert(poolp == mMaterialsPool);
-        mMaterialsPool = NULL;
+        mMaterialsPool = nullptr;
         break;
 
     case LLDrawPool::POOL_ALPHA_PRE_WATER:
@@ -7017,22 +6587,22 @@ void LLPipeline::removeFromQuickLookup( LLDrawPool* poolp )
 
     case LLDrawPool::POOL_SKY:
         llassert( poolp == mSkyPool );
-        mSkyPool = NULL;
+        mSkyPool = nullptr;
         break;
 
     case LLDrawPool::POOL_WATER:
         llassert( poolp == mWaterPool );
-        mWaterPool = NULL;
+        mWaterPool = nullptr;
         break;
 
     case LLDrawPool::POOL_GLTF_PBR:
         llassert( poolp == mPBROpaquePool );
-        mPBROpaquePool = NULL;
+        mPBROpaquePool = nullptr;
         break;
 
     case LLDrawPool::POOL_GLTF_PBR_ALPHA_MASK:
         llassert(poolp == mPBRAlphaMaskPool);
-        mPBRAlphaMaskPool = NULL;
+        mPBRAlphaMaskPool = nullptr;
         break;
 
     case LLDrawPool::POOL_WATEREXCLUSION:
@@ -7366,354 +6936,504 @@ void LLPipeline::calcNearbyLights(LLCamera& camera)
     }
 }
 
-void LLPipeline::setupHWLights()
+namespace
 {
-    LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL;
-    assertInitialized();
+struct HWLightSlotState
+{
+    LLUUID id;
+    F32    fade = 0.f;
+    bool   evicting = false;
+};
 
-    if (LLPipeline::sRenderingHUDs)
+struct HWLightCandidate
+{
+    LLDrawable* drawable;
+    LLVOVolume* light;
+    LLColor4    color;
+    LLVector3   pos;
+    F32         adjusted_radius;
+    F32         primary_score;
+    F32         secondary_score;
+    LLUUID      id;
+};
+
+bool compareHWLightCandidates(const HWLightCandidate& a, const HWLightCandidate& b)
+{
+    if (a.primary_score != b.primary_score)
+    {
+        return a.primary_score > b.primary_score;
+    }
+    if (a.secondary_score != b.secondary_score)
+    {
+        return a.secondary_score > b.secondary_score;
+    }
+    return a.id < b.id;
+}
+
+bool compareHWLightSlotRetention(const HWLightSlotState& a, const HWLightSlotState& b)
+{
+    if (a.evicting != b.evicting)
+    {
+        return !a.evicting;
+    }
+    return a.fade > b.fade;
+}
+
+void sortTopHWLightCandidates(std::vector<HWLightCandidate>& candidates, size_t count)
+{
+    if (candidates.size() > count)
+    {
+        std::partial_sort(candidates.begin(), candidates.begin() + count, candidates.end(), compareHWLightCandidates);
+    }
+    else if (count > 1)
+    {
+        std::sort(candidates.begin(), candidates.end(), compareHWLightCandidates);
+    }
+}
+
+void setupPrimarySkyLight(LLPipeline& pipeline, LLColor4& hw_light0, LLEnvironment& environment, const LLSettingsSky::ptr_t& psky)
+{
+    // Ambient
+    LLColor4 ambient = psky->getTotalAmbient();
+    gGL.setAmbientLightColor(ambient);
+
+    const bool sun_up  = environment.getIsSunUp();
+    const bool moon_up = environment.getIsMoonUp();
+
+    // Light 0 = Sun or Moon (All objects)
+    LLVector4 sun_dir(environment.getSunDirection(), 0.0f);
+    LLVector4 moon_dir(environment.getMoonDirection(), 0.0f);
+
+    pipeline.mSunDir.setVec(sun_dir);
+    pipeline.mMoonDir.setVec(moon_dir);
+
+    pipeline.mSunDiffuse.setVec(psky->getSunlightColor());
+    pipeline.mMoonDiffuse.setVec(psky->getMoonlightColor());
+
+    F32 max_color = llmax(pipeline.mSunDiffuse.mV[0], pipeline.mSunDiffuse.mV[1], pipeline.mSunDiffuse.mV[2]);
+    if (max_color > 1.f)
+    {
+        pipeline.mSunDiffuse *= 1.f / max_color;
+    }
+    pipeline.mSunDiffuse.clamp();
+
+    max_color = llmax(pipeline.mMoonDiffuse.mV[0], pipeline.mMoonDiffuse.mV[1], pipeline.mMoonDiffuse.mV[2]);
+    if (max_color > 1.f)
+    {
+        pipeline.mMoonDiffuse *= 1.f / max_color;
+    }
+    pipeline.mMoonDiffuse.clamp();
+
+    // Prevent underlighting from having neither lightsource facing us
+    if (!sun_up && !moon_up)
+    {
+        pipeline.mSunDiffuse.setVec(LLColor4(0.0f, 0.0f, 0.0f, 1.0f));
+        pipeline.mMoonDiffuse.setVec(LLColor4(0.0f, 0.0f, 0.0f, 1.0f));
+        pipeline.mSunDir.setVec(LLVector4(0.0f, 1.0f, 0.0f, 0.0f));
+        pipeline.mMoonDir.setVec(LLVector4(0.0f, 1.0f, 0.0f, 0.0f));
+    }
+
+    const LLVector4 light_dir = sun_up ? pipeline.mSunDir : pipeline.mMoonDir;
+    hw_light0 = sun_up ? pipeline.mSunDiffuse : pipeline.mMoonDiffuse;
+
+    LLLightState* light = gGL.getLight(0);
+    light->setPosition(light_dir);
+    light->setSunPrimary(sun_up);
+    light->setDiffuse(hw_light0);
+    light->setDiffuseB(pipeline.mMoonDiffuse);
+    light->setAmbient(ambient);
+    light->setSpecular(LLColor4::black);
+    light->setConstantAttenuation(1.f);
+    light->setLinearAttenuation(0.f);
+    light->setQuadraticAttenuation(0.f);
+    light->setSpotExponent(0.f);
+    light->setSpotCutoff(180.f);
+}
+
+void computeHWLightReferencePoints(LLViewerCamera* cam, LLVector3& cam_pos, LLVector3& focus_pos, LLVector3& mid_pos)
+{
+    if (cam)
+    {
+        cam_pos = cam->getOrigin();
+        if (gAgent.getRegion() != nullptr && !gAgentCamera.cameraMouselook())
+        {
+            focus_pos = gAgent.getPosAgentFromGlobal(gAgentCamera.getFocusGlobal());
+        }
+        else
+        {
+            focus_pos = cam_pos + cam->getAtAxis() * 3.0f;
+        }
+        LLVector3 cam_to_focus = focus_pos - cam_pos;
+        const F32 focus_dist = cam_to_focus.length();
+        mid_pos = (focus_dist > 0.001f)
+            ? (cam_pos + cam_to_focus * (llmin(focus_dist * 0.5f, 4.0f) / focus_dist))
+            : cam_pos;
+    }
+    else
+    {
+        const glm::mat4& mv = gGL.getModelviewMatrix();
+        const glm::vec3 t(mv[3]);
+        cam_pos.set(
+            -glm::dot(glm::vec3(mv[0]), t),
+            -glm::dot(glm::vec3(mv[1]), t),
+            -glm::dot(glm::vec3(mv[2]), t));
+        focus_pos = cam_pos;
+        mid_pos = cam_pos;
+    }
+}
+
+inline F32 evaluateHWLightPointContrib(
+    const LLVector3& light_pos,
+    const LLVector3& sample_pos,
+    F32 r_sq,
+    F32 inv_r,
+    F32 inv_fa,
+    F32 luma_weight)
+{
+    const F32 d_sq = dist_vec_squared(light_pos, sample_pos);
+    if (d_sq >= r_sq)
+    {
+        return 0.f;
+    }
+    const F32 norm_d = sqrtf(d_sq) * inv_r;
+    const F32 atten = llclamp((1.f - norm_d) * inv_fa, 0.f, 1.f);
+    return (atten * atten) * luma_weight;
+}
+
+template <typename LightSet>
+void collectHWLightCandidates(
+    LightSet& nearby_lights,
+    F32 light_scale,
+    F32 fade_step,
+    LLViewerCamera* cam,
+    std::vector<HWLightCandidate>& out_candidates)
+{
+    LLVector3 cam_pos;
+    LLVector3 focus_pos;
+    LLVector3 mid_pos;
+    computeHWLightReferencePoints(cam, cam_pos, focus_pos, mid_pos);
+
+    out_candidates.clear();
+    out_candidates.reserve(nearby_lights.size());
+
+    const F32 radius_scale = LLPipeline::sRenderDeferred ? 1.5f : 1.0f;
+
+    for (auto iter = nearby_lights.begin(); iter != nearby_lights.end(); ++iter)
+    {
+        LLDrawable* drawable = iter->drawable;
+        LLVOVolume* light = drawable->getVOVolume();
+        if (!light)
+        {
+            continue;
+        }
+
+        if (light->isAttachment() && !LLPipeline::sRenderAttachedLights)
+        {
+            continue;
+        }
+
+        // Send linear light color to shader
+        LLColor4 light_color = light->getLightLinearColor() * light_scale;
+        light_color.mV[3] = 0.0f;
+
+        F32 fade = iter->fade;
+        if (fade < LIGHT_FADE_TIME)
+        {
+            // Fade in/out light
+            if (fade >= 0.f)
+            {
+                fade = fade / LIGHT_FADE_TIME;
+                const_cast<F32&>(iter->fade) += fade_step;
+            }
+            else
+            {
+                fade = 1.f + fade / LIGHT_FADE_TIME;
+                const_cast<F32&>(iter->fade) -= fade_step;
+            }
+            fade = llclamp(fade, 0.f, 1.f);
+            light_color *= fade;
+        }
+
+        if (light_color.magVecSquared() < 0.001f)
+        {
+            continue;
+        }
+
+        const F32 adjusted_radius = light->getLightRadius() * radius_scale;
+        if (adjusted_radius <= 0.001f)
+        {
+            continue;
+        }
+
+        const LLVector3 light_pos(light->getRenderPosition());
+
+        if (cam)
+        {
+            LLVector4a center;
+            center.load3(light_pos.mV);
+            LLVector4a sa;
+            sa.splat(adjusted_radius);
+            if (cam->AABBInFrustumNoFarClip(center, sa) == 0)
+            {
+                continue;
+            }
+        }
+
+        const F32 luma = 0.2126f * light_color.mV[0] + 0.7152f * light_color.mV[1] + 0.0722f * light_color.mV[2];
+        // Dampen luma influence so pulsing/flickering world lights cannot collapse in rank
+        // and swap other lights in/out of the forward light slots.
+        const F32 luma_weight = 0.25f + 0.75f * llclamp(luma, 0.f, 1.f);
+        const F32 fa = light->getLightFalloff(DEFERRED_LIGHT_FALLOFF) + 1.f;
+        const F32 inv_r = 1.f / adjusted_radius;
+        const F32 inv_fa = 1.f / llmax(fa, 0.001f);
+        const F32 r_sq = adjusted_radius * adjusted_radius;
+
+        F32 primary = evaluateHWLightPointContrib(light_pos, focus_pos, r_sq, inv_r, inv_fa, luma_weight) * 4.f
+            + evaluateHWLightPointContrib(light_pos, mid_pos, r_sq, inv_r, inv_fa, luma_weight) * 2.f
+            + evaluateHWLightPointContrib(light_pos, cam_pos, r_sq, inv_r, inv_fa, luma_weight);
+        if (light->isSelected())
+        {
+            primary += 1000.f;
+        }
+
+        const F32 d_focus = dist_vec(light_pos, focus_pos);
+        const F32 secondary = luma_weight * adjusted_radius / (llmax(d_focus - adjusted_radius, 0.f) + 1.f);
+
+        out_candidates.push_back({ drawable, light, light_color, light_pos, adjusted_radius, primary, secondary, light->getID() });
+    }
+}
+
+void applyHysteresisAndPruneSlots(
+    std::vector<HWLightSlotState>& slots,
+    std::vector<HWLightCandidate>& candidates,
+    F32 hysteresis)
+{
+    bool slot_seen[LL_NUM_LIGHT_UNITS] = {};
+    for (auto& cand : candidates)
+    {
+        for (size_t s = 0; s < slots.size(); ++s)
+        {
+            if (slots[s].id == cand.id)
+            {
+                slot_seen[s] = true;
+                if (!slots[s].evicting)
+                {
+                    cand.primary_score *= hysteresis;
+                    cand.secondary_score *= hysteresis;
+                }
+                break;
+            }
+        }
+    }
+
+    size_t write_idx = 0;
+    for (size_t s = 0; s < slots.size(); ++s)
+    {
+        if (slot_seen[s])
+        {
+            if (write_idx != s)
+            {
+                slots[write_idx] = slots[s];
+            }
+            ++write_idx;
+        }
+    }
+    slots.resize(write_idx);
+}
+
+void updateHWLightSlots(
+    std::vector<HWLightSlotState>& slots,
+    bool& slots_primed,
+    U32& last_frame,
+    std::vector<HWLightCandidate>& candidates,
+    S32 max_hw_lights)
+{
+    constexpr F32 SLOT_HYSTERESIS = 1.35f;
+    constexpr F32 SLOT_FADE_TIME = 0.25f;
+
+    const bool advance_slots = (last_frame != gFrameCount) || !slots_primed;
+    if (!advance_slots)
     {
         return;
     }
 
-    // This runs several times a frame (deferred, post deferred, lighting and probe passes),
-    // so only the first call of a frame moves the light fades forward
-    static U32 last_fade_frame = 0;
-    const F32 fade_step = last_fade_frame != gFrameCount ? gFrameIntervalSeconds.value() : 0.f;
-    last_fade_frame = gFrameCount;
+    const F32 slot_dt = (last_frame != gFrameCount)
+        ? llclamp(gFrameIntervalSeconds.value(), 0.f, 0.1f)
+        : 0.f;
+    last_frame = gFrameCount;
 
-    F32 light_scale = 1.f;
+    const size_t max_slots = static_cast<size_t>(max_hw_lights);
+    const size_t desired_count = llmin(candidates.size(), max_slots);
 
-    if (gCubeSnapshot)
-    { //darken local lights when probe ambiance is above 1
-        light_scale = mReflectionMapManager.mLightScale;
+    if (!slots_primed)
+    {
+        sortTopHWLightCandidates(candidates, desired_count);
+
+        slots.clear();
+        slots.reserve(static_cast<size_t>(LL_NUM_LIGHT_UNITS));
+        for (size_t d = 0; d < desired_count; ++d)
+        {
+            slots.push_back({ candidates[d].id, 1.f, false });
+        }
+        slots_primed = true;
+        return;
     }
 
+    // Apply hysteresis to currently active slots and prune vanished/off-frustum lights
+    applyHysteresisAndPruneSlots(slots, candidates, SLOT_HYSTERESIS);
+    sortTopHWLightCandidates(candidates, desired_count);
 
-    LLEnvironment& environment = LLEnvironment::instance();
-    LLSettingsSky::ptr_t psky = environment.getCurrentSky();
-
-    // Ambient
-    LLColor4 ambient = psky->getTotalAmbient();
-
-    gGL.setAmbientLightColor(ambient);
-
-    bool sun_up  = environment.getIsSunUp();
-    bool moon_up = environment.getIsMoonUp();
-
-    // Light 0 = Sun or Moon (All objects)
+    // Smoothly fade active slots in and evicted slots out before releasing their slot
+    const F32 fade_delta = slot_dt / SLOT_FADE_TIME;
+    size_t write_idx = 0;
+    for (size_t s = 0; s < slots.size(); ++s)
     {
-        LLVector4 sun_dir(environment.getSunDirection(), 0.0f);
-        LLVector4 moon_dir(environment.getMoonDirection(), 0.0f);
-
-        mSunDir.setVec(sun_dir);
-        mMoonDir.setVec(moon_dir);
-
-        mSunDiffuse.setVec(psky->getSunlightColor());
-        mMoonDiffuse.setVec(psky->getMoonlightColor());
-
-        F32 max_color = llmax(mSunDiffuse.mV[0], mSunDiffuse.mV[1], mSunDiffuse.mV[2]);
-        if (max_color > 1.f)
+        auto& slot = slots[s];
+        bool in_desired = false;
+        for (size_t d = 0; d < desired_count; ++d)
         {
-            mSunDiffuse *= 1.f/max_color;
-        }
-        mSunDiffuse.clamp();
-
-        max_color = llmax(mMoonDiffuse.mV[0], mMoonDiffuse.mV[1], mMoonDiffuse.mV[2]);
-        if (max_color > 1.f)
-        {
-            mMoonDiffuse *= 1.f/max_color;
-        }
-        mMoonDiffuse.clamp();
-
-        // prevent underlighting from having neither lightsource facing us
-        if (!sun_up && !moon_up)
-        {
-            mSunDiffuse.setVec(LLColor4(0.0, 0.0, 0.0, 1.0));
-            mMoonDiffuse.setVec(LLColor4(0.0, 0.0, 0.0, 1.0));
-            mSunDir.setVec(LLVector4(0.0, 1.0, 0.0, 0.0));
-            mMoonDir.setVec(LLVector4(0.0, 1.0, 0.0, 0.0));
-        }
-
-        LLVector4 light_dir = sun_up ? mSunDir : mMoonDir;
-
-        mHWLightColors[0] = sun_up ? mSunDiffuse : mMoonDiffuse;
-
-        LLLightState* light = gGL.getLight(0);
-        light->setPosition(light_dir);
-
-        light->setSunPrimary(sun_up);
-        light->setDiffuse(mHWLightColors[0]);
-        light->setDiffuseB(mMoonDiffuse);
-        light->setAmbient(psky->getTotalAmbient());
-        light->setSpecular(LLColor4::black);
-        light->setConstantAttenuation(1.f);
-        light->setLinearAttenuation(0.f);
-        light->setQuadraticAttenuation(0.f);
-        light->setSpotExponent(0.f);
-        light->setSpotCutoff(180.f);
-    }
-
-    // Light 1 = Backlight (for avatars)
-    // (set by enableLightsAvatar)
-
-    S32 cur_light = 2;
-
-    // Nearby lights = LIGHT 2..(LL_NUM_LIGHT_UNITS-1)
-
-    mLightMovingMask = 0;
-
-    static LLCachedControl<S32> local_light_count(gSavedSettings, "RenderLocalLightCount", 256);
-
-    if (local_light_count >= 1 && !mNearbyLights.empty())
-    {
-        const S32 max_hw_lights = llmin(static_cast<S32>(LL_NUM_LIGHT_UNITS) - 2, static_cast<S32>(local_light_count));
-
-        LLViewerCamera* cam = (!gCubeSnapshot && !sReflectionRender && LLViewerCamera::instanceExists())
-            ? LLViewerCamera::getInstance()
-            : nullptr;
-
-        LLVector3 cam_pos;
-        LLVector3 focus_pos;
-        LLVector3 mid_pos;
-        if (cam)
-        {
-            cam_pos = cam->getOrigin();
-            if (gAgent.getRegion() != nullptr && !gAgentCamera.cameraMouselook())
+            if (candidates[d].id == slot.id)
             {
-                focus_pos = gAgent.getPosAgentFromGlobal(gAgentCamera.getFocusGlobal());
+                in_desired = true;
+                break;
             }
-            else
-            {
-                focus_pos = cam_pos + cam->getAtAxis() * 3.0f;
-            }
-            LLVector3 cam_to_focus = focus_pos - cam_pos;
-            F32 focus_dist = cam_to_focus.length();
-            mid_pos = (focus_dist > 0.001f)
-                ? (cam_pos + cam_to_focus * (llmin(focus_dist * 0.5f, 4.0f) / focus_dist))
-                : cam_pos;
+        }
+
+        if (in_desired)
+        {
+            slot.evicting = false;
+            slot.fade = llmin(1.f, slot.fade + fade_delta);
         }
         else
         {
-            const glm::mat4& mv = gGL.getModelviewMatrix();
-            const glm::vec3 t(mv[3]);
-            cam_pos.set(
-                -glm::dot(glm::vec3(mv[0]), t),
-                -glm::dot(glm::vec3(mv[1]), t),
-                -glm::dot(glm::vec3(mv[2]), t));
-            focus_pos = cam_pos;
-            mid_pos = cam_pos;
+            slot.evicting = true;
+            slot.fade -= fade_delta;
         }
 
-        struct HWLightCandidate
+        if (slot.fade > 0.f)
         {
-            LLDrawable* drawable;
-            LLVOVolume* light;
-            LLColor4    color;
-            LLVector3   pos;
-            F32         adjusted_radius;
-            F32         primary_score;
-            F32         secondary_score;
-            LLUUID      id;
-        };
-
-        static std::vector<HWLightCandidate> sHWLightCandidates;
-        sHWLightCandidates.clear();
-        sHWLightCandidates.reserve(mNearbyLights.size());
-
-        const F32 radius_scale = sRenderDeferred ? 1.5f : 1.0f;
-
-        for (light_set_t::iterator iter = mNearbyLights.begin();
-             iter != mNearbyLights.end(); ++iter)
-        {
-            LLDrawable* drawable = iter->drawable;
-            LLVOVolume* light = drawable->getVOVolume();
-            if (!light)
+            if (write_idx != s)
             {
-                continue;
+                slots[write_idx] = slot;
             }
-
-            if (light->isAttachment() && !sRenderAttachedLights)
-            {
-                continue;
-            }
-
-            //send linear light color to shader
-            LLColor4 light_color = light->getLightLinearColor() * light_scale;
-            light_color.mV[3] = 0.0f;
-
-            F32 fade = iter->fade;
-            if (fade < LIGHT_FADE_TIME)
-            {
-                // fade in/out light
-                if (fade >= 0.f)
-                {
-                    fade = fade / LIGHT_FADE_TIME;
-                    ((Light*) (&(*iter)))->fade += fade_step;
-                }
-                else
-                {
-                    fade = 1.f + fade / LIGHT_FADE_TIME;
-                    ((Light*) (&(*iter)))->fade -= fade_step;
-                }
-                fade = llclamp(fade, 0.f, 1.f);
-                light_color *= fade;
-            }
-
-            if (light_color.magVecSquared() < 0.001f)
-            {
-                continue;
-            }
-
-            const F32 adjusted_radius = light->getLightRadius() * radius_scale;
-            if (adjusted_radius <= 0.001f)
-            {
-                continue;
-            }
-
-            const LLVector3 light_pos(light->getRenderPosition());
-
-            if (cam)
-            {
-                LLVector4a center;
-                center.load3(light_pos.mV);
-                LLVector4a sa;
-                sa.splat(adjusted_radius);
-                if (cam->AABBInFrustumNoFarClip(center, sa) == 0)
-                {
-                    continue;
-                }
-            }
-
-            const F32 luma = 0.2126f * light_color.mV[0] + 0.7152f * light_color.mV[1] + 0.0722f * light_color.mV[2];
-            const F32 fa = light->getLightFalloff(DEFERRED_LIGHT_FALLOFF) + 1.f;
-            const F32 inv_r = 1.f / adjusted_radius;
-            const F32 inv_fa = 1.f / llmax(fa, 0.001f);
-            const F32 r_sq = adjusted_radius * adjusted_radius;
-
-            auto point_contrib = [&](const LLVector3& p) -> F32 {
-                const F32 d_sq = dist_vec_squared(light_pos, p);
-                if (d_sq >= r_sq)
-                {
-                    return 0.f;
-                }
-                const F32 norm_d = sqrtf(d_sq) * inv_r;
-                const F32 atten = llclamp((1.f - norm_d) * inv_fa, 0.f, 1.f);
-                return (atten * atten) * luma;
-            };
-
-            F32 primary = point_contrib(focus_pos) * 4.f
-                + point_contrib(mid_pos) * 2.f
-                + point_contrib(cam_pos);
-            if (light->isSelected())
-            {
-                primary += 1000.f;
-            }
-            if (drawable->isState(LLDrawable::ACTIVE))
-            {
-                primary *= 1.1f;
-            }
-
-            const F32 d_focus = dist_vec(light_pos, focus_pos);
-            const F32 secondary = luma * adjusted_radius / (llmax(d_focus - adjusted_radius, 0.f) + 1.f);
-
-            sHWLightCandidates.push_back({ drawable, light, light_color, light_pos, adjusted_radius, primary, secondary, light->getID() });
-        }
-
-        const size_t emit_count = llmin(sHWLightCandidates.size(), static_cast<size_t>(max_hw_lights));
-        auto cmp_candidates = [](const HWLightCandidate& a, const HWLightCandidate& b) -> bool {
-            if (a.primary_score != b.primary_score)
-            {
-                return a.primary_score > b.primary_score;
-            }
-            if (a.secondary_score != b.secondary_score)
-            {
-                return a.secondary_score > b.secondary_score;
-            }
-            return a.id < b.id;
-        };
-
-        if (sHWLightCandidates.size() > emit_count)
-        {
-            std::partial_sort(sHWLightCandidates.begin(), sHWLightCandidates.begin() + emit_count, sHWLightCandidates.end(), cmp_candidates);
-        }
-        else if (emit_count > 1)
-        {
-            std::sort(sHWLightCandidates.begin(), sHWLightCandidates.end(), cmp_candidates);
-        }
-
-        for (size_t idx = 0; idx < emit_count; ++idx)
-        {
-            const HWLightCandidate& cand = sHWLightCandidates[idx];
-            LLDrawable* drawable = cand.drawable;
-            LLVOVolume* light = cand.light;
-
-            if (drawable->isState(LLDrawable::ACTIVE))
-            {
-                mLightMovingMask |= (1u << cur_light);
-            }
-
-            const LLVector4 light_pos_gl(cand.pos, 1.0f);
-            const F32 adjusted_radius = cand.adjusted_radius;
-            const F32 x = (3.f * (1.f + (light->getLightFalloff() * 2.0f)));  // why this magic?  probably trying to match a historic behavior.
-            const F32 linatten = x / adjusted_radius;                         // % of brightness at radius
-
-            mHWLightColors[cur_light] = cand.color;
-            LLLightState* light_state = gGL.getLight(cur_light);
-
-            light_state->setPosition(light_pos_gl);
-            light_state->setDiffuse(cand.color);
-            light_state->setAmbient(LLColor4::black);
-            light_state->setConstantAttenuation(0.f);
-            light_state->setSize(light->getLightRadius() * 1.5f);
-            light_state->setFalloff(light->getLightFalloff(DEFERRED_LIGHT_FALLOFF));
-
-            if (sRenderDeferred)
-            {
-                light_state->setLinearAttenuation(linatten);
-                light_state->setQuadraticAttenuation(light->getLightFalloff(DEFERRED_LIGHT_FALLOFF) + 1.f); // get falloff to match for forward deferred rendering lights
-            }
-            else
-            {
-                light_state->setLinearAttenuation(linatten);
-                light_state->setQuadraticAttenuation(0.f);
-            }
-
-            if (light->isLightSpotlight() // directional (spot-)light
-                && (LLPipeline::sRenderDeferred || RenderSpotLightsInNondeferred)) // these are only rendered as GL spotlights if we're in deferred rendering mode *or* the setting forces them on
-            {
-                LLQuaternion quat = light->getRenderRotation();
-                LLVector3 at_axis(0,0,-1); // this matches deferred rendering's object light direction
-                at_axis *= quat;
-
-                light_state->setSpotDirection(at_axis);
-                light_state->setSpotCutoff(90.f);
-                light_state->setSpotExponent(2.f);
-
-                LLVector3 spotParams = light->getSpotLightParams();
-
-                const LLColor4 specular(0.f, 0.f, 0.f, spotParams[2]);
-                light_state->setSpecular(specular);
-            }
-            else // omnidirectional (point) light
-            {
-                light_state->setSpotExponent(0.f);
-                light_state->setSpotCutoff(180.f);
-
-                // we use specular.z = 1.0 as a cheap hack for the shaders to know that this is omnidirectional rather than a spotlight
-                const LLColor4 specular(0.f, 0.f, 1.f, 0.f);
-                light_state->setSpecular(specular);
-            }
-            cur_light++;
-            if (cur_light >= static_cast<S32>(LL_NUM_LIGHT_UNITS))
-            {
-                break; // safety
-            }
+            ++write_idx;
         }
     }
-    for ( ; cur_light < static_cast<S32>(LL_NUM_LIGHT_UNITS) ; cur_light++)
+    slots.resize(write_idx);
+
+    if (slots.size() > max_slots)
     {
-        mHWLightColors[cur_light] = LLColor4::black;
+        std::stable_sort(slots.begin(), slots.end(), compareHWLightSlotRetention);
+        slots.resize(max_slots);
+    }
+
+    // Promote highest-ranked desired lights into any available slots with smooth fade-in
+    for (size_t d = 0; d < desired_count && slots.size() < max_slots; ++d)
+    {
+        const LLUUID& cand_id = candidates[d].id;
+        bool already_slotted = false;
+        for (const auto& slot : slots)
+        {
+            if (slot.id == cand_id)
+            {
+                already_slotted = true;
+                break;
+            }
+        }
+        if (!already_slotted)
+        {
+            slots.push_back({ cand_id, llclamp(fade_delta, 0.02f, 1.f), false });
+        }
+    }
+}
+
+void emitHWLight(
+    const HWLightCandidate& cand,
+    F32 slot_fade,
+    S32& cur_light,
+    LLColor4* hw_light_colors,
+    U32& light_moving_mask)
+{
+    if (cur_light >= static_cast<S32>(LL_NUM_LIGHT_UNITS))
+    {
+        return;
+    }
+
+    LLColor4 emit_color = cand.color * slot_fade;
+    emit_color.mV[3] = 0.0f;
+    // Forward alpha shaders break out of the light loop on zero RGB; never emit a black slot
+    if (emit_color.magVecSquared() < 0.0001f)
+    {
+        return;
+    }
+
+    LLDrawable* drawable = cand.drawable;
+    LLVOVolume* light = cand.light;
+
+    if (drawable->isState(LLDrawable::ACTIVE))
+    {
+        light_moving_mask |= (1u << cur_light);
+    }
+
+    const LLVector4 light_pos_gl(cand.pos, 1.0f);
+    const F32 adjusted_radius = cand.adjusted_radius;
+    const F32 x = (3.f * (1.f + (light->getLightFalloff() * 2.0f)));  // why this magic?  probably trying to match a historic behavior.
+    const F32 linatten = x / adjusted_radius;                         // % of brightness at radius
+
+    hw_light_colors[cur_light] = emit_color;
+    LLLightState* light_state = gGL.getLight(cur_light);
+
+    light_state->setPosition(light_pos_gl);
+    light_state->setDiffuse(emit_color);
+    light_state->setAmbient(LLColor4::black);
+    light_state->setConstantAttenuation(0.f);
+    light_state->setSize(light->getLightRadius() * 1.5f);
+    light_state->setFalloff(light->getLightFalloff(DEFERRED_LIGHT_FALLOFF));
+
+    if (LLPipeline::sRenderDeferred)
+    {
+        light_state->setLinearAttenuation(linatten);
+        light_state->setQuadraticAttenuation(light->getLightFalloff(DEFERRED_LIGHT_FALLOFF) + 1.f); // get falloff to match for forward deferred rendering lights
+    }
+    else
+    {
+        light_state->setLinearAttenuation(linatten);
+        light_state->setQuadraticAttenuation(0.f);
+    }
+
+    if (light->isLightSpotlight() // directional (spot-)light
+        && (LLPipeline::sRenderDeferred || LLPipeline::RenderSpotLightsInNondeferred)) // these are only rendered as GL spotlights if we're in deferred rendering mode *or* the setting forces them on
+    {
+        LLQuaternion quat = light->getRenderRotation();
+        LLVector3 at_axis(0, 0, -1); // this matches deferred rendering's object light direction
+        at_axis *= quat;
+
+        light_state->setSpotDirection(at_axis);
+        light_state->setSpotCutoff(90.f);
+        light_state->setSpotExponent(2.f);
+
+        LLVector3 spotParams = light->getSpotLightParams();
+
+        const LLColor4 specular(0.f, 0.f, 0.f, spotParams[2]);
+        light_state->setSpecular(specular);
+    }
+    else // omnidirectional (point) light
+    {
+        light_state->setSpotExponent(0.f);
+        light_state->setSpotCutoff(180.f);
+
+        // we use specular.z = 1.0 as a cheap hack for the shaders to know that this is omnidirectional rather than a spotlight
+        const LLColor4 specular(0.f, 0.f, 1.f, 0.f);
+        light_state->setSpecular(specular);
+    }
+    cur_light++;
+}
+
+void clearUnusedHWLights(S32 cur_light, LLColor4* hw_light_colors, U32& light_mask)
+{
+    for ( ; cur_light < static_cast<S32>(LL_NUM_LIGHT_UNITS); ++cur_light)
+    {
+        hw_light_colors[cur_light] = LLColor4::black;
         LLLightState* light = gGL.getLight(cur_light);
         light->setSunPrimary(true);
         light->setDiffuse(LLColor4::black);
@@ -7731,7 +7451,93 @@ void LLPipeline::setupHWLights()
     {
         gGL.getLight(i)->disable();
     }
-    mLightMask = 0;
+    light_mask = 0;
+}
+}
+
+void LLPipeline::setupHWLights()
+{
+    LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL;
+    assertInitialized();
+
+    if (LLPipeline::sRenderingHUDs)
+    {
+        return;
+    }
+
+    // This runs several times a frame (deferred, post deferred, lighting and probe passes),
+    // so only the first call of a frame moves the light fades forward
+    static U32 last_fade_frame = 0;
+    const F32 fade_step = last_fade_frame != gFrameCount ? gFrameIntervalSeconds.value() : 0.f;
+    last_fade_frame = gFrameCount;
+
+    F32 light_scale = 1.f;
+    if (gCubeSnapshot)
+    { // darken local lights when probe ambiance is above 1
+        light_scale = mReflectionMapManager.mLightScale;
+    }
+
+    LLEnvironment& environment = LLEnvironment::instance();
+    LLSettingsSky::ptr_t psky = environment.getCurrentSky();
+    setupPrimarySkyLight(*this, mHWLightColors[0], environment, psky);
+
+    // Light 1 = Backlight (for avatars)
+    // (set by enableLightsAvatar)
+    // Nearby lights = LIGHT 2..(LL_NUM_LIGHT_UNITS-1)
+    S32 cur_light = 2;
+    mLightMovingMask = 0;
+
+    static LLCachedControl<S32> local_light_count(gSavedSettings, "RenderLocalLightCount", 256);
+    static std::vector<HWLightSlotState> sHWLightSlots;
+    static U32 sHWLightSlotLastFrame = 0;
+    static bool sHWLightSlotsPrimed = false;
+    static std::vector<HWLightCandidate> sHWLightCandidates;
+
+    const bool is_main_camera = (!gCubeSnapshot && !sReflectionRender);
+
+    if (local_light_count >= 1 && !mNearbyLights.empty())
+    {
+        const S32 max_hw_lights = llmin(static_cast<S32>(LL_NUM_LIGHT_UNITS) - 2, static_cast<S32>(local_light_count));
+        LLViewerCamera* cam = (is_main_camera && LLViewerCamera::instanceExists())
+            ? LLViewerCamera::getInstance()
+            : nullptr;
+
+        collectHWLightCandidates(mNearbyLights, light_scale, fade_step, cam, sHWLightCandidates);
+
+        if (is_main_camera)
+        {
+            updateHWLightSlots(sHWLightSlots, sHWLightSlotsPrimed, sHWLightSlotLastFrame, sHWLightCandidates, max_hw_lights);
+
+            for (const auto& slot : sHWLightSlots)
+            {
+                for (const auto& cand : sHWLightCandidates)
+                {
+                    if (cand.id == slot.id)
+                    {
+                        emitHWLight(cand, slot.fade, cur_light, mHWLightColors, mLightMovingMask);
+                        break;
+                    }
+                }
+            }
+        }
+        else
+        {
+            const size_t emit_count = llmin(sHWLightCandidates.size(), static_cast<size_t>(max_hw_lights));
+            sortTopHWLightCandidates(sHWLightCandidates, emit_count);
+
+            for (size_t idx = 0; idx < emit_count; ++idx)
+            {
+                emitHWLight(sHWLightCandidates[idx], 1.f, cur_light, mHWLightColors, mLightMovingMask);
+            }
+        }
+    }
+    else if (is_main_camera)
+    {
+        sHWLightSlots.clear();
+        sHWLightSlotsPrimed = false;
+    }
+
+    clearUnusedHWLights(cur_light, mHWLightColors, mLightMask);
 }
 
 void LLPipeline::enableLights(U32 mask)
@@ -8319,7 +8125,7 @@ LLVOPartGroup* LLPipeline::lineSegmentIntersectParticle(const LLVector4a& start,
 
     LLVector4a position;
 
-    LLDrawable* drawable = NULL;
+    LLDrawable* drawable = nullptr;
 
     for (LLWorld::region_list_t::const_iterator iter = LLWorld::getInstance()->getRegionList().begin();
             iter != LLWorld::getInstance()->getRegionList().end(); ++iter)
@@ -8329,7 +8135,7 @@ LLVOPartGroup* LLPipeline::lineSegmentIntersectParticle(const LLVector4a& start,
         LLSpatialPartition* part = region->getSpatialPartition(LLViewerRegion::PARTITION_PARTICLE);
         if (part && hasRenderType(part->mDrawableType))
         {
-            LLDrawable* hit = part->lineSegmentIntersect(start, local_end, true, false, true, false, face_hit, &position, NULL, NULL, NULL);
+            LLDrawable* hit = part->lineSegmentIntersect(start, local_end, true, false, true, false, face_hit, &position, nullptr, nullptr, nullptr);
             if (hit)
             {
                 drawable = hit;
@@ -8338,7 +8144,7 @@ LLVOPartGroup* LLPipeline::lineSegmentIntersectParticle(const LLVector4a& start,
         }
     }
 
-    LLVOPartGroup* ret = NULL;
+    LLVOPartGroup* ret = nullptr;
     if (drawable)
     {
         //make sure we're returning an LLVOPartGroup
@@ -8368,7 +8174,7 @@ LLViewerObject* LLPipeline::lineSegmentIntersectInWorld(const LLVector4a& start,
                                                         LLVector4a* tangent             // return the surface tangent at the intersection point
     )
 {
-    LLDrawable* drawable = NULL;
+    LLDrawable* drawable = nullptr;
 
     LLVector4a local_end = end;
 
@@ -8527,7 +8333,7 @@ LLViewerObject* LLPipeline::lineSegmentIntersectInWorld(const LLVector4a& start,
         *intersection = position;
     }
 
-    return drawable ? drawable->getVObj().get() : NULL;
+    return drawable ? drawable->getVObj().get() : nullptr;
 }
 
 LLViewerObject* LLPipeline::lineSegmentIntersectInHUD(const LLVector4a& start, const LLVector4a& end,
@@ -8539,7 +8345,7 @@ LLViewerObject* LLPipeline::lineSegmentIntersectInHUD(const LLVector4a& start, c
                                                       LLVector4a* tangent               // return the surface tangent at the intersection point
     )
 {
-    LLDrawable* drawable = NULL;
+    LLDrawable* drawable = nullptr;
 
     for (LLWorld::region_list_t::const_iterator iter = LLWorld::getInstance()->getRegionList().begin();
             iter != LLWorld::getInstance()->getRegionList().end(); ++iter)
@@ -8568,7 +8374,7 @@ LLViewerObject* LLPipeline::lineSegmentIntersectInHUD(const LLVector4a& start, c
             toggleRenderType(LLPipeline::RENDER_TYPE_HUD);
         }
     }
-    return drawable ? drawable->getVObj().get() : NULL;
+    return drawable ? drawable->getVObj().get() : nullptr;
 }
 
 LLSpatialPartition* LLPipeline::getSpatialPartition(LLViewerObject* vobj)
@@ -8581,7 +8387,7 @@ LLSpatialPartition* LLPipeline::getSpatialPartition(LLViewerObject* vobj)
             return region->getSpatialPartition(vobj->getPartitionType());
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 void LLPipeline::resetVertexBuffers(LLDrawable* drawable)
@@ -8605,7 +8411,7 @@ void LLPipeline::renderObjects(U32 type, bool texture, bool batch_texture, bool 
 {
     assertInitialized();
     gGL.loadMatrix(gGLModelView);
-    gGLLastMatrix = NULL;
+    gGLLastMatrix = nullptr;
 
     if (rigged)
     {
@@ -8617,14 +8423,14 @@ void LLPipeline::renderObjects(U32 type, bool texture, bool batch_texture, bool 
     }
 
     gGL.loadMatrix(gGLModelView);
-    gGLLastMatrix = NULL;
+    gGLLastMatrix = nullptr;
 }
 
 void LLPipeline::renderGLTFObjects(U32 type, bool texture, bool rigged)
 {
     assertInitialized();
     gGL.loadMatrix(gGLModelView);
-    gGLLastMatrix = NULL;
+    gGLLastMatrix = nullptr;
 
     if (rigged)
     {
@@ -8636,7 +8442,7 @@ void LLPipeline::renderGLTFObjects(U32 type, bool texture, bool rigged)
     }
 
     gGL.loadMatrix(gGLModelView);
-    gGLLastMatrix = NULL;
+    gGLLastMatrix = nullptr;
 
     if (!rigged)
     {
@@ -8648,81 +8454,227 @@ void LLPipeline::renderGLTFObjects(U32 type, bool texture, bool rigged)
     }
 }
 
-// Currently only used for shadows -Cosmic,2023-04-19
-void LLPipeline::renderAlphaObjects(bool rigged)
+namespace
 {
-    LL_PROFILE_ZONE_SCOPED_CATEGORY_PIPELINE;
-    assertInitialized();
-    gGL.loadMatrix(gGLModelView);
-    gGLLastMatrix = NULL;
-    S32 sun_up = LLEnvironment::instance().getIsSunUp() ? 1 : 0;
-    U32 target_width = LLRenderTarget::sCurResX;
-    U32 type = LLRenderPass::PASS_ALPHA;
-    // for gDeferredShadowAlphaMaskProgram
+struct ShadowAlphaKey
+{
+    U8 is_gltf;
+    uintptr_t avatar;
+    uintptr_t skin;
+    uintptr_t tex;
+    uintptr_t vb;
+    uintptr_t mat;
+    U32 offset;
+    LLDrawInfo* info;
+};
+
+struct MegaShadowAlphaDraw
+{
+    uintptr_t tex;
+    S32 baseVertex;
+    U32 firstIndex;
+    U32 count;
+    U32 baseInstance;
+};
+
+struct MegaShadowAlphaBucket
+{
+    const LLMatrix4* modelMat = nullptr;
+    std::vector<LLVertexBuffer::DrawElementsIndirectCommand> cmds;
+    std::vector<LLVertexBuffer::RiggedDrawData> data;
+};
+
+struct MegaRiggedPaletteCache
+{
     const LLVOAvatar* lastAvatar = nullptr;
     U64 lastMeshId = 0;
-    bool skipLastSkin;
-    // for gDeferredShadowGLTFAlphaBlendProgram
-    const LLVOAvatar* lastAvatarGLTF = nullptr;
-    U64 lastMeshIdGLTF = 0;
-    bool skipLastSkinGLTF;
-    auto* begin = gPipeline.beginRenderMap(type);
-    auto* end = gPipeline.endRenderMap(type);
+    bool lastValid = false;
+    U32 lastBaseInst = 0u;
+};
 
-    struct ShadowAlphaKey
-    {
-        U8 is_gltf;
-        uintptr_t avatar;
-        uintptr_t skin;
-        uintptr_t tex;
-        uintptr_t vb;
-        uintptr_t mat;
-        U32 offset;
-        LLDrawInfo* info;
-    };
-    static std::vector<ShadowAlphaKey> sShadowAlphaKeys;
-    sShadowAlphaKeys.clear();
+bool compareMegaShadowAlphaDraws(const MegaShadowAlphaDraw& a, const MegaShadowAlphaDraw& b)
+{
+    if (a.tex != b.tex) return a.tex < b.tex;
+    if (a.baseVertex != b.baseVertex) return a.baseVertex < b.baseVertex;
+    return a.firstIndex < b.firstIndex;
+}
 
-    struct MegaShadowAlphaDraw
+bool compareShadowAlphaKeys(const ShadowAlphaKey& a, const ShadowAlphaKey& b)
+{
+    if (a.is_gltf != b.is_gltf) return a.is_gltf < b.is_gltf;
+    if (a.avatar != b.avatar) return a.avatar < b.avatar;
+    if (a.skin != b.skin) return a.skin < b.skin;
+    if (a.tex != b.tex) return a.tex < b.tex;
+    if (a.vb != b.vb) return a.vb < b.vb;
+    if (a.mat != b.mat) return a.mat < b.mat;
+    return a.offset < b.offset;
+}
+
+void resolveMegaRiggedBaseInstance(
+    LLDrawInfo* pparams,
+    MegaRiggedPaletteCache& cache,
+    bool& out_valid,
+    U32& out_base_inst)
+{
+    if (pparams->mAvatar != cache.lastAvatar || pparams->mSkinInfo->mHash != cache.lastMeshId)
     {
-        uintptr_t tex;
-        S32 baseVertex;
-        U32 firstIndex;
-        U32 count;
-        U32 baseInstance;
-    };
-    struct MegaShadowAlphaBucket
+        const LLVOAvatar::MatrixPaletteCache& mpc = pparams->mAvatar->updateSkinInfoMatrixPalette(pparams->mSkinInfo);
+        cache.lastAvatar = pparams->mAvatar;
+        cache.lastMeshId = pparams->mSkinInfo->mHash;
+        cache.lastValid = (mpc.mJointCount > 0 && mpc.mUboOffset != 0xFFFFFFFFu);
+        cache.lastBaseInst = cache.lastValid ? LLVOAvatar::getBoneBaseInstance(mpc) : 0u;
+    }
+    out_valid = cache.lastValid;
+    out_base_inst = cache.lastBaseInst;
+}
+
+MegaShadowAlphaBucket& getOrCreateMegaAlphaBucket(
+    std::vector<MegaShadowAlphaBucket>& buckets,
+    size_t& active_buckets,
+    const LLMatrix4* model_mat)
+{
+    for (size_t b = 0; b < active_buckets; ++b)
     {
-        const LLMatrix4* modelMat = nullptr;
-        std::vector<LLVertexBuffer::DrawElementsIndirectCommand> cmds;
-        std::vector<LLVertexBuffer::RiggedDrawData> data;
-    };
-    static std::vector<MegaShadowAlphaDraw> sMegaShadowAlpha;
-    static std::vector<MegaShadowAlphaBucket> sMegaAlphaBuckets;
-    size_t activeAlphaBuckets = 0;
-    sMegaShadowAlpha.clear();
-    auto getAlphaBucket = [&](const LLMatrix4* m) -> MegaShadowAlphaBucket& {
-        for (size_t b = 0; b < activeAlphaBuckets; ++b)
+        if (buckets[b].modelMat == model_mat)
         {
-            if (sMegaAlphaBuckets[b].modelMat == m) return sMegaAlphaBuckets[b];
+            return buckets[b];
         }
-        if (activeAlphaBuckets == sMegaAlphaBuckets.size()) sMegaAlphaBuckets.emplace_back();
-        auto& nb = sMegaAlphaBuckets[activeAlphaBuckets++];
-        nb.modelMat = m;
-        nb.cmds.clear();
-        nb.data.clear();
-        return nb;
-    };
-    const LLVertexBuffer::eMegaArenaKind mega_kind = rigged ? LLVertexBuffer::MEGA_RIGGED : LLVertexBuffer::MEGA_STATIC;
-    const bool use_mega_ssbo = gGLManager.mHasRiggedSSBO && glMultiDrawElementsIndirect
-        && (rigged ? LLVertexBuffer::isMegaArenaActive() : LLVertexBuffer::isStaticMegaArenaActive());
-    const LLGLSLShader* alpha_shader = rigged ? gDeferredShadowAlphaMaskProgram.mRiggedVariant : &gDeferredShadowAlphaMaskProgram;
-    const bool use_mega_bindless = use_mega_ssbo && gGLManager.mHasBindlessTexture
-        && alpha_shader && alpha_shader->mHasRiggedBindless;
-    const LLVOAvatar* megaLastAvatar = nullptr;
-    U64 megaLastMeshId = 0;
-    bool megaLastValid = false;
-    U32 megaLastBaseInst = 0u;
+    }
+    if (active_buckets == buckets.size())
+    {
+        buckets.emplace_back();
+    }
+    auto& nb = buckets[active_buckets++];
+    nb.modelMat = model_mat;
+    nb.cmds.clear();
+    nb.data.clear();
+    return nb;
+}
+
+bool tryEnqueueBindlessMegaAlphaDraw(
+    LLDrawInfo* pparams,
+    LLVertexBuffer* vb,
+    bool rigged,
+    MegaRiggedPaletteCache& palette_cache,
+    std::vector<MegaShadowAlphaBucket>& buckets,
+    size_t& active_buckets)
+{
+    LLTexture* tex = pparams->mTexture.get();
+    if (!tex)
+    {
+        tex = LLViewerFetchedTexture::sWhiteImagep.get();
+    }
+    LLImageGL* gl_tex = tex ? tex->getGLTexture() : nullptr;
+    U64 dh = 0;
+    if (gl_tex && gl_tex->getTexName() != 0 && gl_tex->getTarget() == LLTexUnit::TT_TEXTURE)
+    {
+        tex->setActive();
+        dh = gl_tex->getBindlessHandle();
+    }
+    if (dh == 0)
+    {
+        return false;
+    }
+
+    bool draw_valid = true;
+    U32 base_inst = 0u;
+    if (rigged)
+    {
+        if (LLVertexBuffer::isRiggedPreSkinActive())
+        {
+            draw_valid = vb->isPreSkinnedThisFrame(gFrameCount);
+            base_inst = 0xFFFFFFFFu;
+        }
+        else
+        {
+            resolveMegaRiggedBaseInstance(pparams, palette_cache, draw_valid, base_inst);
+        }
+    }
+
+    if (draw_valid)
+    {
+        if (vb->isMapped())
+        {
+            vb->unmapBuffer();
+        }
+        const U32 dlo = static_cast<U32>(dh & 0xFFFFFFFFull);
+        const U32 dhi = static_cast<U32>(dh >> 32);
+        const U32 first_idx = vb->getMegaFirstIndex() + pparams->mOffset;
+        const S32 base_vert = vb->getMegaBaseVertex();
+        auto& bucket = getOrCreateMegaAlphaBucket(buckets, active_buckets, rigged ? nullptr : pparams->mModelMatrix);
+        bool merged = false;
+        if (!bucket.cmds.empty())
+        {
+            auto& prev_c = bucket.cmds.back();
+            const auto& prev_d = bucket.data.back();
+            if (prev_c.baseVertex == base_vert
+                && prev_c.baseInstance == base_inst
+                && prev_c.firstIndex + prev_c.count == first_idx
+                && prev_d.diffuseLo == dlo
+                && prev_d.diffuseHi == dhi)
+            {
+                prev_c.count += pparams->mCount;
+                merged = true;
+            }
+        }
+        if (!merged)
+        {
+            bucket.cmds.push_back({ pparams->mCount, 1u, first_idx, base_vert, base_inst });
+            LLVertexBuffer::RiggedDrawData dd{};
+            dd.diffuseLo = dlo;
+            dd.diffuseHi = dhi;
+            dd.params[0] = ALPHA_BLEND_CUTOFF;
+            bucket.data.push_back(dd);
+        }
+    }
+    return true;
+}
+
+void enqueueSortedMegaAlphaDraw(
+    LLDrawInfo* pparams,
+    LLVertexBuffer* vb,
+    bool rigged,
+    MegaRiggedPaletteCache& palette_cache,
+    std::vector<MegaShadowAlphaDraw>& draws)
+{
+    bool draw_valid = true;
+    U32 base_inst = 0u;
+    if (rigged)
+    {
+        resolveMegaRiggedBaseInstance(pparams, palette_cache, draw_valid, base_inst);
+    }
+    if (draw_valid)
+    {
+        if (vb->isMapped())
+        {
+            vb->unmapBuffer();
+        }
+        draws.push_back({
+            reinterpret_cast<uintptr_t>(pparams->mTexture.get()),
+            vb->getMegaBaseVertex(),
+            vb->getMegaFirstIndex() + pparams->mOffset,
+            pparams->mCount,
+            base_inst
+        });
+    }
+}
+
+void collectAlphaShadowDraws(
+    LLCullResult::drawinfo_iterator begin,
+    LLCullResult::drawinfo_iterator end,
+    bool rigged,
+    bool use_mega_ssbo,
+    bool use_mega_bindless,
+    std::vector<ShadowAlphaKey>& out_keys,
+    std::vector<MegaShadowAlphaDraw>& out_mega_draws,
+    std::vector<MegaShadowAlphaBucket>& out_buckets,
+    size_t& out_active_buckets)
+{
+    out_keys.clear();
+    out_mega_draws.clear();
+    out_active_buckets = 0;
+
+    MegaRiggedPaletteCache palette_cache;
 
     for (LLCullResult::drawinfo_iterator i = begin; i != end; )
     {
@@ -8743,114 +8695,18 @@ void LLPipeline::renderAlphaObjects(bool rigged)
         {
             if (use_mega_bindless)
             {
-                LLTexture* tex = pparams->mTexture.get();
-                if (!tex) tex = LLViewerFetchedTexture::sWhiteImagep.get();
-                LLImageGL* gl_tex = tex ? tex->getGLTexture() : nullptr;
-                U64 dh = 0;
-                if (gl_tex && gl_tex->getTexName() != 0 && gl_tex->getTarget() == LLTexUnit::TT_TEXTURE)
+                if (tryEnqueueBindlessMegaAlphaDraw(pparams, vb, rigged, palette_cache, out_buckets, out_active_buckets))
                 {
-                    tex->setActive();
-                    dh = gl_tex->getBindlessHandle();
-                }
-                if (dh != 0)
-                {
-                    bool draw_valid = true;
-                    U32 base_inst = 0u;
-                    if (rigged)
-                    {
-                        if (LLVertexBuffer::isRiggedPreSkinActive())
-                        {
-                            draw_valid = vb->isPreSkinnedThisFrame(gFrameCount);
-                            base_inst = 0xFFFFFFFFu;
-                        }
-                        else
-                        {
-                            if (pparams->mAvatar != megaLastAvatar || pparams->mSkinInfo->mHash != megaLastMeshId)
-                            {
-                                const LLVOAvatar::MatrixPaletteCache& mpc = pparams->mAvatar->updateSkinInfoMatrixPalette(pparams->mSkinInfo);
-                                megaLastAvatar = pparams->mAvatar;
-                                megaLastMeshId = pparams->mSkinInfo->mHash;
-                                megaLastValid = (mpc.mJointCount > 0 && mpc.mUboOffset != 0xFFFFFFFFu);
-                                megaLastBaseInst = megaLastValid ? LLVOAvatar::getBoneBaseInstance(mpc) : 0u;
-                            }
-                            draw_valid = megaLastValid;
-                            base_inst = megaLastBaseInst;
-                        }
-                    }
-                    if (draw_valid)
-                    {
-                        if (vb->isMapped())
-                        {
-                            vb->unmapBuffer();
-                        }
-                        const U32 dlo = static_cast<U32>(dh & 0xFFFFFFFFull);
-                        const U32 dhi = static_cast<U32>(dh >> 32);
-                        const U32 first_idx = vb->getMegaFirstIndex() + pparams->mOffset;
-                        const S32 base_vert = vb->getMegaBaseVertex();
-                        auto& bucket = getAlphaBucket(rigged ? nullptr : pparams->mModelMatrix);
-                        bool merged = false;
-                        if (!bucket.cmds.empty())
-                        {
-                            auto& prev_c = bucket.cmds.back();
-                            const auto& prev_d = bucket.data.back();
-                            if (prev_c.baseVertex == base_vert
-                                && prev_c.baseInstance == base_inst
-                                && prev_c.firstIndex + prev_c.count == first_idx
-                                && prev_d.diffuseLo == dlo
-                                && prev_d.diffuseHi == dhi)
-                            {
-                                prev_c.count += pparams->mCount;
-                                merged = true;
-                            }
-                        }
-                        if (!merged)
-                        {
-                            bucket.cmds.push_back({ pparams->mCount, 1u, first_idx, base_vert, base_inst });
-                            LLVertexBuffer::RiggedDrawData dd{};
-                            dd.diffuseLo = dlo;
-                            dd.diffuseHi = dhi;
-                            dd.params[0] = ALPHA_BLEND_CUTOFF;
-                            bucket.data.push_back(dd);
-                        }
-                    }
                     continue;
                 }
             }
             else if (pparams->mModelMatrix == nullptr)
             {
-                bool draw_valid = true;
-                U32 base_inst = 0u;
-                if (rigged)
-                {
-                    if (pparams->mAvatar != megaLastAvatar || pparams->mSkinInfo->mHash != megaLastMeshId)
-                    {
-                        const LLVOAvatar::MatrixPaletteCache& mpc = pparams->mAvatar->updateSkinInfoMatrixPalette(pparams->mSkinInfo);
-                        megaLastAvatar = pparams->mAvatar;
-                        megaLastMeshId = pparams->mSkinInfo->mHash;
-                        megaLastValid = (mpc.mJointCount > 0 && mpc.mUboOffset != 0xFFFFFFFFu);
-                        megaLastBaseInst = megaLastValid ? LLVOAvatar::getBoneBaseInstance(mpc) : 0u;
-                    }
-                    draw_valid = megaLastValid;
-                    base_inst = megaLastBaseInst;
-                }
-                if (draw_valid)
-                {
-                    if (vb->isMapped())
-                    {
-                        vb->unmapBuffer();
-                    }
-                    sMegaShadowAlpha.push_back({
-                        reinterpret_cast<uintptr_t>(pparams->mTexture.get()),
-                        vb->getMegaBaseVertex(),
-                        vb->getMegaFirstIndex() + pparams->mOffset,
-                        pparams->mCount,
-                        base_inst
-                    });
-                }
+                enqueueSortedMegaAlphaDraw(pparams, vb, rigged, palette_cache, out_mega_draws);
                 continue;
             }
         }
-        sShadowAlphaKeys.push_back({
+        out_keys.push_back({
             is_gltf,
             reinterpret_cast<uintptr_t>(pparams->mAvatar.get()),
             reinterpret_cast<uintptr_t>(pparams->mSkinInfo.get()),
@@ -8861,104 +8717,215 @@ void LLPipeline::renderAlphaObjects(bool rigged)
             pparams
         });
     }
+}
 
-    int active_shader = 0; // 0 = none, 1 = standard mask, 2 = GLTF blend
-    if (activeAlphaBuckets > 0)
+void bindAlphaShadowShader(bool is_gltf, bool rigged, S32 sun_up, U32 target_width)
+{
+    if (is_gltf)
     {
-        gDeferredShadowAlphaMaskProgram.bind(rigged);
-        LLGLSLShader::sCurBoundShaderPtr->uniform1i(LLShaderMgr::SUN_UP_FACTOR, sun_up);
-        LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
-        LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(ALPHA_BLEND_CUTOFF);
-        active_shader = 1;
-
-        if (rigged)
-        {
-            LLVOAvatar::bindBoneSSBO();
-        }
-        LLVertexBuffer::bindMegaArenaForDraw(LLGLSLShader::sCurBoundShaderPtr->mAttributeMask, mega_kind);
-        for (size_t b = 0; b < activeAlphaBuckets; ++b)
-        {
-            const auto& bucket = sMegaAlphaBuckets[b];
-            if (bucket.cmds.empty()) continue;
-            mSimplePool->applyModelMatrix(bucket.modelMat);
-            gGL.syncMatrices();
-            LLVertexBuffer::submitBindlessMultiDrawIndirect(LLRender::TRIANGLES, GL_UNSIGNED_SHORT,
-                bucket.cmds.data(), bucket.data.data(), static_cast<U32>(bucket.cmds.size()));
-        }
-        LLVertexBuffer::resetBindlessDrawData();
+        gDeferredShadowGLTFAlphaBlendProgram.bind(rigged);
     }
-    else if (!sMegaShadowAlpha.empty())
+    else
     {
-        if (sMegaShadowAlpha.size() > 1)
-        {
-            std::sort(sMegaShadowAlpha.begin(), sMegaShadowAlpha.end(), [](const MegaShadowAlphaDraw& a, const MegaShadowAlphaDraw& b) {
-                if (a.tex != b.tex) return a.tex < b.tex;
-                if (a.baseVertex != b.baseVertex) return a.baseVertex < b.baseVertex;
-                return a.firstIndex < b.firstIndex;
-            });
-        }
-
         gDeferredShadowAlphaMaskProgram.bind(rigged);
-        LLGLSLShader::sCurBoundShaderPtr->uniform1i(LLShaderMgr::SUN_UP_FACTOR, sun_up);
-        LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
-        LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(ALPHA_BLEND_CUTOFF);
-        active_shader = 1;
+    }
+    LLGLSLShader::sCurBoundShaderPtr->uniform1i(LLShaderMgr::SUN_UP_FACTOR, sun_up);
+    LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, static_cast<float>(target_width));
+    LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(ALPHA_BLEND_CUTOFF);
+}
 
-        if (rigged)
+void flushBindlessMegaAlphaBuckets(
+    LLRenderPass* simple_pool,
+    const std::vector<MegaShadowAlphaBucket>& buckets,
+    size_t active_buckets,
+    bool rigged,
+    S32 sun_up,
+    U32 target_width,
+    LLVertexBuffer::eMegaArenaKind mega_kind)
+{
+    bindAlphaShadowShader(false, rigged, sun_up, target_width);
+
+    if (rigged)
+    {
+        LLVOAvatar::bindBoneSSBO();
+    }
+    LLVertexBuffer::bindMegaArenaForDraw(LLGLSLShader::sCurBoundShaderPtr->mAttributeMask, mega_kind);
+    for (size_t b = 0; b < active_buckets; ++b)
+    {
+        const auto& bucket = buckets[b];
+        if (bucket.cmds.empty())
         {
-            LLVOAvatar::bindBoneSSBO();
+            continue;
         }
-        LLVertexBuffer::bindMegaArenaForDraw(LLGLSLShader::sCurBoundShaderPtr->mAttributeMask, mega_kind);
-        mSimplePool->applyModelMatrix(static_cast<const LLMatrix4*>(nullptr));
+        simple_pool->applyModelMatrix(bucket.modelMat);
         gGL.syncMatrices();
+        LLVertexBuffer::submitBindlessMultiDrawIndirect(LLRender::TRIANGLES, GL_UNSIGNED_SHORT,
+            bucket.cmds.data(), bucket.data.data(), static_cast<U32>(bucket.cmds.size()));
+    }
+    LLVertexBuffer::resetBindlessDrawData();
+}
 
-        const size_t n_mega = sMegaShadowAlpha.size();
-        for (size_t idx = 0; idx < n_mega; )
+void flushSortedMegaAlphaDraws(
+    LLRenderPass* simple_pool,
+    std::vector<MegaShadowAlphaDraw>& draws,
+    bool rigged,
+    S32 sun_up,
+    U32 target_width,
+    LLVertexBuffer::eMegaArenaKind mega_kind)
+{
+    if (draws.size() > 1)
+    {
+        std::sort(draws.begin(), draws.end(), compareMegaShadowAlphaDraws);
+    }
+
+    bindAlphaShadowShader(false, rigged, sun_up, target_width);
+
+    if (rigged)
+    {
+        LLVOAvatar::bindBoneSSBO();
+    }
+    LLVertexBuffer::bindMegaArenaForDraw(LLGLSLShader::sCurBoundShaderPtr->mAttributeMask, mega_kind);
+    simple_pool->applyModelMatrix(static_cast<const LLMatrix4*>(nullptr));
+    gGL.syncMatrices();
+
+    static std::vector<LLVertexBuffer::DrawElementsIndirectCommand> sMegaAlphaCmds;
+    const size_t n_mega = draws.size();
+    for (size_t idx = 0; idx < n_mega; )
+    {
+        const uintptr_t cur_tex_u = draws[idx].tex;
+        LLViewerTexture* tex = reinterpret_cast<LLViewerTexture*>(cur_tex_u);
+        if (tex)
         {
-            const uintptr_t cur_tex_u = sMegaShadowAlpha[idx].tex;
-            LLViewerTexture* tex = reinterpret_cast<LLViewerTexture*>(cur_tex_u);
-            if (tex)
+            gGL.getTexUnit(0)->bindFast(tex);
+        }
+        else
+        {
+            gGL.getTexUnit(0)->unbindFast(LLTexUnit::TT_TEXTURE);
+        }
+        sMegaAlphaCmds.clear();
+        while (idx < n_mega && draws[idx].tex == cur_tex_u)
+        {
+            const MegaShadowAlphaDraw& d = draws[idx++];
+            if (!sMegaAlphaCmds.empty())
             {
-                gGL.getTexUnit(0)->bindFast(tex);
-            }
-            else
-            {
-                gGL.getTexUnit(0)->unbindFast(LLTexUnit::TT_TEXTURE);
-            }
-            static std::vector<LLVertexBuffer::DrawElementsIndirectCommand> sMegaAlphaCmds;
-            sMegaAlphaCmds.clear();
-            while (idx < n_mega && sMegaShadowAlpha[idx].tex == cur_tex_u)
-            {
-                const MegaShadowAlphaDraw& d = sMegaShadowAlpha[idx++];
-                if (!sMegaAlphaCmds.empty())
+                auto& prev = sMegaAlphaCmds.back();
+                if (prev.baseVertex == d.baseVertex
+                    && prev.baseInstance == d.baseInstance
+                    && prev.firstIndex + prev.count == d.firstIndex)
                 {
-                    auto& prev = sMegaAlphaCmds.back();
-                    if (prev.baseVertex == d.baseVertex
-                        && prev.baseInstance == d.baseInstance
-                        && prev.firstIndex + prev.count == d.firstIndex)
-                    {
-                        prev.count += d.count;
-                        continue;
-                    }
+                    prev.count += d.count;
+                    continue;
                 }
-                sMegaAlphaCmds.push_back({ d.count, 1u, d.firstIndex, d.baseVertex, d.baseInstance });
             }
-            LLVertexBuffer::submitMultiDrawIndirect(LLRender::TRIANGLES, GL_UNSIGNED_SHORT, sMegaAlphaCmds.data(), static_cast<U32>(sMegaAlphaCmds.size()));
+            sMegaAlphaCmds.push_back({ d.count, 1u, d.firstIndex, d.baseVertex, d.baseInstance });
+        }
+        LLVertexBuffer::submitMultiDrawIndirect(LLRender::TRIANGLES, GL_UNSIGNED_SHORT, sMegaAlphaCmds.data(), static_cast<U32>(sMegaAlphaCmds.size()));
+    }
+}
+
+void submitFallbackAlphaBatch(
+    const std::vector<ShadowAlphaKey>& keys,
+    size_t& idx,
+    const ShadowAlphaKey& first_key,
+    LLVertexBuffer* vb,
+    size_t idx_stride,
+    GLenum idx_type,
+    bool rigged)
+{
+    constexpr GLsizei MAX_MULTI_DRAW = 64;
+    GLsizei counts[MAX_MULTI_DRAW];
+    const GLvoid* offsets[MAX_MULTI_DRAW];
+
+    LLDrawInfo* pparams = first_key.info;
+    counts[0] = static_cast<GLsizei>(pparams->mCount);
+    offsets[0] = reinterpret_cast<const GLvoid*>(pparams->mOffset * idx_stride);
+    U32 min_start = pparams->mStart;
+    U32 max_end = pparams->mEnd;
+    U32 last_end_idx = pparams->mOffset + pparams->mCount;
+    GLsizei batch_n = 1;
+
+    const size_t n_keys = keys.size();
+    while (idx < n_keys && batch_n < MAX_MULTI_DRAW)
+    {
+        const ShadowAlphaKey& nk = keys[idx];
+        LLDrawInfo* next = nk.info;
+        if (nk.is_gltf != 0u
+            || nk.avatar != first_key.avatar
+            || nk.skin != first_key.skin
+            || nk.tex != first_key.tex
+            || nk.vb != first_key.vb
+            || nk.mat != first_key.mat
+            || next->mTextureMatrix != nullptr
+            || next->mTextureList.size() > 1)
+        {
+            break;
+        }
+        ++idx;
+        if (next->mStart < min_start) min_start = next->mStart;
+        if (next->mEnd > max_end) max_end = next->mEnd;
+        if (next->mOffset == last_end_idx)
+        {
+            counts[batch_n - 1] += static_cast<GLsizei>(next->mCount);
+            last_end_idx += next->mCount;
+        }
+        else
+        {
+            counts[batch_n] = static_cast<GLsizei>(next->mCount);
+            offsets[batch_n] = reinterpret_cast<const GLvoid*>(next->mOffset * idx_stride);
+            last_end_idx = next->mOffset + next->mCount;
+            ++batch_n;
         }
     }
 
-    if (sShadowAlphaKeys.size() > 1)
+    if (batch_n == 1)
     {
-        std::sort(sShadowAlphaKeys.begin(), sShadowAlphaKeys.end(), [](const ShadowAlphaKey& a, const ShadowAlphaKey& b) {
-            if (a.is_gltf != b.is_gltf) return a.is_gltf < b.is_gltf;
-            if (a.avatar != b.avatar) return a.avatar < b.avatar;
-            if (a.skin != b.skin) return a.skin < b.skin;
-            if (a.tex != b.tex) return a.tex < b.tex;
-            if (a.vb != b.vb) return a.vb < b.vb;
-            if (a.mat != b.mat) return a.mat < b.mat;
-            return a.offset < b.offset;
-        });
+        vb->drawRangeFast(LLRender::TRIANGLES, min_start, max_end, static_cast<U32>(counts[0]), pparams->mOffset);
     }
+    else
+    {
+        LLVertexBuffer::DrawElementsIndirectCommand cmds[MAX_MULTI_DRAW];
+        const size_t shift = (idx_stride == 4) ? 2 : 1;
+        const S32 base_vert = vb->getMegaBaseVertex();
+        const U32 first_idx_base = vb->getMegaFirstIndex();
+        const U32 base_inst = (rigged && gGLManager.mHasRiggedSSBO) ? LLVertexBuffer::sCurrentBoneBaseInstance : 0u;
+        for (GLsizei k = 0; k < batch_n; ++k)
+        {
+            cmds[k].count = static_cast<U32>(counts[k]);
+            cmds[k].instanceCount = 1u;
+            cmds[k].firstIndex = first_idx_base + static_cast<U32>(reinterpret_cast<uintptr_t>(offsets[k]) >> shift);
+            cmds[k].baseVertex = base_vert;
+            cmds[k].baseInstance = base_inst;
+        }
+        LLVertexBuffer::submitMultiDrawIndirect(LLRender::TRIANGLES, idx_type, cmds, static_cast<U32>(batch_n));
+    }
+}
+
+void flushFallbackAlphaKeys(
+    LLRenderPass* simple_pool,
+    std::vector<ShadowAlphaKey>& keys,
+    bool rigged,
+    S32 sun_up,
+    U32 target_width,
+    int active_shader)
+{
+    if (keys.empty())
+    {
+        return;
+    }
+
+    if (keys.size() > 1)
+    {
+        std::sort(keys.begin(), keys.end(), compareShadowAlphaKeys);
+    }
+
+    // State for gDeferredShadowAlphaMaskProgram
+    const LLVOAvatar* lastAvatar = nullptr;
+    U64 lastMeshId = 0;
+    bool skipLastSkin = false;
+    // State for gDeferredShadowGLTFAlphaBlendProgram
+    const LLVOAvatar* lastAvatarGLTF = nullptr;
+    U64 lastMeshIdGLTF = 0;
+    bool skipLastSkinGLTF = false;
 
     bool matrices_synced = false;
     LLVertexBuffer* last_vb = nullptr;
@@ -8967,30 +8934,16 @@ void LLPipeline::renderAlphaObjects(bool rigged)
     size_t idx_stride = 2;
     GLenum idx_type = GL_UNSIGNED_SHORT;
 
-    constexpr GLsizei MAX_MULTI_DRAW = 64;
-    GLsizei counts[MAX_MULTI_DRAW];
-    const GLvoid* offsets[MAX_MULTI_DRAW];
-
-    const size_t n_keys = sShadowAlphaKeys.size();
+    const size_t n_keys = keys.size();
     for (size_t idx = 0; idx < n_keys; )
     {
-        const ShadowAlphaKey& key = sShadowAlphaKeys[idx++];
+        const ShadowAlphaKey& key = keys[idx++];
         LLDrawInfo* pparams = key.info;
         const bool is_gltf = key.is_gltf != 0u;
         const int want_shader = is_gltf ? 2 : 1;
         if (active_shader != want_shader)
         {
-            if (is_gltf)
-            {
-                gDeferredShadowGLTFAlphaBlendProgram.bind(rigged);
-            }
-            else
-            {
-                gDeferredShadowAlphaMaskProgram.bind(rigged);
-            }
-            LLGLSLShader::sCurBoundShaderPtr->uniform1i(LLShaderMgr::SUN_UP_FACTOR, sun_up);
-            LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
-            LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(ALPHA_BLEND_CUTOFF);
+            bindAlphaShadowShader(is_gltf, rigged, sun_up, target_width);
             active_shader = want_shader;
             matrices_synced = false;
             last_vb = nullptr;
@@ -9013,14 +8966,14 @@ void LLPipeline::renderAlphaObjects(bool rigged)
             continue;
         }
 
-        if (rigged && !mSimplePool->uploadMatrixPalette(pparams->mAvatar, pparams->mSkinInfo, lastAvatar, lastMeshId, skipLastSkin))
+        if (rigged && !simple_pool->uploadMatrixPalette(pparams->mAvatar, pparams->mSkinInfo, lastAvatar, lastMeshId, skipLastSkin))
         {
             continue;
         }
 
         if (pparams->mTextureList.size() > 1 || pparams->mTextureMatrix != nullptr || !pparams->mVertexBuffer)
         {
-            mSimplePool->pushBatch(*pparams, true, true);
+            simple_pool->pushBatch(*pparams, true, true);
             matrices_synced = false;
             last_vb = nullptr;
             last_tex_known = false;
@@ -9029,7 +8982,7 @@ void LLPipeline::renderAlphaObjects(bool rigged)
 
         if (pparams->mModelMatrix != gGLLastMatrix)
         {
-            mSimplePool->applyModelMatrix(*pparams);
+            simple_pool->applyModelMatrix(*pparams);
             matrices_synced = false;
         }
 
@@ -9064,70 +9017,55 @@ void LLPipeline::renderAlphaObjects(bool rigged)
             matrices_synced = true;
         }
 
-        counts[0] = static_cast<GLsizei>(pparams->mCount);
-        offsets[0] = reinterpret_cast<const GLvoid*>(pparams->mOffset * idx_stride);
-        U32 min_start = pparams->mStart;
-        U32 max_end = pparams->mEnd;
-        U32 last_end_idx = pparams->mOffset + pparams->mCount;
-        GLsizei batch_n = 1;
+        submitFallbackAlphaBatch(keys, idx, key, vb, idx_stride, idx_type, rigged);
+    }
+}
+}
 
-        while (idx < n_keys && batch_n < MAX_MULTI_DRAW)
-        {
-            const ShadowAlphaKey& nk = sShadowAlphaKeys[idx];
-            LLDrawInfo* next = nk.info;
-            if (nk.is_gltf != 0u
-                || nk.avatar != key.avatar
-                || nk.skin != key.skin
-                || nk.tex != key.tex
-                || nk.vb != key.vb
-                || nk.mat != key.mat
-                || next->mTextureMatrix != nullptr
-                || next->mTextureList.size() > 1)
-            {
-                break;
-            }
-            ++idx;
-            if (next->mStart < min_start) min_start = next->mStart;
-            if (next->mEnd > max_end) max_end = next->mEnd;
-            if (next->mOffset == last_end_idx)
-            {
-                counts[batch_n - 1] += static_cast<GLsizei>(next->mCount);
-                last_end_idx += next->mCount;
-            }
-            else
-            {
-                counts[batch_n] = static_cast<GLsizei>(next->mCount);
-                offsets[batch_n] = reinterpret_cast<const GLvoid*>(next->mOffset * idx_stride);
-                last_end_idx = next->mOffset + next->mCount;
-                ++batch_n;
-            }
-        }
+// Currently only used for shadows -Cosmic,2023-04-19
+void LLPipeline::renderAlphaObjects(bool rigged)
+{
+    LL_PROFILE_ZONE_SCOPED_CATEGORY_PIPELINE;
+    assertInitialized();
+    gGL.loadMatrix(gGLModelView);
+    gGLLastMatrix = nullptr;
 
-        if (batch_n == 1)
-        {
-            vb->drawRangeFast(LLRender::TRIANGLES, min_start, max_end, static_cast<U32>(counts[0]), pparams->mOffset);
-        }
-        else
-        {
-            LLVertexBuffer::DrawElementsIndirectCommand cmds[MAX_MULTI_DRAW];
-            const size_t shift = (idx_stride == 4) ? 2 : 1;
-            const S32 base_vert = vb->getMegaBaseVertex();
-            const U32 first_idx_base = vb->getMegaFirstIndex();
-            const U32 base_inst = (rigged && gGLManager.mHasRiggedSSBO) ? LLVertexBuffer::sCurrentBoneBaseInstance : 0u;
-            for (GLsizei k = 0; k < batch_n; ++k)
-            {
-                cmds[k].count = static_cast<U32>(counts[k]);
-                cmds[k].instanceCount = 1u;
-                cmds[k].firstIndex = first_idx_base + static_cast<U32>(reinterpret_cast<uintptr_t>(offsets[k]) >> shift);
-                cmds[k].baseVertex = base_vert;
-                cmds[k].baseInstance = base_inst;
-            }
-            LLVertexBuffer::submitMultiDrawIndirect(LLRender::TRIANGLES, idx_type, cmds, static_cast<U32>(batch_n));
-        }
+    const S32 sun_up = LLEnvironment::instance().getIsSunUp() ? 1 : 0;
+    const U32 target_width = LLRenderTarget::sCurResX;
+    auto* begin = gPipeline.beginRenderMap(LLRenderPass::PASS_ALPHA);
+    auto* end = gPipeline.endRenderMap(LLRenderPass::PASS_ALPHA);
+
+    static std::vector<ShadowAlphaKey> sShadowAlphaKeys;
+    static std::vector<MegaShadowAlphaDraw> sMegaShadowAlpha;
+    static std::vector<MegaShadowAlphaBucket> sMegaAlphaBuckets;
+    size_t active_alpha_buckets = 0;
+
+    const LLVertexBuffer::eMegaArenaKind mega_kind = rigged ? LLVertexBuffer::MEGA_RIGGED : LLVertexBuffer::MEGA_STATIC;
+    const bool use_mega_ssbo = gGLManager.mHasRiggedSSBO && glMultiDrawElementsIndirect
+        && (rigged ? LLVertexBuffer::isMegaArenaActive() : LLVertexBuffer::isStaticMegaArenaActive());
+    const LLGLSLShader* alpha_shader = rigged ? gDeferredShadowAlphaMaskProgram.mRiggedVariant : &gDeferredShadowAlphaMaskProgram;
+    const bool use_mega_bindless = use_mega_ssbo && gGLManager.mHasBindlessTexture
+        && alpha_shader && alpha_shader->mHasRiggedBindless;
+
+    collectAlphaShadowDraws(begin, end, rigged, use_mega_ssbo, use_mega_bindless,
+                            sShadowAlphaKeys, sMegaShadowAlpha, sMegaAlphaBuckets, active_alpha_buckets);
+
+    int active_shader = 0; // 0 = none, 1 = standard mask, 2 = GLTF blend
+    if (active_alpha_buckets > 0)
+    {
+        flushBindlessMegaAlphaBuckets(mSimplePool, sMegaAlphaBuckets, active_alpha_buckets, rigged, sun_up, target_width, mega_kind);
+        active_shader = 1;
+    }
+    else if (!sMegaShadowAlpha.empty())
+    {
+        flushSortedMegaAlphaDraws(mSimplePool, sMegaShadowAlpha, rigged, sun_up, target_width, mega_kind);
+        active_shader = 1;
     }
 
+    flushFallbackAlphaKeys(mSimplePool, sShadowAlphaKeys, rigged, sun_up, target_width, active_shader);
+
     gGL.loadMatrix(gGLModelView);
-    gGLLastMatrix = NULL;
+    gGLLastMatrix = nullptr;
 }
 
 // Currently only used for shadows -Cosmic,2023-04-19
@@ -9135,7 +9073,7 @@ void LLPipeline::renderMaskedObjects(U32 type, bool texture, bool batch_texture,
 {
     assertInitialized();
     gGL.loadMatrix(gGLModelView);
-    gGLLastMatrix = NULL;
+    gGLLastMatrix = nullptr;
     if (rigged)
     {
         mAlphaMaskPool->pushRiggedMaskBatches(type+1, texture, batch_texture);
@@ -9145,7 +9083,7 @@ void LLPipeline::renderMaskedObjects(U32 type, bool texture, bool batch_texture,
         mAlphaMaskPool->pushMaskBatches(type, texture, batch_texture);
     }
     gGL.loadMatrix(gGLModelView);
-    gGLLastMatrix = NULL;
+    gGLLastMatrix = nullptr;
 }
 
 // Currently only used for shadows -Cosmic,2023-04-19
@@ -9153,7 +9091,7 @@ void LLPipeline::renderFullbrightMaskedObjects(U32 type, bool texture, bool batc
 {
     assertInitialized();
     gGL.loadMatrix(gGLModelView);
-    gGLLastMatrix = NULL;
+    gGLLastMatrix = nullptr;
     if (rigged)
     {
         mFullbrightAlphaMaskPool->pushRiggedMaskBatches(type+1, texture, batch_texture);
@@ -9163,7 +9101,7 @@ void LLPipeline::renderFullbrightMaskedObjects(U32 type, bool texture, bool batc
         mFullbrightAlphaMaskPool->pushMaskBatches(type, texture, batch_texture);
     }
     gGL.loadMatrix(gGLModelView);
-    gGLLastMatrix = NULL;
+    gGLLastMatrix = nullptr;
 }
 
 void apply_cube_face_rotation(U32 face)
@@ -9773,6 +9711,30 @@ void LLPipeline::applyFXAA(LLRenderTarget* src, LLRenderTarget* dst)
     }
 }
 
+namespace
+{
+struct SMAAPassParams
+{
+    U32 quality = 0U;
+    float rt_metrics[4] = {};
+};
+
+SMAAPassParams setupSMAAPass(const LLRenderTarget* src)
+{
+    static LLCachedControl<U32> aa_quality(gSavedSettings, "RenderFSAASamples", 0U);
+    SMAAPassParams params;
+    params.quality = std::clamp(aa_quality(), 0U, 3U);
+
+    const S32 width = src->getWidth();
+    const S32 height = src->getHeight();
+    params.rt_metrics[0] = 1.f / width;
+    params.rt_metrics[1] = 1.f / height;
+    params.rt_metrics[2] = static_cast<float>(width);
+    params.rt_metrics[3] = static_cast<float>(height);
+    return params;
+}
+}
+
 void LLPipeline::generateSMAABuffers(LLRenderTarget* src)
 {
     llassert(!gCubeSnapshot);
@@ -9782,30 +9744,21 @@ void LLPipeline::generateSMAABuffers(LLRenderTarget* src)
     if (multisample)
     {
         LL_PROFILE_GPU_ZONE("SMAA Edge");
-        static LLCachedControl<U32> aa_quality(gSavedSettings, "RenderFSAASamples", 0U);
-        U32 fsaa_quality = std::clamp(aa_quality(), 0U, 3U);
-
-        S32 width = src->getWidth();
-        S32 height = src->getHeight();
-
-        float rt_metrics[] = { 1.f / width, 1.f / height, (float)width, (float)height };
+        const SMAAPassParams smaa = setupSMAAPass(src);
 
         LLGLDepthTest    depth(GL_FALSE, GL_FALSE);
 
         static LLCachedControl<bool> use_sample(gSavedSettings, "RenderSMAAUseSample", false);
-        //static LLCachedControl<bool> use_stencil(gSavedSettings, "RenderSMAAUseStencil", true);
         {
-            //LLGLState stencil(GL_STENCIL_TEST, use_stencil);
-
             // Bind setup:
             LLRenderTarget& dest = mFXAAMap;
-            LLGLSLShader& edge_shader = gSMAAEdgeDetectProgram[fsaa_quality];
+            LLGLSLShader& edge_shader = gSMAAEdgeDetectProgram[smaa.quality];
 
             dest.bindTarget();
             dest.clear(GL_COLOR_BUFFER_BIT);
 
             edge_shader.bind();
-            edge_shader.uniform4fv(sSmaaRTMetrics, 1, rt_metrics);
+            edge_shader.uniform4fv(sSmaaRTMetrics, 1, smaa.rt_metrics);
 
             S32 channel = edge_shader.enableTexture(LLShaderMgr::DEFERRED_DIFFUSE, src->getUsage());
             if (channel > -1)
@@ -9822,33 +9775,28 @@ void LLPipeline::generateSMAABuffers(LLRenderTarget* src)
                 gGL.getTexUnit(channel)->setTextureAddressMode(LLTexUnit::TAM_CLAMP);
             }
 
-            //if (use_stencil)
-            //{
-            //    glStencilFunc(GL_ALWAYS, 1, 0xFF);
-            //    glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
-            //    glStencilMask(0xFF);
-            //}
             mScreenTriangleVB->setBuffer();
             mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
 
             edge_shader.unbind();
             dest.flush();
 
-            gGL.getTexUnit(channel)->unbindFast(LLTexUnit::TT_TEXTURE);
+            if (channel > -1)
+            {
+                gGL.getTexUnit(channel)->unbindFast(LLTexUnit::TT_TEXTURE);
+            }
         }
 
         {
-            //LLGLState stencil(GL_STENCIL_TEST, use_stencil);
-
             // Bind setup:
             LLRenderTarget& dest = mSMAABlendBuffer;
-            LLGLSLShader& blend_weights_shader = gSMAABlendWeightsProgram[fsaa_quality];
+            LLGLSLShader& blend_weights_shader = gSMAABlendWeightsProgram[smaa.quality];
 
             dest.bindTarget();
             dest.clear(GL_COLOR_BUFFER_BIT);
 
             blend_weights_shader.bind();
-            blend_weights_shader.uniform4fv(sSmaaRTMetrics, 1, rt_metrics);
+            blend_weights_shader.uniform4fv(sSmaaRTMetrics, 1, smaa.rt_metrics);
 
             S32 edge_tex_channel = blend_weights_shader.enableTexture(LLShaderMgr::SMAA_EDGE_TEX, mFXAAMap.getUsage());
             if (edge_tex_channel > -1)
@@ -9871,22 +9819,23 @@ void LLPipeline::generateSMAABuffers(LLRenderTarget* src)
                 gGL.getTexUnit(search_tex_channel)->setTextureAddressMode(LLTexUnit::TAM_CLAMP);
             }
 
-            //if (use_stencil)
-            //{
-            //    glStencilFunc(GL_EQUAL, 1, 0xFF);
-            //    glStencilMask(0x00);
-            //}
             mScreenTriangleVB->setBuffer();
             mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
-            //if (use_stencil)
-            //{
-            //    glStencilFunc(GL_ALWAYS, 0, 0xFF);
-            //}
+
             blend_weights_shader.unbind();
             dest.flush();
-            gGL.getTexUnit(edge_tex_channel)->unbindFast(LLTexUnit::TT_TEXTURE);
-            gGL.getTexUnit(area_tex_channel)->unbindFast(LLTexUnit::TT_TEXTURE);
-            gGL.getTexUnit(search_tex_channel)->unbindFast(LLTexUnit::TT_TEXTURE);
+            if (edge_tex_channel > -1)
+            {
+                gGL.getTexUnit(edge_tex_channel)->unbindFast(LLTexUnit::TT_TEXTURE);
+            }
+            if (area_tex_channel > -1)
+            {
+                gGL.getTexUnit(area_tex_channel)->unbindFast(LLTexUnit::TT_TEXTURE);
+            }
+            if (search_tex_channel > -1)
+            {
+                gGL.getTexUnit(search_tex_channel)->unbindFast(LLTexUnit::TT_TEXTURE);
+            }
         }
     }
 }
@@ -9900,31 +9849,20 @@ void LLPipeline::applySMAA(LLRenderTarget* src, LLRenderTarget* dst)
     // Present everything.
     if (multisample)
     {
-        static LLCachedControl<U32> aa_quality(gSavedSettings, "RenderFSAASamples", 0U);
-        U32 fsaa_quality = std::clamp(aa_quality(), 0U, 3U);
-
-        S32 width = src->getWidth();
-        S32 height = src->getHeight();
-
-        float rt_metrics[] = { 1.f / width, 1.f / height, (float)width, (float)height };
+        const SMAAPassParams smaa = setupSMAAPass(src);
 
         LLGLDepthTest    depth(GL_FALSE, GL_FALSE);
 
-        static LLCachedControl<bool> use_sample(gSavedSettings, "RenderSMAAUseSample", false);
-        //static LLCachedControl<bool> use_stencil(gSavedSettings, "RenderSMAAUseStencil", true);
-
         {
-            //LLGLDisable stencil(GL_STENCIL_TEST);
-
             // Bind setup:
             LLRenderTarget* bound_target = dst;
-            LLGLSLShader& blend_shader = gSMAANeighborhoodBlendProgram[fsaa_quality];
+            LLGLSLShader& blend_shader = gSMAANeighborhoodBlendProgram[smaa.quality];
 
             bound_target->bindTarget();
             bound_target->clear(GL_COLOR_BUFFER_BIT);
 
             blend_shader.bind();
-            blend_shader.uniform4fv(sSmaaRTMetrics, 1, rt_metrics);
+            blend_shader.uniform4fv(sSmaaRTMetrics, 1, smaa.rt_metrics);
 
             S32 diffuse_channel = blend_shader.enableTexture(LLShaderMgr::DEFERRED_DIFFUSE);
             if(diffuse_channel > -1)
@@ -9944,8 +9882,14 @@ void LLPipeline::applySMAA(LLRenderTarget* src, LLRenderTarget* dst)
 
             bound_target->flush();
             blend_shader.unbind();
-            gGL.getTexUnit(diffuse_channel)->unbindFast(LLTexUnit::TT_TEXTURE);
-            gGL.getTexUnit(blend_channel)->unbindFast(LLTexUnit::TT_TEXTURE);
+            if (diffuse_channel > -1)
+            {
+                gGL.getTexUnit(diffuse_channel)->unbindFast(LLTexUnit::TT_TEXTURE);
+            }
+            if (blend_channel > -1)
+            {
+                gGL.getTexUnit(blend_channel)->unbindFast(LLTexUnit::TT_TEXTURE);
+            }
         }
     }
     else
@@ -10672,18 +10616,18 @@ void LLPipeline::bindShadowMaps(LLGLSLShader& shader)
             S32 channel = shader.enableTexture(LLShaderMgr::DEFERRED_SHADOW0 + i, LLTexUnit::TT_TEXTURE);
             if (channel > -1)
             {
-                gGL.getTexUnit(channel)->bind(getSunShadowTarget(i), true);
+                gGL.getTexUnit(channel)->bind(shadow_target, true);
             }
         }
     }
 
     for (U32 i = 4; i < 6; i++)
     {
-        S32 channel = shader.enableTexture(LLShaderMgr::DEFERRED_SHADOW0 + i);
-        if (channel > -1)
+        LLRenderTarget* shadow_target = getSpotShadowTarget(i - 4);
+        if (shadow_target)
         {
-            LLRenderTarget* shadow_target = getSpotShadowTarget(i - 4);
-            if (shadow_target)
+            S32 channel = shader.enableTexture(LLShaderMgr::DEFERRED_SHADOW0 + i);
+            if (channel > -1)
             {
                 gGL.getTexUnit(channel)->bind(shadow_target, true);
             }
@@ -10713,129 +10657,9 @@ void LLPipeline::bindDeferredShaderAlphaPass(LLGLSLShader& shader)
     }
 
     shader.bind();
-
-    // Bind lightFunc + brdfLut only if the target texture unit doesn't already hold that texture
-    S32 channel = shader.enableTexture(LLShaderMgr::DEFERRED_LIGHTFUNC);
-    if (channel > -1 && gGL.getTexUnit(channel)->getCurrTexture() != mLightFunc)
-    {
-        gGL.getTexUnit(channel)->bindManual(LLTexUnit::TT_TEXTURE, mLightFunc);
-    }
-
-    channel = shader.enableTexture(LLShaderMgr::DEFERRED_BRDF_LUT, LLTexUnit::TT_TEXTURE);
-    if (channel > -1 && gGL.getTexUnit(channel)->getCurrTexture() != mPbrBrdfLut.getTexture(0))
-    {
-        mPbrBrdfLut.bindTexture(0, channel);
-    }
-
-    // Bind sun & spot shadow maps only when the target texture unit changed
-    for (U32 i = 0; i < 4; ++i)
-    {
-        LLRenderTarget* shadow_target = getSunShadowTarget(i);
-        if (shadow_target)
-        {
-            channel = shader.enableTexture(LLShaderMgr::DEFERRED_SHADOW0 + i, LLTexUnit::TT_TEXTURE);
-            if (channel > -1 && gGL.getTexUnit(channel)->getCurrTexture() != shadow_target->getDepth())
-            {
-                gGL.getTexUnit(channel)->bind(shadow_target, true);
-            }
-        }
-    }
-    for (U32 i = 4; i < 6; ++i)
-    {
-        LLRenderTarget* shadow_target = getSpotShadowTarget(i - 4);
-        if (shadow_target)
-        {
-            channel = shader.enableTexture(LLShaderMgr::DEFERRED_SHADOW0 + i);
-            if (channel > -1 && gGL.getTexUnit(channel)->getCurrTexture() != shadow_target->getDepth())
-            {
-                gGL.getTexUnit(channel)->bind(shadow_target, true);
-            }
-        }
-    }
-
-    // Bind reflection probes + scene map only if unit changed, and upload per-program probe/env uniforms at most once per alpha pass
-    if (sReflectionProbesEnabled)
-    {
-        bool has_probes = false;
-        channel = shader.enableTexture(LLShaderMgr::REFLECTION_PROBES, LLTexUnit::TT_CUBE_MAP_ARRAY);
-        if (channel > -1 && mReflectionMapManager.mTexture.notNull())
-        {
-            if (gGL.getTexUnit(channel)->getCurrTexture() != mReflectionMapManager.mTexture->getGLName())
-            {
-                mReflectionMapManager.mTexture->bind(channel);
-            }
-            has_probes = true;
-        }
-        channel = shader.enableTexture(LLShaderMgr::IRRADIANCE_PROBES, LLTexUnit::TT_CUBE_MAP_ARRAY);
-        if (channel > -1 && mReflectionMapManager.mIrradianceMaps.notNull())
-        {
-            if (gGL.getTexUnit(channel)->getCurrTexture() != mReflectionMapManager.mIrradianceMaps->getGLName())
-            {
-                mReflectionMapManager.mIrradianceMaps->bind(channel);
-            }
-            has_probes = true;
-        }
-        if (RenderMirrors)
-        {
-            channel = shader.enableTexture(LLShaderMgr::HERO_PROBE, LLTexUnit::TT_TEXTURE);
-            const U32 hero_tex = mHeroProbeManager.getPlanarTextureName();
-            if (channel > -1 && hero_tex != 0)
-            {
-                if (gGL.getTexUnit(channel)->getCurrTexture() != hero_tex)
-                {
-                    gGL.getTexUnit(channel)->bindManual(LLTexUnit::TT_TEXTURE, hero_tex, true);
-                }
-                has_probes = true;
-            }
-        }
-
-        if (has_probes)
-        {
-            const GLuint prog = shader.mProgramObject;
-            bool already_uploaded = false;
-            for (U32 k = 0; k < sAlphaEnvUniformCount; ++k)
-            {
-                if (sAlphaEnvUniformPrograms[k] == prog)
-                {
-                    already_uploaded = true;
-                    break;
-                }
-            }
-            if (!already_uploaded)
-            {
-                mReflectionMapManager.setUniforms();
-                setEnvMat(shader);
-
-                shader.uniform1f(LLShaderMgr::DEFERRED_SSR_ITR_COUNT, (GLfloat)RenderScreenSpaceReflectionIterations);
-                shader.uniform1f(LLShaderMgr::DEFERRED_SSR_DIST_BIAS, RenderScreenSpaceReflectionDistanceBias);
-                shader.uniform1f(LLShaderMgr::DEFERRED_SSR_RAY_STEP, RenderScreenSpaceReflectionRayStep);
-                shader.uniform1f(LLShaderMgr::DEFERRED_SSR_GLOSSY_SAMPLES, (GLfloat)RenderScreenSpaceReflectionGlossySamples);
-                shader.uniform1f(LLShaderMgr::DEFERRED_SSR_REJECT_BIAS, RenderScreenSpaceReflectionDepthRejectBias);
-                mPoissonOffset++;
-                if (mPoissonOffset > 128 - RenderScreenSpaceReflectionGlossySamples)
-                    mPoissonOffset = 0;
-                shader.uniform1f(LLShaderMgr::DEFERRED_SSR_NOISE_SINE, (GLfloat)mPoissonOffset);
-                shader.uniform1f(LLShaderMgr::DEFERRED_SSR_ADAPTIVE_STEP_MULT, RenderScreenSpaceReflectionAdaptiveStepMultiplier);
-
-                if (sAlphaEnvUniformCount < kAlphaEnvShaderCacheCap)
-                {
-                    sAlphaEnvUniformPrograms[sAlphaEnvUniformCount++] = prog;
-                }
-            }
-        }
-
-        channel = shader.enableTexture(LLShaderMgr::SCENE_MAP);
-        if (channel > -1 && gGL.getTexUnit(channel)->getCurrTexture() != mSceneMap.getTexture())
-        {
-            gGL.getTexUnit(channel)->bind(&mSceneMap);
-        }
-
-        channel = shader.enableTexture(LLShaderMgr::SCENE_DEPTH);
-        if (channel > -1 && gGL.getTexUnit(channel)->getCurrTexture() != mSceneMap.getDepth())
-        {
-            gGL.getTexUnit(channel)->bind(&mSceneMap, true);
-        }
-    }
+    bindLightFunc(shader);
+    bindShadowMaps(shader);
+    bindReflectionProbes(shader, true);
 }
 
 void LLPipeline::bindDeferredShaderFast(LLGLSLShader& shader)
@@ -10974,7 +10798,7 @@ void LLPipeline::bindDeferredShader(LLGLSLShader& shader, LLRenderTarget* light_
         channel = shader.enableTexture(LLShaderMgr::ENVIRONMENT_MAP, LLTexUnit::TT_CUBE_MAP);
         if (channel > -1)
         {
-            LLCubeMap* cube_map = gSky.mVOSkyp ? gSky.mVOSkyp->getCubeMap() : NULL;
+            LLCubeMap* cube_map = gSky.mVOSkyp ? gSky.mVOSkyp->getCubeMap() : nullptr;
             if (cube_map)
             {
                 cube_map->enable(channel);
@@ -11273,7 +11097,15 @@ void LLPipeline::renderDeferredLighting()
         if (local_light_count > 0 && (!gCubeSnapshot || probe_level > 0))
         {
             gGL.setSceneBlendType(LLRender::BT_ADD);
-            std::list<LLVector4>        fullscreen_lights;
+            struct DeferredFullscreenLight
+            {
+                LLVector4 light;
+                LLVector4 color;
+                F32       score;
+                LLUUID    id;
+            };
+            static std::vector<DeferredFullscreenLight> sFullscreenLights;
+            sFullscreenLights.clear();
             LLDrawable::drawable_list_t spot_lights;
             LLDrawable::drawable_list_t fullscreen_spot_lights;
             LLSettingsSky::ptr_t        psky        = LLEnvironment::instance().getCurrentSky();
@@ -11282,11 +11114,9 @@ void LLPipeline::renderDeferredLighting()
             {
                 for (U32 i = 0; i < 2; i++)
                 {
-                    mTargetShadowSpotLight[i] = NULL;
+                    mTargetShadowSpotLight[i] = nullptr;
                 }
             }
-
-            std::list<LLVector4> light_colors;
 
             LLVertexBuffer::unbind();
 
@@ -11404,17 +11234,31 @@ void LLPipeline::renderDeferredLighting()
                             continue;
                         }
 
-                        // mNearbyLights is priority-sorted; cap enclosing fullscreen passes to avoid
-                        // 20-30x full-screen PBR overdraw in light-saturated venues.
-                        const size_t max_fs_lights = gCubeSnapshot ? 16u : 64u;
-                        if (fullscreen_lights.size() < max_fs_lights)
+                        // Render all enclosing fullscreen lights on the main camera within RenderLocalLightCount
+                        // (batched 16/pass in gDeferredMultiLightProgram) to avoid hard-cutoff light swapping.
+                        // For reflection probes / mirrors (gCubeSnapshot), rank by stable geometric attenuation
+                        // (independent of flickering light luma) before applying the 16-light cube cap.
+                        const F32 falloff = volume->getLightFalloff(DEFERRED_LIGHT_FALLOFF);
+                        F32 score = 0.f;
+                        if (gCubeSnapshot)
                         {
-                            glm::vec3 tc(center);
-                            tc = mul_mat4_vec3(mat, tc);
-
-                            fullscreen_lights.push_back(LLVector4(tc.x, tc.y, tc.z, s));
-                            light_colors.push_back(LLVector4(col.mV[0], col.mV[1], col.mV[2], volume->getLightFalloff(DEFERRED_LIGHT_FALLOFF)));
+                            const F32 norm_d = sqrtf(dist_sq) / s;
+                            const F32 atten = llclamp((1.f - norm_d) / llmax(falloff + 1.f, 0.001f), 0.f, 1.f);
+                            score = atten * atten;
+                            if (volume->isSelected())
+                            {
+                                score += 1000.f;
+                            }
                         }
+
+                        glm::vec3 tc(center);
+                        tc = mul_mat4_vec3(mat, tc);
+                        sFullscreenLights.push_back({
+                            LLVector4(tc.x, tc.y, tc.z, s),
+                            LLVector4(col.mV[0], col.mV[1], col.mV[2], falloff),
+                            score,
+                            volume->getID()
+                        });
                     }
                 }
 
@@ -11472,6 +11316,24 @@ void LLPipeline::renderDeferredLighting()
                 LLGLDepthTest depth(GL_FALSE);
                 LL_PROFILE_GPU_ZONE("fullscreen lights");
 
+                size_t fs_total = sFullscreenLights.size();
+                if (gCubeSnapshot && fs_total > 16u)
+                {
+                    constexpr size_t max_cube_fs_lights = 16u;
+                    std::partial_sort(
+                        sFullscreenLights.begin(),
+                        sFullscreenLights.begin() + max_cube_fs_lights,
+                        sFullscreenLights.end(),
+                        [](const DeferredFullscreenLight& a, const DeferredFullscreenLight& b) -> bool {
+                            if (a.score != b.score)
+                            {
+                                return a.score > b.score;
+                            }
+                            return a.id < b.id;
+                        });
+                    fs_total = max_cube_fs_lights;
+                }
+
                 U32 count = 0;
 
                 const U32 max_count = LL_DEFERRED_MULTI_LIGHT_COUNT;
@@ -11480,16 +11342,14 @@ void LLPipeline::renderDeferredLighting()
 
                 F32 far_z = 0.f;
 
-                while (!fullscreen_lights.empty())
+                for (size_t fs_i = 0; fs_i < fs_total; ++fs_i)
                 {
-                    light[count] = fullscreen_lights.front();
-                    fullscreen_lights.pop_front();
-                    col[count] = light_colors.front();
-                    light_colors.pop_front();
+                    light[count] = sFullscreenLights[fs_i].light;
+                    col[count] = sFullscreenLights[fs_i].color;
 
                     far_z = llmin(light[count].mV[2] - light[count].mV[3], far_z);
                     count++;
-                    if (count == max_count || fullscreen_lights.empty())
+                    if (count == max_count || fs_i + 1 == fs_total)
                     {
                         U32 idx = count - 1;
                         bindDeferredShader(gDeferredMultiLightProgram[idx]);
@@ -11605,6 +11465,47 @@ void LLPipeline::renderDeferredLighting()
     gGL.setColorMask(true, true);
 }
 
+namespace
+{
+void copyDepthToWaterDisplacement(LLPipeline& pipeline)
+{
+    // Copy depth buffer for use in haze shader (use water displacement map as temp storage)
+    {
+        LLGLDepthTest depth(GL_TRUE, GL_TRUE, GL_ALWAYS);
+
+        LLRenderTarget& src = pipeline.mRT->screen;
+        LLRenderTarget& depth_src = pipeline.mRT->deferredScreen;
+        LLRenderTarget& dst = pipeline.mWaterDis;
+
+        src.flush();
+        dst.bindTarget();
+        gCopyDepthProgram.bind();
+
+        const S32 diff_map = gCopyDepthProgram.getTextureChannel(LLShaderMgr::DIFFUSE_MAP);
+        const S32 depth_map = gCopyDepthProgram.getTextureChannel(LLShaderMgr::DEFERRED_DEPTH);
+
+        if (diff_map > -1)
+        {
+            gGL.getTexUnit(diff_map)->bind(&src);
+        }
+        if (depth_map > -1)
+        {
+            gGL.getTexUnit(depth_map)->bind(&depth_src, true);
+        }
+
+        gGL.setColorMask(false, false);
+        pipeline.mScreenTriangleVB->setBuffer();
+        pipeline.mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
+
+        dst.flush();
+        src.bindTarget();
+    }
+
+    gGL.blendFunc(LLRender::BF_ONE, LLRender::BF_SOURCE_ALPHA, LLRender::BF_ZERO, LLRender::BF_SOURCE_ALPHA);
+    gGL.setColorMask(true, true);
+}
+}
+
 void LLPipeline::doAtmospherics()
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_PIPELINE;
@@ -11616,35 +11517,8 @@ void LLPipeline::doAtmospherics()
 
     if (RenderDeferredAtmospheric)
     {
-        {
-            // copy depth buffer for use in haze shader (use water displacement map as temp storage)
-            LLGLDepthTest depth(GL_TRUE, GL_TRUE, GL_ALWAYS);
-
-            LLRenderTarget& src = gPipeline.mRT->screen;
-            LLRenderTarget& depth_src = gPipeline.mRT->deferredScreen;
-            LLRenderTarget& dst = gPipeline.mWaterDis;
-
-            mRT->screen.flush();
-            dst.bindTarget();
-            gCopyDepthProgram.bind();
-
-            S32 diff_map = gCopyDepthProgram.getTextureChannel(LLShaderMgr::DIFFUSE_MAP);
-            S32 depth_map = gCopyDepthProgram.getTextureChannel(LLShaderMgr::DEFERRED_DEPTH);
-
-            gGL.getTexUnit(diff_map)->bind(&src);
-            gGL.getTexUnit(depth_map)->bind(&depth_src, true);
-
-            gGL.setColorMask(false, false);
-            gPipeline.mScreenTriangleVB->setBuffer();
-            gPipeline.mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
-
-            dst.flush();
-            mRT->screen.bindTarget();
-        }
-
+        copyDepthToWaterDisplacement(*this);
         LLGLEnable blend(GL_BLEND);
-        gGL.blendFunc(LLRender::BF_ONE, LLRender::BF_SOURCE_ALPHA, LLRender::BF_ZERO, LLRender::BF_SOURCE_ALPHA);
-        gGL.setColorMask(true, true);
 
         // apply haze
         LLGLSLShader& haze_shader = gHazeProgram;
@@ -11680,36 +11554,8 @@ void LLPipeline::doWaterHaze()
 
     if (RenderDeferredAtmospheric)
     {
-        // copy depth buffer for use in haze shader (use water displacement map as temp storage)
-        {
-            LLGLDepthTest depth(GL_TRUE, GL_TRUE, GL_ALWAYS);
-
-            LLRenderTarget& src = gPipeline.mRT->screen;
-            LLRenderTarget& depth_src = gPipeline.mRT->deferredScreen;
-            LLRenderTarget& dst = gPipeline.mWaterDis;
-
-            mRT->screen.flush();
-            dst.bindTarget();
-            gCopyDepthProgram.bind();
-
-            S32 diff_map = gCopyDepthProgram.getTextureChannel(LLShaderMgr::DIFFUSE_MAP);
-            S32 depth_map = gCopyDepthProgram.getTextureChannel(LLShaderMgr::DEFERRED_DEPTH);
-
-            gGL.getTexUnit(diff_map)->bind(&src);
-            gGL.getTexUnit(depth_map)->bind(&depth_src, true);
-
-            gGL.setColorMask(false, false);
-            gPipeline.mScreenTriangleVB->setBuffer();
-            gPipeline.mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
-
-            dst.flush();
-            mRT->screen.bindTarget();
-        }
-
+        copyDepthToWaterDisplacement(*this);
         LLGLEnable blend(GL_BLEND);
-        gGL.blendFunc(LLRender::BF_ONE, LLRender::BF_SOURCE_ALPHA, LLRender::BF_ZERO, LLRender::BF_SOURCE_ALPHA);
-
-        gGL.setColorMask(true, true);
 
         // apply haze
         LLGLSLShader& haze_shader = gHazeWaterProgram;
@@ -11738,7 +11584,7 @@ void LLPipeline::doWaterHaze()
             LLGLDepthTest depth(GL_TRUE, GL_FALSE);
             LLGLDisable   cull(GL_CULL_FACE);
 
-            gGLLastMatrix = NULL;
+            gGLLastMatrix = nullptr;
             gGL.loadMatrix(gGLModelView);
 
             if (mWaterPool)
@@ -11911,7 +11757,7 @@ void LLPipeline::setupSpotLight(LLGLSLShader& shader, LLDrawable* drawablep)
 
     LLViewerTexture* img = volume->getLightTexture();
 
-    if (img == NULL)
+    if (img == nullptr)
     {
         img = LLViewerFetchedTexture::sWhiteImagep;
     }
@@ -11975,7 +11821,7 @@ void LLPipeline::unbindDeferredShader(LLGLSLShader &shader)
         S32 channel = shader.disableTexture(LLShaderMgr::ENVIRONMENT_MAP, LLTexUnit::TT_CUBE_MAP);
         if (channel > -1)
         {
-            LLCubeMap* cube_map = gSky.mVOSkyp ? gSky.mVOSkyp->getCubeMap() : NULL;
+            LLCubeMap* cube_map = gSky.mVOSkyp ? gSky.mVOSkyp->getCubeMap() : nullptr;
             if (cube_map)
             {
                 cube_map->disable();
@@ -12001,7 +11847,7 @@ void LLPipeline::setEnvMat(LLGLSLShader& shader)
     shader.uniformMatrix3fv(LLShaderMgr::DEFERRED_ENV_MAT, 1, true, mat);
 }
 
-void LLPipeline::bindReflectionProbes(LLGLSLShader& shader)
+void LLPipeline::bindReflectionProbes(LLGLSLShader& shader, bool use_alpha_pass_cache)
 {
     if (!sReflectionProbesEnabled)
     {
@@ -12026,19 +11872,52 @@ void LLPipeline::bindReflectionProbes(LLGLSLShader& shader)
     if (RenderMirrors)
     {
         channel = shader.enableTexture(LLShaderMgr::HERO_PROBE, LLTexUnit::TT_TEXTURE);
-        if (channel > -1 && mHeroProbeManager.getPlanarTextureName() != 0)
+        const U32 hero_tex = mHeroProbeManager.getPlanarTextureName();
+        if (channel > -1 && hero_tex != 0)
         {
-            gGL.getTexUnit(channel)->bindManual(LLTexUnit::TT_TEXTURE, mHeroProbeManager.getPlanarTextureName(), true);
+            gGL.getTexUnit(channel)->bindManual(LLTexUnit::TT_TEXTURE, hero_tex, true);
             bound = true;
         }
     }
 
-
-    if (bound)
+    bool upload_uniforms = true;
+    if (use_alpha_pass_cache)
     {
-        mReflectionMapManager.setUniforms();
+        const GLuint prog = shader.mProgramObject;
+        for (U32 k = 0; k < sAlphaEnvUniformCount; ++k)
+        {
+            if (sAlphaEnvUniformPrograms[k] == prog)
+            {
+                upload_uniforms = false;
+                break;
+            }
+        }
+        if (upload_uniforms && sAlphaEnvUniformCount < kAlphaEnvShaderCacheCap)
+        {
+            sAlphaEnvUniformPrograms[sAlphaEnvUniformCount++] = prog;
+        }
+    }
 
-        setEnvMat(shader);
+    if (upload_uniforms)
+    {
+        if (bound)
+        {
+            mReflectionMapManager.setUniforms();
+            setEnvMat(shader);
+        }
+
+        shader.uniform1f(LLShaderMgr::DEFERRED_SSR_ITR_COUNT, (GLfloat)RenderScreenSpaceReflectionIterations);
+        shader.uniform1f(LLShaderMgr::DEFERRED_SSR_DIST_BIAS, RenderScreenSpaceReflectionDistanceBias);
+        shader.uniform1f(LLShaderMgr::DEFERRED_SSR_RAY_STEP, RenderScreenSpaceReflectionRayStep);
+        shader.uniform1f(LLShaderMgr::DEFERRED_SSR_GLOSSY_SAMPLES, (GLfloat)RenderScreenSpaceReflectionGlossySamples);
+        shader.uniform1f(LLShaderMgr::DEFERRED_SSR_REJECT_BIAS, RenderScreenSpaceReflectionDepthRejectBias);
+        mPoissonOffset++;
+
+        if (mPoissonOffset > 128 - RenderScreenSpaceReflectionGlossySamples)
+            mPoissonOffset = 0;
+
+        shader.uniform1f(LLShaderMgr::DEFERRED_SSR_NOISE_SINE, (GLfloat)mPoissonOffset);
+        shader.uniform1f(LLShaderMgr::DEFERRED_SSR_ADAPTIVE_STEP_MULT, RenderScreenSpaceReflectionAdaptiveStepMultiplier);
     }
 
     // reflection probe shaders generally sample the scene map as well for SSR
@@ -12048,27 +11927,11 @@ void LLPipeline::bindReflectionProbes(LLGLSLShader& shader)
         gGL.getTexUnit(channel)->bind(&mSceneMap);
     }
 
-
-    shader.uniform1f(LLShaderMgr::DEFERRED_SSR_ITR_COUNT, (GLfloat)RenderScreenSpaceReflectionIterations);
-    shader.uniform1f(LLShaderMgr::DEFERRED_SSR_DIST_BIAS, RenderScreenSpaceReflectionDistanceBias);
-    shader.uniform1f(LLShaderMgr::DEFERRED_SSR_RAY_STEP, RenderScreenSpaceReflectionRayStep);
-    shader.uniform1f(LLShaderMgr::DEFERRED_SSR_GLOSSY_SAMPLES, (GLfloat)RenderScreenSpaceReflectionGlossySamples);
-    shader.uniform1f(LLShaderMgr::DEFERRED_SSR_REJECT_BIAS, RenderScreenSpaceReflectionDepthRejectBias);
-    mPoissonOffset++;
-
-    if (mPoissonOffset > 128 - RenderScreenSpaceReflectionGlossySamples)
-        mPoissonOffset = 0;
-
-    shader.uniform1f(LLShaderMgr::DEFERRED_SSR_NOISE_SINE, (GLfloat)mPoissonOffset);
-    shader.uniform1f(LLShaderMgr::DEFERRED_SSR_ADAPTIVE_STEP_MULT, RenderScreenSpaceReflectionAdaptiveStepMultiplier);
-
     channel = shader.enableTexture(LLShaderMgr::SCENE_DEPTH);
     if (channel > -1)
     {
         gGL.getTexUnit(channel)->bind(&mSceneMap, true);
     }
-
-
 }
 
 void LLPipeline::unbindReflectionProbes(LLGLSLShader& shader)
@@ -12216,7 +12079,7 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
     gGL.loadMatrix(glm::value_ptr(view));
 
     stop_glerror();
-    gGLLastMatrix = NULL;
+    gGLLastMatrix = nullptr;
 
     gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
 
@@ -12256,10 +12119,10 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
         gGL.getTexUnit(0)->disable();
 
         gGL.loadMatrix(gGLModelView);
-        gGLLastMatrix = NULL;
+        gGLLastMatrix = nullptr;
         mSimplePool->pushUntexturedBatchesMulti(types, std::size(types), rigged);
         gGL.loadMatrix(gGLModelView);
-        gGLLastMatrix = NULL;
+        gGLLastMatrix = nullptr;
 
         renderGLTFObjects(LLRenderPass::PASS_GLTF_PBR, false, rigged);
 
@@ -12363,7 +12226,7 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
             LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
 
             gGL.loadMatrix(gGLModelView);
-            gGLLastMatrix = NULL;
+            gGLLastMatrix = nullptr;
 
             if (rigged)
             {
@@ -12375,12 +12238,12 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
             }
 
             gGL.loadMatrix(gGLModelView);
-            gGLLastMatrix = NULL;
+            gGLLastMatrix = nullptr;
         }
     }
 
     gDeferredShadowCubeProgram.bind();
-    gGLLastMatrix = NULL;
+    gGLLastMatrix = nullptr;
     gGL.loadMatrix(gGLModelView);
 
     gGL.setColorMask(true, true);
@@ -12389,7 +12252,7 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
     gGL.popMatrix();
     gGL.matrixMode(LLRender::MM_MODELVIEW);
     gGL.popMatrix();
-    gGLLastMatrix = NULL;
+    gGLLastMatrix = nullptr;
 
     // reset occlusion culling flag
     sCurShadowSubTexelEnabled = false;
@@ -12628,6 +12491,942 @@ public:
     }
 };
 
+namespace
+{
+constexpr std::array<U32, 38> kShadowBaseRenderTypes = {
+    LLPipeline::RENDER_TYPE_SIMPLE,
+    LLPipeline::RENDER_TYPE_ALPHA,
+    LLPipeline::RENDER_TYPE_ALPHA_PRE_WATER,
+    LLPipeline::RENDER_TYPE_ALPHA_POST_WATER,
+    LLPipeline::RENDER_TYPE_GRASS,
+    LLPipeline::RENDER_TYPE_GLTF_PBR,
+    LLPipeline::RENDER_TYPE_FULLBRIGHT,
+    LLPipeline::RENDER_TYPE_BUMP,
+    LLPipeline::RENDER_TYPE_VOLUME,
+    LLPipeline::RENDER_TYPE_TREE,
+    LLPipeline::RENDER_TYPE_TERRAIN,
+    LLPipeline::RENDER_TYPE_PASS_ALPHA,
+    LLPipeline::RENDER_TYPE_PASS_ALPHA_MASK,
+    LLPipeline::RENDER_TYPE_PASS_FULLBRIGHT_ALPHA_MASK,
+    LLPipeline::RENDER_TYPE_PASS_GRASS,
+    LLPipeline::RENDER_TYPE_PASS_SIMPLE,
+    LLPipeline::RENDER_TYPE_PASS_BUMP,
+    LLPipeline::RENDER_TYPE_PASS_FULLBRIGHT,
+    LLPipeline::RENDER_TYPE_PASS_SHINY,
+    LLPipeline::RENDER_TYPE_PASS_FULLBRIGHT_SHINY,
+    LLPipeline::RENDER_TYPE_PASS_MATERIAL,
+    LLPipeline::RENDER_TYPE_PASS_MATERIAL_ALPHA,
+    LLPipeline::RENDER_TYPE_PASS_MATERIAL_ALPHA_MASK,
+    LLPipeline::RENDER_TYPE_PASS_MATERIAL_ALPHA_EMISSIVE,
+    LLPipeline::RENDER_TYPE_PASS_SPECMAP,
+    LLPipeline::RENDER_TYPE_PASS_SPECMAP_BLEND,
+    LLPipeline::RENDER_TYPE_PASS_SPECMAP_MASK,
+    LLPipeline::RENDER_TYPE_PASS_SPECMAP_EMISSIVE,
+    LLPipeline::RENDER_TYPE_PASS_NORMMAP,
+    LLPipeline::RENDER_TYPE_PASS_NORMMAP_BLEND,
+    LLPipeline::RENDER_TYPE_PASS_NORMMAP_MASK,
+    LLPipeline::RENDER_TYPE_PASS_NORMMAP_EMISSIVE,
+    LLPipeline::RENDER_TYPE_PASS_NORMSPEC,
+    LLPipeline::RENDER_TYPE_PASS_NORMSPEC_BLEND,
+    LLPipeline::RENDER_TYPE_PASS_NORMSPEC_MASK,
+    LLPipeline::RENDER_TYPE_PASS_NORMSPEC_EMISSIVE,
+    LLPipeline::RENDER_TYPE_PASS_GLTF_PBR,
+    LLPipeline::RENDER_TYPE_PASS_GLTF_PBR_ALPHA_MASK
+};
+
+constexpr std::array<U32, 27> kShadowRiggedRenderTypes = {
+    LLPipeline::RENDER_TYPE_AVATAR,
+    LLPipeline::RENDER_TYPE_CONTROL_AV,
+    LLPipeline::RENDER_TYPE_PASS_ALPHA_MASK_RIGGED,
+    LLPipeline::RENDER_TYPE_PASS_FULLBRIGHT_ALPHA_MASK_RIGGED,
+    LLPipeline::RENDER_TYPE_PASS_SIMPLE_RIGGED,
+    LLPipeline::RENDER_TYPE_PASS_BUMP_RIGGED,
+    LLPipeline::RENDER_TYPE_PASS_FULLBRIGHT_RIGGED,
+    LLPipeline::RENDER_TYPE_PASS_SHINY_RIGGED,
+    LLPipeline::RENDER_TYPE_PASS_FULLBRIGHT_SHINY_RIGGED,
+    LLPipeline::RENDER_TYPE_PASS_MATERIAL_RIGGED,
+    LLPipeline::RENDER_TYPE_PASS_MATERIAL_ALPHA_RIGGED,
+    LLPipeline::RENDER_TYPE_PASS_MATERIAL_ALPHA_MASK_RIGGED,
+    LLPipeline::RENDER_TYPE_PASS_MATERIAL_ALPHA_EMISSIVE_RIGGED,
+    LLPipeline::RENDER_TYPE_PASS_SPECMAP_RIGGED,
+    LLPipeline::RENDER_TYPE_PASS_SPECMAP_BLEND_RIGGED,
+    LLPipeline::RENDER_TYPE_PASS_SPECMAP_MASK_RIGGED,
+    LLPipeline::RENDER_TYPE_PASS_SPECMAP_EMISSIVE_RIGGED,
+    LLPipeline::RENDER_TYPE_PASS_NORMMAP_RIGGED,
+    LLPipeline::RENDER_TYPE_PASS_NORMMAP_BLEND_RIGGED,
+    LLPipeline::RENDER_TYPE_PASS_NORMMAP_MASK_RIGGED,
+    LLPipeline::RENDER_TYPE_PASS_NORMMAP_EMISSIVE_RIGGED,
+    LLPipeline::RENDER_TYPE_PASS_NORMSPEC_RIGGED,
+    LLPipeline::RENDER_TYPE_PASS_NORMSPEC_BLEND_RIGGED,
+    LLPipeline::RENDER_TYPE_PASS_NORMSPEC_MASK_RIGGED,
+    LLPipeline::RENDER_TYPE_PASS_NORMSPEC_EMISSIVE_RIGGED,
+    LLPipeline::RENDER_TYPE_PASS_GLTF_PBR_RIGGED,
+    LLPipeline::RENDER_TYPE_PASS_GLTF_PBR_ALPHA_MASK_RIGGED
+};
+
+const glm::mat4 kShadowNdcToUvMatrix(
+    0.5f, 0.0f, 0.0f, 0.0f,
+    0.0f, 0.5f, 0.0f, 0.0f,
+    0.0f, 0.0f, 0.5f, 0.0f,
+    0.5f, 0.5f, 0.5f, 1.0f);
+
+void configureShadowRenderTypeMask(
+    bool (&render_type_enabled)[LLPipeline::NUM_RENDER_TYPES],
+    bool include_rigged)
+{
+    bool tmp[LLPipeline::NUM_RENDER_TYPES] = {};
+    for (U32 type : kShadowBaseRenderTypes)
+    {
+        tmp[type] = render_type_enabled[type];
+    }
+    if (include_rigged)
+    {
+        for (U32 type : kShadowRiggedRenderTypes)
+        {
+            tmp[type] = render_type_enabled[type];
+        }
+    }
+    memcpy(render_type_enabled, tmp, sizeof(tmp));
+}
+
+class ShadowPassScopeGuard
+{
+public:
+    explicit ShadowPassScopeGuard(LLPipeline& pipeline)
+        : mPipeline(pipeline)
+    {
+        mUpdateAvatar = isAgentAvatarValid()
+            && !gAgentCamera.getCameraAnimating()
+            && gAgentCamera.getCameraMode() == CAMERA_MODE_MOUSELOOK
+            && LLVOAvatar::sVisibleInFirstPerson;
+
+        if (mUpdateAvatar)
+        {
+            gAgentAvatarp->updateAttachmentVisibility(CAMERA_MODE_THIRD_PERSON);
+        }
+
+        mPipeline.pushRenderTypeMask();
+        gGL.setColorMask(false, false);
+    }
+
+    ~ShadowPassScopeGuard()
+    {
+        gGL.setColorMask(true, true);
+        mPipeline.popRenderTypeMask();
+        if (mUpdateAvatar)
+        {
+            gAgentAvatarp->updateAttachmentVisibility(gAgentCamera.getCameraMode());
+        }
+    }
+
+    ShadowPassScopeGuard(const ShadowPassScopeGuard&) = delete;
+    ShadowPassScopeGuard& operator=(const ShadowPassScopeGuard&) = delete;
+
+private:
+    LLPipeline& mPipeline;
+    bool mUpdateAvatar = false;
+};
+
+bool computeSunSplitDistances(
+    LLPipeline& pipeline,
+    LLCamera& camera,
+    const glm::mat4& saved_view,
+    const LLVector3& light_dir,
+    const LLVector3& up,
+    F32& out_near_clip)
+{
+    LLCamera main_camera = camera;
+    main_camera.calcAgentFrustumPlanes(main_camera.mAgentFrustum);
+
+    static std::vector<LLVector3> sSunSplitFp;
+    sSunSplitFp.clear();
+
+    LLVector3 min, max;
+    pipeline.getVisiblePointCloud(main_camera, min, max, sSunSplitFp);
+
+    if (sSunSplitFp.empty())
+    {
+        if (!pipeline.hasRenderDebugMask(LLPipeline::RENDER_DEBUG_SHADOW_FRUSTA) && !gCubeSnapshot)
+        {
+            pipeline.mShadowCamera[0] = main_camera;
+            pipeline.mShadowExtents[0][0] = min;
+            pipeline.mShadowExtents[0][1] = max;
+
+            pipeline.mShadowFrustPoints[0].clear();
+            pipeline.mShadowFrustPoints[1].clear();
+            pipeline.mShadowFrustPoints[2].clear();
+            pipeline.mShadowFrustPoints[3].clear();
+        }
+        return false;
+    }
+
+    // Get good split distances for frustum
+    for (U32 i = 0; i < sSunSplitFp.size(); ++i)
+    {
+        glm::vec3 v(sSunSplitFp[i]);
+        v = mul_mat4_vec3(saved_view, v);
+        sSunSplitFp[i] = LLVector3(v);
+    }
+
+    min = sSunSplitFp[0];
+    max = sSunSplitFp[0];
+
+    // Get camera space bounding box
+    for (U32 i = 1; i < sSunSplitFp.size(); ++i)
+    {
+        update_min_max(min, max, sSunSplitFp[i]);
+    }
+
+    out_near_clip = llclamp(-max.mV[2], 0.01f, 4.0f);
+    F32 far_clip = llclamp(-min.mV[2] * 2.f, 16.0f, 512.0f);
+    far_clip = llmin(far_clip, camera.getFar());
+
+    const F32 range = far_clip - out_near_clip;
+    const LLVector3 split_exp = LLPipeline::RenderShadowSplitExponent;
+
+    F32 da = 1.f - llmax(fabsf(light_dir * up), fabsf(light_dir * camera.getLeftAxis()));
+    da = powf(da, split_exp.mV[2]);
+
+    const F32 sxp = split_exp.mV[1] + (split_exp.mV[0] - split_exp.mV[1]) * da;
+
+    for (U32 i = 0; i < 4; ++i)
+    {
+        F32 x = static_cast<F32>(i + 1) / 4.f;
+        x = powf(x, sxp);
+        pipeline.mSunClipPlanes.mV[i] = out_near_clip + range * x;
+    }
+
+    pipeline.mSunClipPlanes.mV[0] *= 1.25f; // Bump back first split for transition padding
+
+    if (gCubeSnapshot)
+    { // Stretch clip planes for reflection probe renders to reduce number of shadow passes
+        pipeline.mSunClipPlanes.mV[1] = pipeline.mSunClipPlanes.mV[2];
+        pipeline.mSunClipPlanes.mV[2] = pipeline.mSunClipPlanes.mV[3];
+        pipeline.mSunClipPlanes.mV[3] *= 1.5f;
+    }
+
+    return true;
+}
+
+void computeShadowFovBounds(
+    const std::vector<LLVector3>& wpf,
+    const LLVector3& origin,
+    F32& out_fovx,
+    F32& out_fovz,
+    LLVector3* out_zp)
+{
+    F32 cos_fovz = 1.f;
+    F32 cos_fovx = 1.f;
+
+    for (U32 i = 0; i < wpf.size(); ++i)
+    {
+        LLVector3 atz = wpf[i] - origin;
+        atz.mV[0] = 0.f;
+        atz.normVec();
+        if (cos_fovz > -atz.mV[1])
+        {
+            cos_fovz = -atz.mV[1];
+            if (out_zp)
+            {
+                *out_zp = wpf[i];
+            }
+        }
+
+        LLVector3 atx = wpf[i] - origin;
+        atx.mV[2] = 0.f;
+        atx.normVec();
+        if (cos_fovx > -atx.mV[1])
+        {
+            cos_fovx = -atx.mV[1];
+        }
+    }
+
+    out_fovx = acosf(llclamp(cos_fovx, -1.f, 1.f));
+    out_fovz = acosf(llclamp(cos_fovz, -1.f, 1.f));
+}
+
+bool fitLeastSquaresShadowLine(
+    const std::vector<LLVector3>& wpf,
+    F32 half_width_x,
+    F32& out_bfb,
+    F32& out_shadow_error)
+{
+    if (wpf.size() < 2 || half_width_x <= F_APPROXIMATELY_ZERO)
+    {
+        return false;
+    }
+
+    F32 sx = 0.f;
+    F32 sx2 = 0.f;
+    F32 sy = 0.f;
+    F32 sxy = 0.f;
+
+    for (size_t i = 0; i < wpf.size(); ++i)
+    {
+        sx += wpf[i].mV[0];
+        sx2 += wpf[i].mV[0] * wpf[i].mV[0];
+        sy += wpf[i].mV[1];
+        sxy += wpf[i].mV[0] * wpf[i].mV[1];
+    }
+
+    const F32 n = static_cast<F32>(wpf.size());
+    const F32 denom = sx * sx - n * sx2;
+    if (fabsf(denom) <= F_APPROXIMATELY_ZERO)
+    {
+        return false;
+    }
+
+    const F32 bfm = (sy * sx - n * sxy) / denom;
+    F32 bfb = (sx * sxy - sy * sx2) / denom;
+    if (!std::isfinite(bfm) || !std::isfinite(bfb) || fabsf(bfm) <= F_APPROXIMATELY_ZERO)
+    {
+        return false;
+    }
+
+    // Best fit line is y = bfm * x + bfb.
+    // Find point that is furthest to the right of line.
+    F32 off_x = -1.f;
+    LLVector3 lp;
+    bool found_lp = false;
+
+    for (size_t i = 0; i < wpf.size(); ++i)
+    {
+        F32 lx = (wpf[i].mV[1] - bfb) / bfm;
+        lx = wpf[i].mV[0] - lx;
+
+        if (!found_lp || off_x < lx)
+        {
+            off_x = lx;
+            lp = wpf[i];
+            found_lp = true;
+        }
+    }
+
+    // Get line with slope bfm through lp: bfb = y - bfm * x
+    bfb = lp.mV[1] - bfm * lp.mV[0];
+
+    // Calculate fit error
+    F32 shadow_error = 0.f;
+    for (size_t i = 0; i < wpf.size(); ++i)
+    {
+        const F32 lx = (wpf[i].mV[1] - bfb) / bfm;
+        shadow_error += fabsf(wpf[i].mV[0] - lx);
+    }
+
+    shadow_error /= n;
+    shadow_error /= half_width_x;
+
+    out_bfb = bfb;
+    out_shadow_error = shadow_error;
+    return std::isfinite(bfb) && std::isfinite(shadow_error);
+}
+
+void fitShadowCascadeProjection(
+    LLPipeline& pipeline,
+    S32 cascade_idx,
+    LLCamera& camera,
+    const std::vector<LLVector3>& fp,
+    const LLVector3& light_dir,
+    const LLVector3& up,
+    glm::mat4& out_view,
+    glm::mat4& out_proj,
+    LLVector3& io_eye,
+    LLVector3& out_center)
+{
+    // Get a temporary view projection
+    out_view = look(camera.getOrigin(), light_dir, -up);
+
+    static std::vector<LLVector3> sShadowWpf;
+    sShadowWpf.clear();
+    sShadowWpf.reserve(fp.size());
+
+    for (size_t i = 0; i < fp.size(); ++i)
+    {
+        glm::vec3 p(fp[i]);
+        p = mul_mat4_vec3(out_view, p);
+        sShadowWpf.push_back(LLVector3(p));
+    }
+
+    if (sShadowWpf.empty())
+    {
+        out_center.clearVec();
+        pipeline.mShadowError.mV[cascade_idx] = -1.f;
+        pipeline.mShadowFOV.mV[cascade_idx] = -1.f;
+        out_proj = glm::ortho(-1.f, 1.f, -1.f, 1.f, -1.f, 1.f);
+        return;
+    }
+
+    LLVector3 min = sShadowWpf[0];
+    LLVector3 max = sShadowWpf[0];
+
+    for (size_t i = 1; i < sShadowWpf.size(); ++i)
+    { // Get AABB in camera space
+        update_min_max(min, max, sShadowWpf[i]);
+    }
+
+    // Construct a perspective transform with perspective along y-axis that contains points in sShadowWpf
+    const LLVector3 center = (min + max) * 0.5f;
+    const LLVector3 size = (max - min) * 0.5f;
+    out_center = center;
+
+    // Put all points in quadrant 0, relative to center of min/max
+    for (size_t i = 0; i < sShadowWpf.size(); ++i)
+    {
+        sShadowWpf[i] -= center;
+        sShadowWpf[i].mV[0] = fabsf(sShadowWpf[i].mV[0]);
+        sShadowWpf[i].mV[2] = fabsf(sShadowWpf[i].mV[2]);
+    }
+
+    F32 bfb = 0.f;
+    F32 shadow_error = -1.f;
+    const bool fit_ok = fitLeastSquaresShadowLine(sShadowWpf, size.mV[0], bfb, shadow_error);
+    pipeline.mShadowError.mV[cascade_idx] = fit_ok ? shadow_error : -1.f;
+
+    if (!fit_ok || shadow_error > LLPipeline::RenderShadowErrorCutoff)
+    { // Just use ortho projection
+        pipeline.mShadowFOV.mV[cascade_idx] = -1.f;
+        out_proj = glm::ortho(min.mV[0], max.mV[0],
+                              min.mV[1], max.mV[1],
+                              -max.mV[2], -min.mV[2]);
+        return;
+    }
+
+    // Origin is where line crosses x = 0
+    LLVector3 origin(0.f, bfb, 0.f);
+    F32 fovx = 0.f;
+    F32 fovz = 0.f;
+    LLVector3 zp;
+    computeShadowFovBounds(sShadowWpf, origin, fovx, fovz, &zp);
+
+    const F32 cutoff = llmin(static_cast<F32>(LLPipeline::RenderShadowFOVCutoff), 1.4f);
+    pipeline.mShadowFOV.mV[cascade_idx] = fovx;
+
+    if (fovx < cutoff && fovz > cutoff)
+    {
+        // x is a good fit, but z is too big; move away from zp enough so that fovz matches cutoff
+        const F32 d = zp.mV[2] / tanf(cutoff);
+        origin.mV[1] = zp.mV[1] + fabsf(d);
+
+        computeShadowFovBounds(sShadowWpf, origin, fovx, fovz, nullptr);
+        pipeline.mShadowFOV.mV[cascade_idx] = cutoff;
+    }
+
+    origin += center;
+
+    F32 ynear = -(max.mV[1] - origin.mV[1]);
+    F32 yfar = -(min.mV[1] - origin.mV[1]);
+
+    if (ynear < 0.1f) // Keep a sensible near clip plane
+    {
+        const F32 diff = 0.1f - ynear;
+        origin.mV[1] += diff;
+        ynear += diff;
+        yfar += diff;
+    }
+
+    const F32 tan_x = tanf(fovx);
+    const F32 tan_z = tanf(fovz);
+    if (!std::isfinite(fovx) || !std::isfinite(fovz)
+        || fovx > cutoff
+        || fabsf(tan_x) <= F_APPROXIMATELY_ZERO
+        || fabsf(tan_z) <= F_APPROXIMATELY_ZERO
+        || fabsf(ynear - yfar) <= F_APPROXIMATELY_ZERO)
+    { // Just use ortho projection
+        pipeline.mShadowError.mV[cascade_idx] = -1.f;
+        out_proj = glm::ortho(min.mV[0], max.mV[0],
+                              min.mV[1], max.mV[1],
+                              -max.mV[2], -min.mV[2]);
+        return;
+    }
+
+    // Get perspective projection
+    out_view = glm::inverse(out_view);
+
+    glm::vec3 origin_agent(origin);
+    // Translate view to origin
+    origin_agent = mul_mat4_vec3(out_view, origin_agent);
+
+    io_eye = LLVector3(origin_agent);
+    if (!pipeline.hasRenderDebugMask(LLPipeline::RENDER_DEBUG_SHADOW_FRUSTA) && !gCubeSnapshot)
+    {
+        pipeline.mShadowFrustOrigin[cascade_idx] = io_eye;
+    }
+
+    out_view = look(LLVector3(origin_agent), light_dir, -up);
+
+    const F32 fx = 1.f / tan_x;
+    const F32 fz = 1.f / tan_z;
+
+    out_proj = glm::mat4(-fx, 0, 0, 0,
+        0, (yfar + ynear) / (ynear - yfar), 0, -1.0f,
+        0, 0, -fz, 0,
+        0, (2.f * yfar * ynear) / (ynear - yfar), 0, 0);
+}
+
+bool shouldRefreshFarCascade(
+    S32 j,
+    const LLVector3& cur_cam_orig,
+    const LLVector3& cur_cam_at,
+    const LLVector3& light_dir,
+    const LLVector3& last_cam_orig,
+    const LLVector3& last_cam_at,
+    const LLVector3& last_sun_dir,
+    U32 last_far_cascade_frame,
+    bool updated_far_cascade_this_frame)
+{
+    static const F32 kCascadeDistSq[4] = { 0.f, 16.f, 144.f, 900.f }; // 0m, 4m, 12m, 30m
+    static const F32 kCascadeRotSq[4]  = { 0.f, 0.f, 0.30f, 0.45f };  // ~32 deg (C2), ~40 deg (C3) matching widened frustum pad
+
+    const F32 moved_sq = dist_vec_squared(cur_cam_orig, last_cam_orig);
+    const bool teleport_jump = (moved_sq > 4096.f); // > 64m instant jump
+    const bool pos_refresh = (moved_sq > kCascadeDistSq[j]);
+    const bool rot_refresh = (dist_vec_squared(cur_cam_at, last_cam_at) > kCascadeRotSq[j])
+        && ((gFrameCount - last_far_cascade_frame) >= 3u);
+    const bool sun_changed = (dist_vec_squared(light_dir, last_sun_dir) > 1e-5f);
+    const bool scheduled_slot =
+        (j == 2 && (gFrameCount & 7u) == 2u)
+        || (j == 3 && (gFrameCount & 15u) == 6u);
+    return teleport_jump || sun_changed
+        || (!updated_far_cascade_this_frame && (pos_refresh || rot_refresh || scheduled_slot));
+}
+
+LLCamera buildCascadeSplitCamera(LLCamera& camera, const LLVector3& eye, S32 cascade_idx, F32 near_d, F32 far_d)
+{
+    LLCamera shadow_cam = camera;
+    shadow_cam.setFar(16.f);
+
+    LLViewerCamera::updateFrustumPlanes(shadow_cam, false, false, true);
+
+    LLVector3* frust = shadow_cam.mAgentFrustum;
+    const LLVector3 pn = shadow_cam.getAtAxis();
+
+    // Construct 8 corners of split frustum section
+    const F32 lateral_pad = (cascade_idx >= 2 && !gCubeSnapshot) ? 0.16f : 0.05f;
+    for (U32 i = 0; i < 4; ++i)
+    {
+        LLVector3 delta = frust[i + 4] - eye;
+        delta += (frust[i + 4] - frust[(i + 2) % 4 + 4]) * lateral_pad;
+        delta.normVec();
+        const F32 dp = delta * pn;
+        frust[i] = eye + (delta * near_d * 0.75f) / dp;
+        frust[i + 4] = eye + (delta * far_d * 1.25f) / dp;
+    }
+
+    shadow_cam.calcAgentFrustumPlanes(frust);
+    shadow_cam.mFrustumCornerDist = 0.f;
+    return shadow_cam;
+}
+
+void generateSunShadowCascades(
+    LLPipeline& pipeline,
+    LLCamera& camera,
+    const glm::mat4& saved_view,
+    const glm::mat4& saved_proj,
+    const glm::mat4& inv_view,
+    const LLPlane& shadow_near_clip,
+    const LLVector3& light_dir,
+    const LLVector3& up,
+    const F32 dist[5],
+    glm::mat4 view[6],
+    glm::mat4 proj[6])
+{
+    static LLCachedControl<bool> shadow_static_cache(gSavedSettings, "RenderShadowStaticCascadeCache", true);
+    static bool sCascadeValid[4] = { false, false, false, false };
+    static LLVector3 sLastCascadeCamOrigin[4];
+    static LLVector3 sLastCascadeCamAt[4];
+    static LLVector3 sLastCascadeSunDir[4];
+    static U32 sLastFarCascadeFrame = 0;
+    static std::vector<LLVector3> sCascadeFp;
+
+    const LLVector3 cur_cam_orig = camera.getOrigin();
+    const LLVector3 cur_cam_at = camera.getAtAxis();
+
+    // For nearby cube/planar mirror snapshots (<32m from main camera), reuse and reproject
+    // the already-rendered 4-cascade sun shadow maps directly into mirror view space instead
+    // of re-running shadow updateCull + stateSort + depth pass every frame.
+    if (gCubeSnapshot && sCascadeValid[0] && dist_vec_squared(cur_cam_orig, sLastCascadeCamOrigin[0]) < 4096.f)
+    {
+        for (S32 j = 0; j < 4; ++j)
+        {
+            if (sCascadeValid[j])
+            {
+                pipeline.mSunShadowMatrix[j] = kShadowNdcToUvMatrix * pipeline.mShadowProjection[j] * pipeline.mShadowModelview[j] * inv_view;
+            }
+        }
+        return;
+    }
+
+    // Collision-free staggered shadow schedule for far cascades (C2/C3 contain zero avatar attachments):
+    //   Cascade 0 & 1: every frame (full rate near/mid shadows)
+    //   Cascades 2 & 3: staggered periodic refresh (C2 every 8 frames, C3 every 16 frames, non-colliding slots)
+    //   plus immediate refresh on teleport jump or sun direction change, and max ONE far cascade per frame
+    //   on camera move/turn past frustum pad.
+    bool updated_far_cascade_this_frame = false;
+    const bool record_debug_frusta = !pipeline.hasRenderDebugMask(LLPipeline::RENDER_DEBUG_SHADOW_FRUSTA) && !gCubeSnapshot;
+
+    const S32 cascade_count = gCubeSnapshot ? 1 : 4;
+    for (S32 j = 0; j < cascade_count; ++j)
+    {
+        if (shadow_static_cache && record_debug_frusta && j > 1 && sCascadeValid[j])
+        {
+            if (!shouldRefreshFarCascade(j, cur_cam_orig, cur_cam_at, light_dir,
+                                         sLastCascadeCamOrigin[j], sLastCascadeCamAt[j], sLastCascadeSunDir[j],
+                                         sLastFarCascadeFrame, updated_far_cascade_this_frame))
+            {
+                pipeline.mSunShadowMatrix[j] = kShadowNdcToUvMatrix * pipeline.mShadowProjection[j] * pipeline.mShadowModelview[j] * inv_view;
+                continue;
+            }
+            updated_far_cascade_this_frame = true;
+            sLastFarCascadeFrame = gFrameCount;
+        }
+
+        if (record_debug_frusta)
+        {
+            pipeline.mShadowFrustPoints[j].clear();
+        }
+
+        LLViewerCamera::sCurCameraID = static_cast<LLViewerCamera::eCameraID>(LLViewerCamera::CAMERA_SUN_SHADOW0 + j);
+
+        // Restore render matrices
+        set_current_modelview(saved_view);
+        set_current_projection(saved_proj);
+
+        LLVector3 eye = camera.getOrigin();
+        llassert(eye.isFinite());
+
+        LLCamera shadow_cam = buildCascadeSplitCamera(camera, eye, j, dist[j], dist[j + 1]);
+        if (record_debug_frusta)
+        {
+            pipeline.mShadowCamera[j] = shadow_cam;
+        }
+
+        LLVector3 min, max;
+        sCascadeFp.clear();
+
+        if (!pipeline.getVisiblePointCloud(shadow_cam, min, max, sCascadeFp, light_dir)
+            || j > LLPipeline::RenderShadowSplits)
+        {
+            if (!gCubeSnapshot)
+            {
+                sCascadeValid[j] = false;
+            }
+
+            // No possible shadow receivers
+            if (record_debug_frusta)
+            {
+                pipeline.mShadowExtents[j][0] = LLVector3();
+                pipeline.mShadowExtents[j][1] = LLVector3();
+                pipeline.mShadowCamera[j + 4] = shadow_cam;
+            }
+
+            pipeline.mRT->shadow[j].bindTarget();
+            {
+                LLGLDepthTest depth(GL_TRUE);
+                pipeline.mRT->shadow[j].clear();
+            }
+            pipeline.mRT->shadow[j].flush();
+
+            pipeline.mShadowError.mV[j] = 0.f;
+            pipeline.mShadowFOV.mV[j] = 0.f;
+
+            continue;
+        }
+
+        if (record_debug_frusta)
+        {
+            pipeline.mShadowExtents[j][0] = min;
+            pipeline.mShadowExtents[j][1] = max;
+            pipeline.mShadowFrustPoints[j] = sCascadeFp;
+        }
+
+        LLVector3 center;
+        fitShadowCascadeProjection(pipeline, j, camera, sCascadeFp, light_dir, up, view[j], proj[j], eye, center);
+
+        shadow_cam.setOriginAndLookAt(eye, up, center);
+        shadow_cam.setOrigin(0, 0, 0);
+
+        set_current_modelview(view[j]);
+        set_current_projection(proj[j]);
+
+        LLViewerCamera::updateFrustumPlanes(shadow_cam, false, false, true);
+        shadow_cam.getAgentPlane(LLCamera::AGENT_PLANE_NEAR).set(shadow_near_clip);
+
+        set_current_modelview(view[j]);
+        set_current_projection(proj[j]);
+
+        set_last_modelview(pipeline.mShadowModelview[j]);
+        set_last_projection(pipeline.mShadowProjection[j]);
+
+        pipeline.mShadowModelview[j] = view[j];
+        pipeline.mShadowProjection[j] = proj[j];
+        pipeline.mSunShadowMatrix[j] = kShadowNdcToUvMatrix * proj[j] * view[j] * inv_view;
+
+        stop_glerror();
+
+        pipeline.mRT->shadow[j].bindTarget();
+        pipeline.mRT->shadow[j].getViewport(gGLViewport);
+        pipeline.mRT->shadow[j].clear();
+
+        {
+            static LLCullResult result[4];
+            sCurSunShadowCascade = j;
+            pipeline.renderShadow(view[j], proj[j], shadow_cam, result[j], true);
+            sCurSunShadowCascade = -1;
+        }
+
+        pipeline.mRT->shadow[j].flush();
+
+        if (!gCubeSnapshot)
+        {
+            sCascadeValid[j] = true;
+            sLastCascadeCamOrigin[j] = cur_cam_orig;
+            sLastCascadeCamAt[j] = cur_cam_at;
+            sLastCascadeSunDir[j] = light_dir;
+        }
+
+        if (record_debug_frusta)
+        {
+            pipeline.mShadowCamera[j + 4] = shadow_cam;
+        }
+    }
+}
+
+bool anyAvatarInShadowFrustum(LLCamera& shadow_cam)
+{
+    for (LLCharacter* ch : LLCharacter::sInstances)
+    {
+        LLVOAvatar* av = static_cast<LLVOAvatar*>(ch);
+        if (!av || av->isDead() || !av->mDrawable)
+        {
+            continue;
+        }
+        const LLVector4a* exts = av->mDrawable->getSpatialExtents();
+        LLVector4a c, sz;
+        c.setAdd(exts[0], exts[1]);
+        c.mul(0.5f);
+        sz.setSub(exts[1], exts[0]);
+        sz.mul(0.5f);
+        if (shadow_cam.AABBInFrustum(c, sz) != 0)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+void updateSpotShadowTargets(LLPipeline& pipeline)
+{
+    LLTrace::CountStatHandle<>* velocity_stat = LLViewerCamera::getVelocityStat();
+    const F32 fade_amt = gFrameIntervalSeconds.value()
+        * static_cast<F32>(llmax(LLTrace::get_frame_recording().getLastRecording().getSum(*velocity_stat) / LLTrace::get_frame_recording().getLastRecording().getDuration().value(), 1.0));
+
+    // Should never happen
+    llassert(pipeline.mTargetShadowSpotLight[0] != pipeline.mTargetShadowSpotLight[1] || pipeline.mTargetShadowSpotLight[0].isNull());
+
+    // Update shadow targets
+    for (U32 i = 0; i < 2; ++i)
+    { // For each current shadow
+        LLViewerCamera::sCurCameraID = static_cast<LLViewerCamera::eCameraID>(LLViewerCamera::CAMERA_SPOT_SHADOW0 + i);
+
+        if (pipeline.mShadowSpotLight[i].notNull() &&
+            (pipeline.mShadowSpotLight[i] == pipeline.mTargetShadowSpotLight[0] ||
+                pipeline.mShadowSpotLight[i] == pipeline.mTargetShadowSpotLight[1]))
+        { // Keep this spotlight
+            pipeline.mSpotLightFade[i] = llmin(pipeline.mSpotLightFade[i] + fade_amt, 1.f);
+        }
+        else
+        { // Fade out this light
+            pipeline.mSpotLightFade[i] = llmax(pipeline.mSpotLightFade[i] - fade_amt, 0.f);
+
+            if (pipeline.mSpotLightFade[i] == 0.f || pipeline.mShadowSpotLight[i].isNull())
+            { // Faded out, grab one of the pending spots (whichever one isn't already taken)
+                if (pipeline.mTargetShadowSpotLight[0] != pipeline.mShadowSpotLight[(i + 1) % 2])
+                {
+                    pipeline.mShadowSpotLight[i] = pipeline.mTargetShadowSpotLight[0];
+                }
+                else
+                {
+                    pipeline.mShadowSpotLight[i] = pipeline.mTargetShadowSpotLight[1];
+                }
+            }
+        }
+    }
+}
+
+void generateSpotShadows(
+    LLPipeline& pipeline,
+    LLCamera& camera,
+    const glm::mat4& saved_view,
+    const glm::mat4& saved_proj,
+    const glm::mat4& inv_view,
+    glm::mat4 view[6],
+    glm::mat4 proj[6])
+{
+    const bool gen_shadow = LLPipeline::RenderShadowDetail > 1;
+
+    static LLCachedControl<bool> shadow_static_cache_spot(gSavedSettings, "RenderShadowStaticCascadeCache", true);
+    static bool sSpotValid[2] = { false, false };
+    static const LLDrawable* sLastSpotDrawable[2] = { nullptr, nullptr };
+    static LLVector3 sLastSpotCenter[2];
+    static LLQuaternion sLastSpotQuat[2];
+    static LLVector3 sLastSpotScale[2];
+    static F32 sLastSpotFov[2] = { 0.f, 0.f };
+    static F32 sLastSpotFar[2] = { 0.f, 0.f };
+    static U64 sLastSpotStaticSerial[2] = { 0, 0 };
+    static bool sSpotHadAvatars[2] = { true, true };
+
+    if (!gen_shadow)
+    { // No spotlight shadows
+        pipeline.mShadowSpotLight[0] = pipeline.mShadowSpotLight[1] = nullptr;
+        if (!gCubeSnapshot)
+        {
+            sSpotValid[0] = sSpotValid[1] = false;
+        }
+        return;
+    }
+
+    if (!gCubeSnapshot) // Skip updating spot shadow maps during cubemap updates
+    {
+        updateSpotShadowTargets(pipeline);
+    }
+
+    // This should never happen
+    llassert(pipeline.mShadowSpotLight[0] != pipeline.mShadowSpotLight[1] || pipeline.mShadowSpotLight[0].isNull());
+
+    for (S32 i = 0; i < 2; ++i)
+    {
+        set_current_modelview(saved_view);
+        set_current_projection(saved_proj);
+
+        if (pipeline.mShadowSpotLight[i].isNull())
+        {
+            if (!gCubeSnapshot)
+            {
+                sSpotValid[i] = false;
+            }
+            continue;
+        }
+
+        LLVOVolume* volume = pipeline.mShadowSpotLight[i]->getVOVolume();
+        if (!volume)
+        {
+            pipeline.mShadowSpotLight[i] = nullptr;
+            if (!gCubeSnapshot)
+            {
+                sSpotValid[i] = false;
+            }
+            continue;
+        }
+
+        LLDrawable* drawable = pipeline.mShadowSpotLight[i];
+
+        const LLVector3 params = volume->getSpotLightParams();
+        const F32 fov = params.mV[0];
+
+        // Get agent->light space matrix (modelview)
+        const LLVector3 center = drawable->getPositionAgent();
+        const LLQuaternion quat = volume->getRenderRotation();
+
+        // Get near clip plane
+        const LLVector3 scale = volume->getScale();
+        LLVector3 at_axis(0, 0, -scale.mV[2] * 0.5f);
+        at_axis *= quat;
+
+        const LLVector3 np = center + at_axis;
+        at_axis.normVec();
+
+        // Get origin that has given fov for plane np, at_axis, and given scale
+        const F32 dist = (scale.mV[1] * 0.5f) / tanf(fov * 0.5f);
+        const LLVector3 origin = np - at_axis * dist;
+
+        LLMatrix4 mat(quat, LLVector4(origin, 1.f));
+
+        view[i + 4] = glm::inverse(glm::make_mat4((F32*)mat.mMatrix));
+
+        // Get perspective matrix
+        const F32 near_clip = dist + 0.01f;
+        const F32 width = scale.mV[VX];
+        const F32 height = scale.mV[VY];
+        const F32 far_clip = dist + volume->getLightRadius() * 1.5f;
+
+        const F32 aspect = width / height;
+        proj[i + 4] = glm::perspective(fov, aspect, near_clip, far_clip);
+
+        set_current_modelview(view[i + 4]);
+        set_current_projection(proj[i + 4]);
+
+        pipeline.mSunShadowMatrix[i + 4] = kShadowNdcToUvMatrix * proj[i + 4] * view[i + 4] * inv_view;
+
+        set_last_modelview(pipeline.mShadowModelview[i + 4]);
+        set_last_projection(pipeline.mShadowProjection[i + 4]);
+
+        pipeline.mShadowModelview[i + 4] = view[i + 4];
+        pipeline.mShadowProjection[i + 4] = proj[i + 4];
+
+        if (!gCubeSnapshot) // Skip updating spot shadow maps during cubemap updates
+        {
+            // Render projector shadows every frame whenever the spotlight changes or any avatar
+            // intersects its frustum (never alternate frames, which desyncs mSpotShadow from
+            // mSunShadowMatrix / animated avatars and causes 30 Hz blinking on skin).
+            const bool spot_changed = !sSpotValid[i]
+                || sLastSpotDrawable[i] != drawable
+                || dist_vec_squared(center, sLastSpotCenter[i]) > 1e-4f
+                || fabsf(quat.mQ[0] - sLastSpotQuat[i].mQ[0]) + fabsf(quat.mQ[1] - sLastSpotQuat[i].mQ[1])
+                   + fabsf(quat.mQ[2] - sLastSpotQuat[i].mQ[2]) + fabsf(quat.mQ[3] - sLastSpotQuat[i].mQ[3]) > 1e-4f
+                || dist_vec_squared(scale, sLastSpotScale[i]) > 1e-4f
+                || fabsf(fov - sLastSpotFov[i]) > 1e-4f
+                || fabsf(far_clip - sLastSpotFar[i]) > 1e-2f;
+
+            LLCamera shadow_cam = camera;
+            shadow_cam.setFar(far_clip);
+            shadow_cam.setOrigin(origin);
+
+            LLViewerCamera::updateFrustumPlanes(shadow_cam, false, false, true);
+
+            // Only reuse cached depth for a 100% stationary spotlight with unchanged static scene
+            // and no active avatars intersecting its frustum.
+            bool any_avatar_in_spot = false;
+            if (shadow_static_cache_spot && !spot_changed && sLastSpotStaticSerial[i] == sStaticShadowSceneSerial)
+            {
+                any_avatar_in_spot = anyAvatarInShadowFrustum(shadow_cam);
+                if (!any_avatar_in_spot && !sSpotHadAvatars[i])
+                {
+                    continue;
+                }
+            }
+            else
+            {
+                any_avatar_in_spot = true;
+            }
+
+            sSpotValid[i] = true;
+            sLastSpotDrawable[i] = drawable;
+            sLastSpotCenter[i] = center;
+            sLastSpotQuat[i] = quat;
+            sLastSpotScale[i] = scale;
+            sLastSpotFov[i] = fov;
+            sLastSpotFar[i] = far_clip;
+            sLastSpotStaticSerial[i] = sStaticShadowSceneSerial;
+            sSpotHadAvatars[i] = any_avatar_in_spot;
+
+            pipeline.mSpotShadow[i].bindTarget();
+            pipeline.mSpotShadow[i].getViewport(gGLViewport);
+            pipeline.mSpotShadow[i].clear();
+
+            static LLCullResult result[2];
+
+            LLViewerCamera::sCurCameraID = static_cast<LLViewerCamera::eCameraID>(LLViewerCamera::CAMERA_SPOT_SHADOW0 + i);
+
+            LLPipeline::RenderSpotLight = drawable;
+            pipeline.renderShadow(view[i + 4], proj[i + 4], shadow_cam, result[i], false);
+            LLPipeline::RenderSpotLight = nullptr;
+
+            pipeline.mSpotShadow[i].flush();
+        }
+    }
+}
+}
+
 void LLPipeline::generateSunShadow(LLCamera& camera)
 {
     if (!sRenderDeferred || RenderShadowDetail <= 0)
@@ -12639,920 +13438,62 @@ void LLPipeline::generateSunShadow(LLCamera& camera)
     LL_PROFILE_GPU_ZONE("generateSunShadow");
 
     LLDisableOcclusionCulling no_occlusion;
+    ShadowPassScopeGuard shadow_guard(*this);
 
-    bool skip_avatar_update = false;
-    if (!isAgentAvatarValid() || gAgentCamera.getCameraAnimating() || gAgentCamera.getCameraMode() != CAMERA_MODE_MOUSELOOK || !LLVOAvatar::sVisibleInFirstPerson)
-    {
-        skip_avatar_update = true;
-    }
+    const glm::mat4 last_modelview = get_last_modelview();
+    const glm::mat4 last_projection = get_last_projection();
 
-    if (!skip_avatar_update)
-    {
-        gAgentAvatarp->updateAttachmentVisibility(CAMERA_MODE_THIRD_PERSON);
-    }
-
-    glm::mat4 last_modelview = get_last_modelview();
-    glm::mat4 last_projection = get_last_projection();
-
-    pushRenderTypeMask();
-    andRenderTypeMask(LLPipeline::RENDER_TYPE_SIMPLE,
-                    LLPipeline::RENDER_TYPE_ALPHA,
-                    LLPipeline::RENDER_TYPE_ALPHA_PRE_WATER,
-                    LLPipeline::RENDER_TYPE_ALPHA_POST_WATER,
-                    LLPipeline::RENDER_TYPE_GRASS,
-                    LLPipeline::RENDER_TYPE_GLTF_PBR,
-                    LLPipeline::RENDER_TYPE_FULLBRIGHT,
-                    LLPipeline::RENDER_TYPE_BUMP,
-                    LLPipeline::RENDER_TYPE_VOLUME,
-                    LLPipeline::RENDER_TYPE_AVATAR,
-                    LLPipeline::RENDER_TYPE_CONTROL_AV,
-                    LLPipeline::RENDER_TYPE_TREE,
-                    LLPipeline::RENDER_TYPE_TERRAIN,
-                    LLPipeline::RENDER_TYPE_PASS_ALPHA,
-                    LLPipeline::RENDER_TYPE_PASS_ALPHA_MASK,
-                    LLPipeline::RENDER_TYPE_PASS_FULLBRIGHT_ALPHA_MASK,
-                    LLPipeline::RENDER_TYPE_PASS_GRASS,
-                    LLPipeline::RENDER_TYPE_PASS_SIMPLE,
-                    LLPipeline::RENDER_TYPE_PASS_BUMP,
-                    LLPipeline::RENDER_TYPE_PASS_FULLBRIGHT,
-                    LLPipeline::RENDER_TYPE_PASS_SHINY,
-                    LLPipeline::RENDER_TYPE_PASS_FULLBRIGHT_SHINY,
-                    LLPipeline::RENDER_TYPE_PASS_MATERIAL,
-                    LLPipeline::RENDER_TYPE_PASS_MATERIAL_ALPHA,
-                    LLPipeline::RENDER_TYPE_PASS_MATERIAL_ALPHA_MASK,
-                    LLPipeline::RENDER_TYPE_PASS_MATERIAL_ALPHA_EMISSIVE,
-                    LLPipeline::RENDER_TYPE_PASS_SPECMAP,
-                    LLPipeline::RENDER_TYPE_PASS_SPECMAP_BLEND,
-                    LLPipeline::RENDER_TYPE_PASS_SPECMAP_MASK,
-                    LLPipeline::RENDER_TYPE_PASS_SPECMAP_EMISSIVE,
-                    LLPipeline::RENDER_TYPE_PASS_NORMMAP,
-                    LLPipeline::RENDER_TYPE_PASS_NORMMAP_BLEND,
-                    LLPipeline::RENDER_TYPE_PASS_NORMMAP_MASK,
-                    LLPipeline::RENDER_TYPE_PASS_NORMMAP_EMISSIVE,
-                    LLPipeline::RENDER_TYPE_PASS_NORMSPEC,
-                    LLPipeline::RENDER_TYPE_PASS_NORMSPEC_BLEND,
-                    LLPipeline::RENDER_TYPE_PASS_NORMSPEC_MASK,
-                    LLPipeline::RENDER_TYPE_PASS_NORMSPEC_EMISSIVE,
-                    LLPipeline::RENDER_TYPE_PASS_ALPHA_MASK_RIGGED,
-                    LLPipeline::RENDER_TYPE_PASS_FULLBRIGHT_ALPHA_MASK_RIGGED,
-                    LLPipeline::RENDER_TYPE_PASS_SIMPLE_RIGGED,
-                    LLPipeline::RENDER_TYPE_PASS_BUMP_RIGGED,
-                    LLPipeline::RENDER_TYPE_PASS_FULLBRIGHT_RIGGED,
-                    LLPipeline::RENDER_TYPE_PASS_SHINY_RIGGED,
-                    LLPipeline::RENDER_TYPE_PASS_FULLBRIGHT_SHINY_RIGGED,
-                    LLPipeline::RENDER_TYPE_PASS_MATERIAL_RIGGED,
-                    LLPipeline::RENDER_TYPE_PASS_MATERIAL_ALPHA_RIGGED,
-                    LLPipeline::RENDER_TYPE_PASS_MATERIAL_ALPHA_MASK_RIGGED,
-                    LLPipeline::RENDER_TYPE_PASS_MATERIAL_ALPHA_EMISSIVE_RIGGED,
-                    LLPipeline::RENDER_TYPE_PASS_SPECMAP_RIGGED,
-                    LLPipeline::RENDER_TYPE_PASS_SPECMAP_BLEND_RIGGED,
-                    LLPipeline::RENDER_TYPE_PASS_SPECMAP_MASK_RIGGED,
-                    LLPipeline::RENDER_TYPE_PASS_SPECMAP_EMISSIVE_RIGGED,
-                    LLPipeline::RENDER_TYPE_PASS_NORMMAP_RIGGED,
-                    LLPipeline::RENDER_TYPE_PASS_NORMMAP_BLEND_RIGGED,
-                    LLPipeline::RENDER_TYPE_PASS_NORMMAP_MASK_RIGGED,
-                    LLPipeline::RENDER_TYPE_PASS_NORMMAP_EMISSIVE_RIGGED,
-                    LLPipeline::RENDER_TYPE_PASS_NORMSPEC_RIGGED,
-                    LLPipeline::RENDER_TYPE_PASS_NORMSPEC_BLEND_RIGGED,
-                    LLPipeline::RENDER_TYPE_PASS_NORMSPEC_MASK_RIGGED,
-                    LLPipeline::RENDER_TYPE_PASS_NORMSPEC_EMISSIVE_RIGGED,
-                    LLPipeline::RENDER_TYPE_PASS_GLTF_PBR,
-                    LLPipeline::RENDER_TYPE_PASS_GLTF_PBR_RIGGED,
-                    LLPipeline::RENDER_TYPE_PASS_GLTF_PBR_ALPHA_MASK,
-                    LLPipeline::RENDER_TYPE_PASS_GLTF_PBR_ALPHA_MASK_RIGGED,
-                    END_RENDER_TYPES);
-
-    if (gCubeSnapshot)
-    {
-        clearRenderTypeMask(LLPipeline::RENDER_TYPE_AVATAR,
-                            LLPipeline::RENDER_TYPE_CONTROL_AV,
-                            LLPipeline::RENDER_TYPE_PASS_ALPHA_MASK_RIGGED,
-                            LLPipeline::RENDER_TYPE_PASS_FULLBRIGHT_ALPHA_MASK_RIGGED,
-                            LLPipeline::RENDER_TYPE_PASS_SIMPLE_RIGGED,
-                            LLPipeline::RENDER_TYPE_PASS_BUMP_RIGGED,
-                            LLPipeline::RENDER_TYPE_PASS_FULLBRIGHT_RIGGED,
-                            LLPipeline::RENDER_TYPE_PASS_SHINY_RIGGED,
-                            LLPipeline::RENDER_TYPE_PASS_FULLBRIGHT_SHINY_RIGGED,
-                            LLPipeline::RENDER_TYPE_PASS_MATERIAL_RIGGED,
-                            LLPipeline::RENDER_TYPE_PASS_MATERIAL_ALPHA_RIGGED,
-                            LLPipeline::RENDER_TYPE_PASS_MATERIAL_ALPHA_MASK_RIGGED,
-                            LLPipeline::RENDER_TYPE_PASS_MATERIAL_ALPHA_EMISSIVE_RIGGED,
-                            LLPipeline::RENDER_TYPE_PASS_SPECMAP_RIGGED,
-                            LLPipeline::RENDER_TYPE_PASS_SPECMAP_BLEND_RIGGED,
-                            LLPipeline::RENDER_TYPE_PASS_SPECMAP_MASK_RIGGED,
-                            LLPipeline::RENDER_TYPE_PASS_SPECMAP_EMISSIVE_RIGGED,
-                            LLPipeline::RENDER_TYPE_PASS_NORMMAP_RIGGED,
-                            LLPipeline::RENDER_TYPE_PASS_NORMMAP_BLEND_RIGGED,
-                            LLPipeline::RENDER_TYPE_PASS_NORMMAP_MASK_RIGGED,
-                            LLPipeline::RENDER_TYPE_PASS_NORMMAP_EMISSIVE_RIGGED,
-                            LLPipeline::RENDER_TYPE_PASS_NORMSPEC_RIGGED,
-                            LLPipeline::RENDER_TYPE_PASS_NORMSPEC_BLEND_RIGGED,
-                            LLPipeline::RENDER_TYPE_PASS_NORMSPEC_MASK_RIGGED,
-                            LLPipeline::RENDER_TYPE_PASS_NORMSPEC_EMISSIVE_RIGGED,
-                            LLPipeline::RENDER_TYPE_PASS_GLTF_PBR_RIGGED,
-                            LLPipeline::RENDER_TYPE_PASS_GLTF_PBR_ALPHA_MASK_RIGGED,
-                            END_RENDER_TYPES);
-    }
-
-    gGL.setColorMask(false, false);
+    configureShadowRenderTypeMask(mRenderTypeEnabled, !gCubeSnapshot);
 
     LLEnvironment& environment = LLEnvironment::instance();
 
-    //get sun view matrix
-
-    //store current projection/modelview matrix
-    glm::mat4 saved_proj = get_current_projection();
-    glm::mat4 saved_view = get_current_modelview();
-    glm::mat4 inv_view = glm::inverse(saved_view);
+    // Store current projection/modelview matrix
+    const glm::mat4 saved_proj = get_current_projection();
+    const glm::mat4 saved_view = get_current_modelview();
+    const glm::mat4 inv_view = glm::inverse(saved_view);
 
     glm::mat4 view[6];
     glm::mat4 proj[6];
 
-    LLVector3 caster_dir(environment.getIsSunUp() ? mSunDir : mMoonDir);
+    const LLVector3 caster_dir(environment.getIsSunUp() ? mSunDir : mMoonDir);
 
-    //put together a universal "near clip" plane for shadow frusta
+    // Put together a universal "near clip" plane for shadow frusta
     LLPlane shadow_near_clip;
     {
-        LLVector3 p = camera.getOrigin(); // gAgent.getPositionAgent();
-        p += caster_dir * RenderFarClip*2.f;
+        LLVector3 p = camera.getOrigin();
+        p += caster_dir * RenderFarClip * 2.f;
         shadow_near_clip.setVec(p, caster_dir);
     }
 
     LLVector3 lightDir = -caster_dir;
     lightDir.normVec();
 
-    //create light space camera matrix
-    LLVector3 at = lightDir;
-
     LLVector3 up = camera.getAtAxis();
-
-    if (fabsf(up*lightDir) > 0.75f)
+    if (fabsf(up * lightDir) > 0.75f)
     {
         up = camera.getUpAxis();
     }
-
     up.normVec();
-    at.normVec();
-
-
-    LLCamera main_camera = camera;
 
     F32 near_clip = 0.f;
+    if (!computeSunSplitDistances(*this, camera, saved_view, lightDir, up, near_clip))
     {
-        //get visible point cloud
-        std::vector<LLVector3> fp;
-
-        main_camera.calcAgentFrustumPlanes(main_camera.mAgentFrustum);
-
-        LLVector3 min,max;
-        getVisiblePointCloud(main_camera,min,max,fp);
-
-        if (fp.empty())
-        {
-            if (!hasRenderDebugMask(RENDER_DEBUG_SHADOW_FRUSTA) && !gCubeSnapshot)
-            {
-                mShadowCamera[0] = main_camera;
-                mShadowExtents[0][0] = min;
-                mShadowExtents[0][1] = max;
-
-                mShadowFrustPoints[0].clear();
-                mShadowFrustPoints[1].clear();
-                mShadowFrustPoints[2].clear();
-                mShadowFrustPoints[3].clear();
-            }
-            popRenderTypeMask();
-
-            if (!skip_avatar_update)
-            {
-                gAgentAvatarp->updateAttachmentVisibility(gAgentCamera.getCameraMode());
-            }
-
-            return;
-        }
-
-        //get good split distances for frustum
-        for (U32 i = 0; i < fp.size(); ++i)
-        {
-            glm::vec3 v(fp[i]);
-            v = mul_mat4_vec3(saved_view, v);
-            fp[i] = LLVector3(v);
-        }
-
-        min = fp[0];
-        max = fp[0];
-
-        //get camera space bounding box
-        for (U32 i = 1; i < fp.size(); ++i)
-        {
-            update_min_max(min, max, fp[i]);
-        }
-
-        near_clip    = llclamp(-max.mV[2], 0.01f, 4.0f);
-        F32 far_clip = llclamp(-min.mV[2]*2.f, 16.0f, 512.0f);
-
-        //far_clip = llmin(far_clip, 128.f);
-        far_clip = llmin(far_clip, camera.getFar());
-
-        F32 range = far_clip-near_clip;
-
-        LLVector3 split_exp = RenderShadowSplitExponent;
-
-        F32 da = 1.f-llmax( fabsf(lightDir*up), fabsf(lightDir*camera.getLeftAxis()) );
-
-        da = powf(da, split_exp.mV[2]);
-
-        F32 sxp = split_exp.mV[1] + (split_exp.mV[0]-split_exp.mV[1])*da;
-
-        for (U32 i = 0; i < 4; ++i)
-        {
-            F32 x = (F32)(i+1)/4.f;
-            x = powf(x, sxp);
-            mSunClipPlanes.mV[i] = near_clip+range*x;
-        }
-
-        mSunClipPlanes.mV[0] *= 1.25f; //bump back first split for transition padding
+        return;
     }
 
-    if (gCubeSnapshot)
-    { // stretch clip planes for reflection probe renders to reduce number of shadow passes
-        mSunClipPlanes.mV[1] = mSunClipPlanes.mV[2];
-        mSunClipPlanes.mV[2] = mSunClipPlanes.mV[3];
-        mSunClipPlanes.mV[3] *= 1.5f;
-    }
-
-
-    // convenience array of 4 near clip plane distances
-    F32 dist[] = { near_clip, mSunClipPlanes.mV[0], mSunClipPlanes.mV[1], mSunClipPlanes.mV[2], mSunClipPlanes.mV[3] };
+    // Convenience array of 4 near/far clip plane distances
+    const F32 dist[] = { near_clip, mSunClipPlanes.mV[0], mSunClipPlanes.mV[1], mSunClipPlanes.mV[2], mSunClipPlanes.mV[3] };
 
     if (mSunDiffuse == LLColor4::black)
-    { //sun diffuse is totally black shadows don't matter
+    { // Sun diffuse is totally black so shadows don't matter
         skipRenderingShadows();
     }
     else
     {
-        static LLCachedControl<bool> shadow_static_cache(gSavedSettings, "RenderShadowStaticCascadeCache", true);
-        static bool sCascadeValid[4] = { false, false, false, false };
-        static LLVector3 sLastCascadeCamOrigin[4];
-        static LLVector3 sLastCascadeCamAt[4];
-        static LLVector3 sLastCascadeSunDir[4];
-        static const glm::mat4 sShadowTrans(
-            0.5f, 0.0f, 0.0f, 0.0f,
-            0.0f, 0.5f, 0.0f, 0.0f,
-            0.0f, 0.0f, 0.5f, 0.0f,
-            0.5f, 0.5f, 0.5f, 1.0f);
-
-        const LLVector3 cur_cam_orig = camera.getOrigin();
-        const LLVector3 cur_cam_at = camera.getAtAxis();
-
-        // For nearby cube/planar mirror snapshots (<32m from main camera), reuse and reproject
-        // the already-rendered 4-cascade sun shadow maps directly into mirror view space instead
-        // of re-running shadow updateCull + stateSort + depth pass every frame.
-        if (gCubeSnapshot && sCascadeValid[0] && dist_vec_squared(cur_cam_orig, sLastCascadeCamOrigin[0]) < 4096.f)
-        {
-            for (S32 j = 0; j < 4; ++j)
-            {
-                if (sCascadeValid[j])
-                {
-                    mSunShadowMatrix[j] = sShadowTrans * mShadowProjection[j] * mShadowModelview[j] * inv_view;
-                }
-            }
-        }
-        else
-        {
-            // Collision-free staggered shadow schedule for far cascades (C2/C3 contain zero avatar attachments):
-            //   Cascade 0 & 1: every frame (full rate near/mid shadows)
-            //   Cascades 2 & 3: staggered periodic refresh (C2 every 8 frames, C3 every 16 frames, non-colliding slots)
-            //   plus immediate refresh on teleport jump or sun direction change, and max ONE far cascade per frame
-            //   on camera move/turn past frustum pad.
-            static U32 sLastFarCascadeFrame = 0;
-            bool updated_far_cascade_this_frame = false;
-            const F32 cascade_dist_sq[4] = { 0.f, 16.f, 144.f, 900.f }; // 0m, 4m, 12m, 30m
-            const F32 cascade_rot_sq[4]  = { 0.f, 0.f, 0.30f, 0.45f };  // ~32 deg (C2), ~40 deg (C3) matching widened frustum pad
-            for (S32 j = 0; j < (gCubeSnapshot ? 1 : 4); j++)
-        {
-            if (shadow_static_cache && !gCubeSnapshot && j > 1 && sCascadeValid[j] && !hasRenderDebugMask(RENDER_DEBUG_SHADOW_FRUSTA))
-            {
-                const F32 moved_sq = dist_vec_squared(cur_cam_orig, sLastCascadeCamOrigin[j]);
-                const bool teleport_jump = (moved_sq > 4096.f); // > 64m instant jump
-                const bool pos_refresh = (moved_sq > cascade_dist_sq[j]);
-                const bool rot_refresh = (dist_vec_squared(cur_cam_at, sLastCascadeCamAt[j]) > cascade_rot_sq[j])
-                    && ((gFrameCount - sLastFarCascadeFrame) >= 3u);
-                const bool sun_changed = (dist_vec_squared(lightDir, sLastCascadeSunDir[j]) > 1e-5f);
-                const bool scheduled_slot =
-                    (j == 2 && (gFrameCount & 7u) == 2u)
-                    || (j == 3 && (gFrameCount & 15u) == 6u);
-                const bool should_update = teleport_jump || sun_changed
-                    || (!updated_far_cascade_this_frame && (pos_refresh || rot_refresh || scheduled_slot));
-                if (!should_update)
-                {
-                    mSunShadowMatrix[j] = sShadowTrans * mShadowProjection[j] * mShadowModelview[j] * inv_view;
-                    continue;
-                }
-                updated_far_cascade_this_frame = true;
-                sLastFarCascadeFrame = gFrameCount;
-            }
-            if (!gCubeSnapshot)
-            {
-                sCascadeValid[j] = true;
-                sLastCascadeCamOrigin[j] = cur_cam_orig;
-                sLastCascadeCamAt[j] = cur_cam_at;
-                sLastCascadeSunDir[j] = lightDir;
-            }
-
-            if (!hasRenderDebugMask(RENDER_DEBUG_SHADOW_FRUSTA) && !gCubeSnapshot)
-            {
-                mShadowFrustPoints[j].clear();
-            }
-
-            LLViewerCamera::sCurCameraID = (LLViewerCamera::eCameraID)(LLViewerCamera::CAMERA_SUN_SHADOW0+j);
-
-            //restore render matrices
-            set_current_modelview(saved_view);
-            set_current_projection(saved_proj);
-
-            LLVector3 eye = camera.getOrigin();
-            llassert(eye.isFinite());
-
-            //camera used for shadow cull/render
-            LLCamera shadow_cam;
-
-            //create world space camera frustum for this split
-            shadow_cam = camera;
-            shadow_cam.setFar(16.f);
-
-            LLViewerCamera::updateFrustumPlanes(shadow_cam, false, false, true);
-
-            LLVector3* frust = shadow_cam.mAgentFrustum;
-
-            LLVector3 pn = shadow_cam.getAtAxis();
-
-            LLVector3 min, max;
-
-            //construct 8 corners of split frustum section
-            const F32 lateral_pad = (j >= 2 && !gCubeSnapshot) ? 0.16f : 0.05f;
-            for (U32 i = 0; i < 4; i++)
-            {
-                LLVector3 delta = frust[i+4]-eye;
-                delta += (frust[i+4]-frust[(i+2)%4+4])*lateral_pad;
-                delta.normVec();
-                F32 dp = delta*pn;
-                frust[i] = eye + (delta*dist[j]*0.75f)/dp;
-                frust[i+4] = eye + (delta*dist[j+1]*1.25f)/dp;
-            }
-
-            shadow_cam.calcAgentFrustumPlanes(frust);
-            shadow_cam.mFrustumCornerDist = 0.f;
-
-            if (!gPipeline.hasRenderDebugMask(LLPipeline::RENDER_DEBUG_SHADOW_FRUSTA) && !gCubeSnapshot)
-            {
-                mShadowCamera[j] = shadow_cam;
-            }
-
-            std::vector<LLVector3> fp;
-
-            if (!gPipeline.getVisiblePointCloud(shadow_cam, min, max, fp, lightDir)
-                || j > RenderShadowSplits)
-            {
-                //no possible shadow receivers
-                if (!gPipeline.hasRenderDebugMask(LLPipeline::RENDER_DEBUG_SHADOW_FRUSTA) && !gCubeSnapshot)
-                {
-                    mShadowExtents[j][0] = LLVector3();
-                    mShadowExtents[j][1] = LLVector3();
-                    mShadowCamera[j+4] = shadow_cam;
-                }
-
-                mRT->shadow[j].bindTarget();
-                {
-                    LLGLDepthTest depth(GL_TRUE);
-                    mRT->shadow[j].clear();
-                }
-                mRT->shadow[j].flush();
-
-                mShadowError.mV[j] = 0.f;
-                mShadowFOV.mV[j] = 0.f;
-
-                continue;
-            }
-
-            if (!gPipeline.hasRenderDebugMask(LLPipeline::RENDER_DEBUG_SHADOW_FRUSTA) && !gCubeSnapshot)
-            {
-                mShadowExtents[j][0] = min;
-                mShadowExtents[j][1] = max;
-                mShadowFrustPoints[j] = fp;
-            }
-
-
-            //find a good origin for shadow projection
-            LLVector3 origin;
-
-            //get a temporary view projection
-            view[j] = look(camera.getOrigin(), lightDir, -up);
-
-            std::vector<LLVector3> wpf;
-
-            for (U32 i = 0; i < fp.size(); i++)
-            {
-                glm::vec3 p(fp[i]);
-                p = mul_mat4_vec3(view[j], p);
-                wpf.push_back(LLVector3(p));
-            }
-
-            min = wpf[0];
-            max = wpf[0];
-
-            for (U32 i = 0; i < fp.size(); ++i)
-            { //get AABB in camera space
-                update_min_max(min, max, wpf[i]);
-            }
-
-            // Construct a perspective transform with perspective along y-axis that contains
-            // points in wpf
-            //Known:
-            // - far clip plane
-            // - near clip plane
-            // - points in frustum
-            //Find:
-            // - origin
-
-            //get some "interesting" points of reference
-            LLVector3 center = (min+max)*0.5f;
-            LLVector3 size = (max-min)*0.5f;
-            LLVector3 near_center = center;
-            near_center.mV[1] += size.mV[1]*2.f;
-
-
-            //put all points in wpf in quadrant 0, reletive to center of min/max
-            //get the best fit line using least squares
-            F32 bfm = 0.f;
-            F32 bfb = 0.f;
-
-            for (U32 i = 0; i < wpf.size(); ++i)
-            {
-                wpf[i] -= center;
-                wpf[i].mV[0] = fabsf(wpf[i].mV[0]);
-                wpf[i].mV[2] = fabsf(wpf[i].mV[2]);
-            }
-
-            if (!wpf.empty())
-            {
-                F32 sx = 0.f;
-                F32 sx2 = 0.f;
-                F32 sy = 0.f;
-                F32 sxy = 0.f;
-
-                for (U32 i = 0; i < wpf.size(); ++i)
-                {
-                    sx += wpf[i].mV[0];
-                    sx2 += wpf[i].mV[0]*wpf[i].mV[0];
-                    sy += wpf[i].mV[1];
-                    sxy += wpf[i].mV[0]*wpf[i].mV[1];
-                }
-
-                bfm = (sy*sx-wpf.size()*sxy)/(sx*sx-wpf.size()*sx2);
-                bfb = (sx*sxy-sy*sx2)/(sx*sx-bfm*sx2);
-            }
-
-            {
-                // best fit line is y=bfm*x+bfb
-
-                //find point that is furthest to the right of line
-                F32 off_x = -1.f;
-                LLVector3 lp;
-
-                for (U32 i = 0; i < wpf.size(); ++i)
-                {
-                    //y = bfm*x+bfb
-                    //x = (y-bfb)/bfm
-                    F32 lx = (wpf[i].mV[1]-bfb)/bfm;
-
-                    lx = wpf[i].mV[0]-lx;
-
-                    if (off_x < lx)
-                    {
-                        off_x = lx;
-                        lp = wpf[i];
-                    }
-                }
-
-                //get line with slope bfm through lp
-                // bfb = y-bfm*x
-                bfb = lp.mV[1]-bfm*lp.mV[0];
-
-                //calculate error
-                mShadowError.mV[j] = 0.f;
-
-                for (U32 i = 0; i < wpf.size(); ++i)
-                {
-                    F32 lx = (wpf[i].mV[1]-bfb)/bfm;
-                    mShadowError.mV[j] += fabsf(wpf[i].mV[0]-lx);
-                }
-
-                mShadowError.mV[j] /= wpf.size();
-                mShadowError.mV[j] /= size.mV[0];
-
-                if (mShadowError.mV[j] > RenderShadowErrorCutoff)
-                { //just use ortho projection
-                    mShadowFOV.mV[j] = -1.f;
-                    origin.clearVec();
-                    proj[j] = glm::ortho(min.mV[0], max.mV[0],
-                                        min.mV[1], max.mV[1],
-                                        -max.mV[2], -min.mV[2]);
-                }
-                else
-                {
-                    //origin is where line x = 0;
-                    origin.setVec(0,bfb,0);
-
-                    F32 fovz = 1.f;
-                    F32 fovx = 1.f;
-
-                    LLVector3 zp;
-                    LLVector3 xp;
-
-                    for (U32 i = 0; i < wpf.size(); ++i)
-                    {
-                        LLVector3 atz = wpf[i]-origin;
-                        atz.mV[0] = 0.f;
-                        atz.normVec();
-                        if (fovz > -atz.mV[1])
-                        {
-                            zp = wpf[i];
-                            fovz = -atz.mV[1];
-                        }
-
-                        LLVector3 atx = wpf[i]-origin;
-                        atx.mV[2] = 0.f;
-                        atx.normVec();
-                        if (fovx > -atx.mV[1])
-                        {
-                            fovx = -atx.mV[1];
-                            xp = wpf[i];
-                        }
-                    }
-
-                    fovx = acos(fovx);
-                    fovz = acos(fovz);
-
-                    F32 cutoff = llmin((F32) RenderShadowFOVCutoff, 1.4f);
-
-                    mShadowFOV.mV[j] = fovx;
-
-                    if (fovx < cutoff && fovz > cutoff)
-                    {
-                        //x is a good fit, but z is too big, move away from zp enough so that fovz matches cutoff
-                        F32 d = zp.mV[2]/tan(cutoff);
-                        F32 ny = zp.mV[1] + fabsf(d);
-
-                        origin.mV[1] = ny;
-
-                        fovz = 1.f;
-                        fovx = 1.f;
-
-                        for (U32 i = 0; i < wpf.size(); ++i)
-                        {
-                            LLVector3 atz = wpf[i]-origin;
-                            atz.mV[0] = 0.f;
-                            atz.normVec();
-                            fovz = llmin(fovz, -atz.mV[1]);
-
-                            LLVector3 atx = wpf[i]-origin;
-                            atx.mV[2] = 0.f;
-                            atx.normVec();
-                            fovx = llmin(fovx, -atx.mV[1]);
-                        }
-
-                        fovx = acos(fovx);
-                        fovz = acos(fovz);
-
-                        mShadowFOV.mV[j] = cutoff;
-                    }
-
-
-                    origin += center;
-
-                    F32 ynear = -(max.mV[1]-origin.mV[1]);
-                    F32 yfar = -(min.mV[1]-origin.mV[1]);
-
-                    if (ynear < 0.1f) //keep a sensible near clip plane
-                    {
-                        F32 diff = 0.1f-ynear;
-                        origin.mV[1] += diff;
-                        ynear += diff;
-                        yfar += diff;
-                    }
-
-                    if (fovx > cutoff)
-                    { //just use ortho projection
-                        origin.clearVec();
-                        mShadowError.mV[j] = -1.f;
-                        proj[j] = glm::ortho(min.mV[0], max.mV[0],
-                                min.mV[1], max.mV[1],
-                                -max.mV[2], -min.mV[2]);
-                    }
-                    else
-                    {
-                        //get perspective projection
-                        view[j] = glm::inverse(view[j]);
-                        //llassert(origin.isFinite());
-
-                        glm::vec3 origin_agent(origin);
-
-                        //translate view to origin
-                        origin_agent = mul_mat4_vec3(view[j], origin_agent);
-
-                        eye = LLVector3(origin_agent);
-                        //llassert(eye.isFinite());
-                        if (!hasRenderDebugMask(LLPipeline::RENDER_DEBUG_SHADOW_FRUSTA) && !gCubeSnapshot)
-                        {
-                            mShadowFrustOrigin[j] = eye;
-                        }
-
-                        view[j] = look(LLVector3(origin_agent), lightDir, -up);
-
-                        F32 fx = 1.f/tanf(fovx);
-                        F32 fz = 1.f/tanf(fovz);
-
-                        proj[j] = glm::mat4(-fx, 0, 0, 0,
-                            0, (yfar + ynear) / (ynear - yfar), 0, -1.0f,
-                            0, 0, -fz, 0,
-                            0, (2.f * yfar * ynear) / (ynear - yfar), 0, 0);
-                    }
-                }
-            }
-
-            //shadow_cam.setFar(128.f);
-            shadow_cam.setOriginAndLookAt(eye, up, center);
-
-            shadow_cam.setOrigin(0,0,0);
-
-            set_current_modelview(view[j]);
-            set_current_projection(proj[j]);
-
-            LLViewerCamera::updateFrustumPlanes(shadow_cam, false, false, true);
-
-            //shadow_cam.ignoreAgentFrustumPlane(LLCamera::AGENT_PLANE_NEAR);
-            shadow_cam.getAgentPlane(LLCamera::AGENT_PLANE_NEAR).set(shadow_near_clip);
-
-            //translate and scale to from [-1, 1] to [0, 1]
-            glm::mat4 trans(0.5f, 0.0f, 0.0f, 0.0f,
-                            0.0f, 0.5f, 0.0f, 0.0f,
-                            0.0f, 0.0f, 0.5f, 0.0f,
-                            0.5f, 0.5f, 0.5f, 1.0f);
-
-            set_current_modelview(view[j]);
-            set_current_projection(proj[j]);
-
-            set_last_modelview(mShadowModelview[j]);
-            set_last_projection(mShadowProjection[j]);
-
-            mShadowModelview[j] = view[j];
-            mShadowProjection[j] = proj[j];
-            mSunShadowMatrix[j] = trans*proj[j]*view[j]*inv_view;
-
-            stop_glerror();
-
-            mRT->shadow[j].bindTarget();
-            mRT->shadow[j].getViewport(gGLViewport);
-            mRT->shadow[j].clear();
-
-            {
-                static LLCullResult result[4];
-                sCurSunShadowCascade = j;
-                renderShadow(view[j], proj[j], shadow_cam, result[j], true);
-                sCurSunShadowCascade = -1;
-            }
-
-            mRT->shadow[j].flush();
-
-            if (!gPipeline.hasRenderDebugMask(LLPipeline::RENDER_DEBUG_SHADOW_FRUSTA) && !gCubeSnapshot)
-            {
-                mShadowCamera[j+4] = shadow_cam;
-            }
-        }
-        }
+        generateSunShadowCascades(*this, camera, saved_view, saved_proj, inv_view, shadow_near_clip, lightDir, up, dist, view, proj);
     }
 
-    //hack to disable projector shadows
-    bool gen_shadow = RenderShadowDetail > 1;
-
-    if (gen_shadow)
-    {
-        if (!gCubeSnapshot) //skip updating spot shadow maps during cubemap updates
-        {
-            LLTrace::CountStatHandle<>* velocity_stat = LLViewerCamera::getVelocityStat();
-            F32 fade_amt = gFrameIntervalSeconds.value()
-                * (F32)llmax(LLTrace::get_frame_recording().getLastRecording().getSum(*velocity_stat) / LLTrace::get_frame_recording().getLastRecording().getDuration().value(), 1.0);
-
-            // should never happen
-            llassert(mTargetShadowSpotLight[0] != mTargetShadowSpotLight[1] || mTargetShadowSpotLight[0].isNull());
-
-            //update shadow targets
-            for (U32 i = 0; i < 2; i++)
-            { //for each current shadow
-                LLViewerCamera::sCurCameraID = (LLViewerCamera::eCameraID)(LLViewerCamera::CAMERA_SPOT_SHADOW0 + i);
-
-                if (mShadowSpotLight[i].notNull() &&
-                    (mShadowSpotLight[i] == mTargetShadowSpotLight[0] ||
-                        mShadowSpotLight[i] == mTargetShadowSpotLight[1]))
-                { //keep this spotlight
-                    mSpotLightFade[i] = llmin(mSpotLightFade[i] + fade_amt, 1.f);
-                }
-                else
-                { //fade out this light
-                    mSpotLightFade[i] = llmax(mSpotLightFade[i] - fade_amt, 0.f);
-
-                    if (mSpotLightFade[i] == 0.f || mShadowSpotLight[i].isNull())
-                    { //faded out, grab one of the pending spots (whichever one isn't already taken)
-                        if (mTargetShadowSpotLight[0] != mShadowSpotLight[(i + 1) % 2])
-                        {
-                            mShadowSpotLight[i] = mTargetShadowSpotLight[0];
-                        }
-                        else
-                        {
-                            mShadowSpotLight[i] = mTargetShadowSpotLight[1];
-                        }
-                    }
-                }
-            }
-        }
-
-        // this should never happen
-        llassert(mShadowSpotLight[0] != mShadowSpotLight[1] || mShadowSpotLight[0].isNull());
-
-        for (S32 i = 0; i < 2; i++)
-        {
-            set_current_modelview(saved_view);
-            set_current_projection(saved_proj);
-
-            if (mShadowSpotLight[i].isNull())
-            {
-                continue;
-            }
-
-            LLVOVolume* volume = mShadowSpotLight[i]->getVOVolume();
-
-            if (!volume)
-            {
-                mShadowSpotLight[i] = NULL;
-                continue;
-            }
-
-            LLDrawable* drawable = mShadowSpotLight[i];
-
-            LLVector3 params = volume->getSpotLightParams();
-            F32 fov = params.mV[0];
-
-            //get agent->light space matrix (modelview)
-            LLVector3 center = drawable->getPositionAgent();
-            LLQuaternion quat = volume->getRenderRotation();
-
-            //get near clip plane
-            LLVector3 scale = volume->getScale();
-            LLVector3 at_axis(0, 0, -scale.mV[2] * 0.5f);
-            at_axis *= quat;
-
-            LLVector3 np = center + at_axis;
-            at_axis.normVec();
-
-            //get origin that has given fov for plane np, at_axis, and given scale
-            F32 dist = (scale.mV[1] * 0.5f) / tanf(fov * 0.5f);
-
-            LLVector3 origin = np - at_axis * dist;
-
-            LLMatrix4 mat(quat, LLVector4(origin, 1.f));
-
-            view[i + 4] = glm::make_mat4((F32*)mat.mMatrix);
-
-            view[i + 4] = glm::inverse(view[i + 4]);
-
-            //get perspective matrix
-            F32 near_clip = dist + 0.01f;
-            F32 width = scale.mV[VX];
-            F32 height = scale.mV[VY];
-            F32 far_clip = dist + volume->getLightRadius() * 1.5f;
-
-            F32 fovy = fov; // radians
-            F32 aspect = width / height;
-
-            proj[i + 4] = glm::perspective(fovy, aspect, near_clip, far_clip);
-
-            //translate and scale to from [-1, 1] to [0, 1]
-            glm::mat4 trans(0.5f, 0.0f, 0.0f, 0.0f,
-                            0.0f, 0.5f, 0.0f, 0.0f,
-                            0.0f, 0.0f, 0.5f, 0.0f,
-                            0.5f, 0.5f, 0.5f, 1.0f);
-
-            set_current_modelview(view[i + 4]);
-            set_current_projection(proj[i + 4]);
-
-            mSunShadowMatrix[i + 4] = trans * proj[i + 4] * view[i + 4] * inv_view;
-
-            set_last_modelview(mShadowModelview[i + 4]);
-            set_last_projection(mShadowProjection[i + 4]);
-
-            mShadowModelview[i + 4] = view[i + 4];
-            mShadowProjection[i + 4] = proj[i + 4];
-
-            if (!gCubeSnapshot) //skip updating spot shadow maps during cubemap updates
-            {
-                // Alternate projector shadow updates (slot 0 on odd frames, slot 1 on even frames)
-                // and skip purely static spotlights when transform/params + static scene are unchanged
-                // and no active avatars intersect the spotlight frustum.
-                static LLCachedControl<bool> shadow_static_cache_spot(gSavedSettings, "RenderShadowStaticCascadeCache", true);
-                static bool sSpotValid[2] = { false, false };
-                static const LLDrawable* sLastSpotDrawable[2] = { nullptr, nullptr };
-                static LLVector3 sLastSpotCenter[2];
-                static LLQuaternion sLastSpotQuat[2];
-                static LLVector3 sLastSpotScale[2];
-                static F32 sLastSpotFov[2] = { 0.f, 0.f };
-                static F32 sLastSpotFar[2] = { 0.f, 0.f };
-                static U64 sLastSpotStaticSerial[2] = { 0, 0 };
-                static bool sSpotHadAvatars[2] = { true, true };
-
-                const bool spot_changed = !sSpotValid[i]
-                    || sLastSpotDrawable[i] != drawable
-                    || dist_vec_squared(center, sLastSpotCenter[i]) > 1e-4f
-                    || fabsf(quat.mQ[0] - sLastSpotQuat[i].mQ[0]) + fabsf(quat.mQ[1] - sLastSpotQuat[i].mQ[1])
-                       + fabsf(quat.mQ[2] - sLastSpotQuat[i].mQ[2]) + fabsf(quat.mQ[3] - sLastSpotQuat[i].mQ[3]) > 1e-4f
-                    || dist_vec_squared(scale, sLastSpotScale[i]) > 1e-4f
-                    || fabsf(fov - sLastSpotFov[i]) > 1e-4f
-                    || fabsf(far_clip - sLastSpotFar[i]) > 1e-2f;
-                const bool spot_jumped = !sSpotValid[i]
-                    || sLastSpotDrawable[i] != drawable
-                    || dist_vec_squared(center, sLastSpotCenter[i]) > 0.25f;
-
-                if (!spot_jumped && ((gFrameCount & 1u) != static_cast<U32>(1 - i)))
-                {
-                    continue;
-                }
-
-                LLCamera shadow_cam = camera;
-                shadow_cam.setFar(far_clip);
-                shadow_cam.setOrigin(origin);
-
-                LLViewerCamera::updateFrustumPlanes(shadow_cam, false, false, true);
-
-                // Check whether any active avatar intersects this spotlight frustum.
-                bool any_avatar_in_spot = false;
-                if (shadow_static_cache_spot && !spot_changed && sLastSpotStaticSerial[i] == sStaticShadowSceneSerial)
-                {
-                    for (LLCharacter* ch : LLCharacter::sInstances)
-                    {
-                        LLVOAvatar* av = static_cast<LLVOAvatar*>(ch);
-                        if (!av || av->isDead() || !av->mDrawable) continue;
-                        const LLVector4a* exts = av->mDrawable->getSpatialExtents();
-                        LLVector4a c, sz;
-                        c.setAdd(exts[0], exts[1]); c.mul(0.5f);
-                        sz.setSub(exts[1], exts[0]); sz.mul(0.5f);
-                        if (shadow_cam.AABBInFrustum(c, sz) != 0)
-                        {
-                            any_avatar_in_spot = true;
-                            break;
-                        }
-                    }
-                    if (!any_avatar_in_spot && !sSpotHadAvatars[i])
-                    {
-                        continue;
-                    }
-                }
-                else
-                {
-                    any_avatar_in_spot = true;
-                }
-
-                sSpotValid[i] = true;
-                sLastSpotDrawable[i] = drawable;
-                sLastSpotCenter[i] = center;
-                sLastSpotQuat[i] = quat;
-                sLastSpotScale[i] = scale;
-                sLastSpotFov[i] = fov;
-                sLastSpotFar[i] = far_clip;
-                sLastSpotStaticSerial[i] = sStaticShadowSceneSerial;
-                sSpotHadAvatars[i] = any_avatar_in_spot;
-
-                mSpotShadow[i].bindTarget();
-                mSpotShadow[i].getViewport(gGLViewport);
-                mSpotShadow[i].clear();
-
-                static LLCullResult result[2];
-
-                LLViewerCamera::sCurCameraID = (LLViewerCamera::eCameraID)(LLViewerCamera::CAMERA_SPOT_SHADOW0 + i);
-
-                RenderSpotLight = drawable;
-
-                renderShadow(view[i + 4], proj[i + 4], shadow_cam, result[i], false);
-
-                RenderSpotLight = nullptr;
-
-                mSpotShadow[i].flush();
-            }
-        }
-    }
-    else
-    { //no spotlight shadows
-        mShadowSpotLight[0] = mShadowSpotLight[1] = NULL;
-    }
-
+    generateSpotShadows(*this, camera, saved_view, saved_proj, inv_view, view, proj);
 
     if (!CameraOffset)
     {
@@ -13568,17 +13509,9 @@ void LLPipeline::generateSunShadow(LLCamera& camera)
         gGL.loadMatrix(glm::value_ptr(proj[1]));
         gGL.matrixMode(LLRender::MM_MODELVIEW);
     }
-    gGL.setColorMask(true, true);
 
     set_last_modelview(last_modelview);
     set_last_projection(last_projection);
-
-    popRenderTypeMask();
-
-    if (!skip_avatar_update)
-    {
-        gAgentAvatarp->updateAttachmentVisibility(gAgentCamera.getCameraMode());
-    }
 }
 
 void LLPipeline::renderGroups(LLRenderPass* pass, U32 type, bool texture)
@@ -13609,6 +13542,30 @@ void LLPipeline::renderRiggedGroups(LLRenderPass* pass, U32 type, bool texture)
             pass->renderRiggedGroup(group, type, texture);
         }
     }
+}
+
+namespace
+{
+template <typename Fn>
+void forEachAttachedObject(LLVOAvatar* avatar, Fn&& fn)
+{
+    for (const auto& entry : avatar->mAttachmentPoints)
+    {
+        LLViewerJointAttachment* attachment = entry.second;
+        if (!attachment)
+        {
+            continue;
+        }
+        for (const auto& attached_ptr : attachment->mAttachedObjects)
+        {
+            LLViewerObject* attached_object = attached_ptr.get();
+            if (attached_object)
+            {
+                fn(attached_object);
+            }
+        }
+    }
+}
 }
 
 void LLPipeline::profileAvatar(LLVOAvatar* avatar, bool profile_attachments)
@@ -13645,33 +13602,16 @@ void LLPipeline::profileAvatar(LLVOAvatar* avatar, bool profile_attachments)
     else
     {
         // profile attachments one at a time
-        LLVOAvatar::attachment_map_t::iterator iter;
-        LLVOAvatar::attachment_map_t::iterator begin = avatar->mAttachmentPoints.begin();
-        LLVOAvatar::attachment_map_t::iterator end = avatar->mAttachmentPoints.end();
+        forEachAttachedObject(avatar, [&](LLViewerObject* attached_object) {
+            // use gDebugProgram to do the GPU queries
+            gDebugProgram.clearStats();
+            gDebugProgram.placeProfileQuery(true);
 
-        for (iter = begin;
-            iter != end;
-            ++iter)
-        {
-            LLViewerJointAttachment* attachment = iter->second;
-            for (LLViewerJointAttachment::attachedobjs_vec_t::iterator attachment_iter = attachment->mAttachedObjects.begin();
-                attachment_iter != attachment->mAttachedObjects.end();
-                ++attachment_iter)
-            {
-                LLViewerObject* attached_object = attachment_iter->get();
-                if (attached_object)
-                {
-                    // use gDebugProgram to do the GPU queries
-                    gDebugProgram.clearStats();
-                    gDebugProgram.placeProfileQuery(true);
+            generateImpostor(avatar, false, true, attached_object);
+            gDebugProgram.readProfileQuery(true, true);
 
-                    generateImpostor(avatar, false, true, attached_object);
-                    gDebugProgram.readProfileQuery(true, true);
-
-                    attached_object->mGPURenderTime = gDebugProgram.mTimeElapsed / 1000000.f;
-                }
-            }
-        }
+            attached_object->mGPURenderTime = gDebugProgram.mTimeElapsed / 1000000.f;
+        });
     }
 
     mRT->deferredScreen.flush();
@@ -13765,80 +13705,29 @@ void LLPipeline::generateImpostor(LLVOAvatar* avatar, bool preview_avatar, bool 
 
         if (preview_avatar)
         {
-            // Only show rigged attachments for preview
-            // For the sake of performance and so that static
-            // objects won't obstruct previewing changes
-            LLVOAvatar::attachment_map_t::iterator iter;
-            for (iter = avatar->mAttachmentPoints.begin();
-                iter != avatar->mAttachmentPoints.end();
-                ++iter)
-            {
-                LLViewerJointAttachment *attachment = iter->second;
-                for (LLViewerJointAttachment::attachedobjs_vec_t::iterator attachment_iter = attachment->mAttachedObjects.begin();
-                    attachment_iter != attachment->mAttachedObjects.end();
-                    ++attachment_iter)
+            // FIRE-31966: Show all non-animesh attachments in shape editor previews
+            forEachAttachedObject(avatar, [&](LLViewerObject* attached_object) {
+                if (!attached_object->getControlAvatar() && attached_object->mDrawable.notNull())
                 {
-                    LLViewerObject* attached_object = attachment_iter->get();
-                    // <FS:Ansariel> FIRE-31966: Some mesh bodies/objects don't show in shape editor previews -> show everything but animesh
-                    //if (attached_object)
-                    //{
-                    //    if (attached_object->isRiggedMesh())
-                    //    {
-                    //        markVisible(attached_object->mDrawable->getSpatialBridge(), *viewer_camera);
-                    //    }
-                    //    else
-                    //    {
-                    //        // sometimes object is a linkset and rigged mesh is a child
-                    //        LLViewerObject::const_child_list_t& child_list = attached_object->getChildren();
-                    //        for (LLViewerObject::child_list_t::const_iterator iter = child_list.begin();
-                    //            iter != child_list.end(); iter++)
-                    //        {
-                    //            LLViewerObject* child = *iter;
-                    //            if (child->isRiggedMesh())
-                    //            {
-                    //                markVisible(attached_object->mDrawable->getSpatialBridge(), *viewer_camera);
-                    //                break;
-                    //            }
-                    //        }
-                    //    }
-                    //}
-                    if (attached_object && !attached_object->getControlAvatar())
-                    {
-                        markVisible(attached_object->mDrawable->getSpatialBridge(), *viewer_camera);
-                    }
-                    // </FS:Ansariel>
+                    markVisible(attached_object->mDrawable->getSpatialBridge(), *viewer_camera);
                 }
+            });
+        }
+        else if (specific_attachment)
+        {
+            if (specific_attachment->mDrawable.notNull())
+            {
+                markVisible(specific_attachment->mDrawable->getSpatialBridge(), *viewer_camera);
             }
         }
         else
         {
-            if (specific_attachment)
-            {
-                markVisible(specific_attachment->mDrawable->getSpatialBridge(), *viewer_camera);
-            }
-            else
-            {
-                LLVOAvatar::attachment_map_t::iterator iter;
-                LLVOAvatar::attachment_map_t::iterator begin = avatar->mAttachmentPoints.begin();
-                LLVOAvatar::attachment_map_t::iterator end = avatar->mAttachmentPoints.end();
-
-                for (iter = begin;
-                    iter != end;
-                    ++iter)
+            forEachAttachedObject(avatar, [&](LLViewerObject* attached_object) {
+                if (attached_object->mDrawable.notNull())
                 {
-                    LLViewerJointAttachment* attachment = iter->second;
-                    for (LLViewerJointAttachment::attachedobjs_vec_t::iterator attachment_iter = attachment->mAttachedObjects.begin();
-                        attachment_iter != attachment->mAttachedObjects.end();
-                        ++attachment_iter)
-                    {
-                        LLViewerObject* attached_object = attachment_iter->get();
-                        if (attached_object)
-                        {
-                            markVisible(attached_object->mDrawable->getSpatialBridge(), *viewer_camera);
-                        }
-                    }
+                    markVisible(attached_object->mDrawable->getSpatialBridge(), *viewer_camera);
                 }
-            }
+            });
         }
     }
 
@@ -14320,7 +14209,7 @@ void LLPipeline::restorePermanentObjects( const std::vector<U32>& restoreList )
     while ( itCurrent != itEnd )
     {
         U32 index = *itCurrent;
-        LLViewerObject* pObject = NULL;
+        LLViewerObject* pObject = nullptr;
         if ( index < objCnt )
         {
             pObject = gObjectList.getObject( index );
