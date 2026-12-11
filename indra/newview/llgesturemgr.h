@@ -62,6 +62,10 @@ public:
 
     void init();
 
+    // <FS:PP> FIRE-36169 Gestures enable/disable switch
+    static bool areGesturesEnabled();
+    // </FS:PP>
+
     // Call once per frame to manage gestures
     void update();
 

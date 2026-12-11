@@ -110,7 +110,7 @@ void LLDrawable::init(bool new_entry)
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWABLE;
 
     // mXform
-    mParent = NULL;
+    mParent = nullptr;
     mRenderType = 0;
     mCurrentScale = LLVector3(1,1,1);
     mDistanceWRTCamera = 0.0f;
@@ -119,11 +119,11 @@ void LLDrawable::init(bool new_entry)
     // mFaces
     mRadius = 0.f;
     mGeneration = -1;
-    mSpatialBridge = NULL;
+    mSpatialBridge = nullptr;
 
-    LLViewerOctreeEntry* entry = NULL;
-    LLVOCacheEntry* vo_entry = NULL;
-    if(!new_entry && mVObjp && getRegion() != NULL)
+    LLViewerOctreeEntry* entry = nullptr;
+    LLVOCacheEntry* vo_entry = nullptr;
+    if(!new_entry && mVObjp && getRegion() != nullptr)
     {
         vo_entry = getRegion()->getCacheEntryForOctree(mVObjp->getLocalID());
         if(vo_entry)
@@ -143,7 +143,7 @@ void LLDrawable::init(bool new_entry)
 
         if(vo_entry->getNumOfChildren() > 0)
         {
-            getRegion()->addVisibleChildCacheEntry(vo_entry, NULL); //to load all children.
+            getRegion()->addVisibleChildCacheEntry(vo_entry, nullptr); //to load all children.
         }
 
         llassert(!vo_entry->getGroup()); //not in the object cache octree.
@@ -213,7 +213,7 @@ void LLDrawable::markDead()
     if (mSpatialBridge)
     {
         mSpatialBridge->markDead();
-        mSpatialBridge = NULL;
+        mSpatialBridge = nullptr;
     }
 
     sNumZombieDrawables++;
@@ -232,7 +232,7 @@ LLVOVolume* LLDrawable::getVOVolume() const
     }
     else
     {
-        return NULL;
+        return nullptr;
     }
 }
 
@@ -274,8 +274,8 @@ void LLDrawable::cleanupReferences()
     removeFromOctree();
 
     // Cleanup references to other objects
-    mVObjp = NULL;
-    mParent = NULL;
+    mVObjp = nullptr;
+    mParent = nullptr;
 }
 
 void LLDrawable::removeFromOctree()
@@ -290,7 +290,7 @@ void LLDrawable::removeFromOctree()
     {
         getRegion()->removeActiveCacheEntry((LLVOCacheEntry*)mEntry->getVOCacheEntry(), this);
     }
-    mEntry = NULL;
+    mEntry = nullptr;
 }
 
 void LLDrawable::cleanupDeadDrawables()
@@ -606,7 +606,7 @@ void LLDrawable::makeStatic(bool warning_enabled)
         if (mSpatialBridge)
         {
             mSpatialBridge->markDead();
-            setSpatialBridge(NULL);
+            setSpatialBridge(nullptr);
         }
         updatePartition();
     }
@@ -1246,7 +1246,7 @@ LLSpatialPartition* LLDrawable::getSpatialPartition()
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWABLE;
 
-    LLSpatialPartition* retval = NULL;
+    LLSpatialPartition* retval = nullptr;
 
     if (!mVObjp ||
         !getVOVolume() ||
@@ -1261,28 +1261,28 @@ LLSpatialPartition* LLDrawable::getSpatialPartition()
         {
             U32 partition_type = mSpatialBridge->asPartition()->mPartitionType;
             bool is_hud = mVObjp->isHUDAttachment();
-            bool is_animesh = mVObjp->isAnimatedObject() && mVObjp->getControlAvatar() != NULL;
+            bool is_animesh = mVObjp->isAnimatedObject() && mVObjp->getControlAvatar() != nullptr;
             bool is_attachment = mVObjp->isAttachment() && !is_hud && !is_animesh;
             if ((partition_type == LLViewerRegion::PARTITION_HUD) != is_hud)
             {
                 // Was/became HUD
                 // remove obsolete bridge
                 mSpatialBridge->markDead();
-                setSpatialBridge(NULL);
+                setSpatialBridge(nullptr);
             }
             else if ((partition_type == LLViewerRegion::PARTITION_CONTROL_AV) != is_animesh)
             {
                 // Was/became part of animesh
                 // remove obsolete bridge
                 mSpatialBridge->markDead();
-                setSpatialBridge(NULL);
+                setSpatialBridge(nullptr);
             }
             else if ((partition_type == LLViewerRegion::PARTITION_AVATAR) != is_attachment)
             {
                 // Was/became part of avatar
                 // remove obsolete bridge
                 mSpatialBridge->markDead();
-                setSpatialBridge(NULL);
+                setSpatialBridge(nullptr);
             }
         }
         //must be an active volume
@@ -1320,7 +1320,7 @@ LLSpatialPartition* LLDrawable::getSpatialPartition()
     if (retval && mSpatialBridge.notNull())
     {
         mSpatialBridge->markDead();
-        setSpatialBridge(NULL);
+        setSpatialBridge(nullptr);
     }
 
     return retval;
@@ -1375,7 +1375,7 @@ LLSpatialBridge::~LLSpatialBridge()
 void LLSpatialBridge::destroyTree()
 {
     delete mOctree;
-    mOctree = NULL;
+    mOctree = nullptr;
 }
 
 void LLSpatialBridge::updateSpatialExtents()
@@ -1497,38 +1497,6 @@ void LLSpatialBridge::transformExtents(const LLVector4a* src, LLVector4a* dst)
 void LLDrawable::setVisible(LLCamera& camera, std::vector<LLDrawable*>* results, bool for_select)
 {
     LLViewerOctreeEntryData::setVisible();
-
-#if 0 && !LL_RELEASE_FOR_DOWNLOAD
-    //crazy paranoid rules checking
-    if (getVOVolume())
-    {
-        if (!isRoot())
-        {
-            if (isActive() && !mParent->isActive())
-            {
-                LL_ERRS() << "Active drawable has static parent!" << LL_ENDL;
-            }
-
-            if (isStatic() && !mParent->isStatic())
-            {
-                LL_ERRS() << "Static drawable has active parent!" << LL_ENDL;
-            }
-
-            if (mSpatialBridge)
-            {
-                LL_ERRS() << "Child drawable has spatial bridge!" << LL_ENDL;
-            }
-        }
-        else if (isActive() && !mSpatialBridge)
-        {
-            LL_ERRS() << "Active root drawable has no spatial bridge!" << LL_ENDL;
-        }
-        else if (isStatic() && mSpatialBridge.notNull())
-        {
-            LL_ERRS() << "Static drawable has spatial bridge!" << LL_ENDL;
-        }
-    }
-#endif
 }
 
 class LLOctreeMarkNotCulled: public OctreeTraveler
@@ -1816,7 +1784,7 @@ void LLSpatialBridge::updateDistance(LLCamera& camera_in, bool force_update)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWABLE;
 
-    if (mDrawable == NULL)
+    if (mDrawable == nullptr)
     {
         markDead();
         return;
@@ -1895,7 +1863,7 @@ void LLSpatialBridge::cleanupReferences()
     LLDrawable::cleanupReferences();
     if (mDrawable)
     {
-        mDrawable->setGroup(NULL);
+        mDrawable->setGroup(nullptr);
 
         if (mDrawable->getVObj())
         {
@@ -1907,7 +1875,7 @@ void LLSpatialBridge::cleanupReferences()
                 LLDrawable* drawable = child->mDrawable;
                 if (drawable)
                 {
-                    drawable->setGroup(NULL);
+                    drawable->setGroup(nullptr);
                 }
                 }
             }
@@ -1919,8 +1887,8 @@ void LLSpatialBridge::cleanupReferences()
 
         // </FS:ND>
 
-        mDrawable = NULL;
-        drawablep->setSpatialBridge(NULL);
+        mDrawable = nullptr;
+        drawablep->setSpatialBridge(nullptr);
     }
 }
 

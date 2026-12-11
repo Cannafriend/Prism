@@ -30,7 +30,6 @@
 
 #include "llfloater.h"
 #include "lllineeditor.h"
-#include "llpreviewscript.h"
 
 class LLScriptEdCore;
 

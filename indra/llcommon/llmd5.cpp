@@ -106,7 +106,7 @@ void LLMD5::update(const uint8_t* input, const size_t input_length)
     buffer_space = 64 - buffer_index; // how much space is left in buffer
 
     // now, transform each 64-byte piece of the input, bypassing the buffer
-    if (input == NULL || input_length == 0)
+    if (input == nullptr || input_length == 0)
     {
         std::cerr << "LLMD5::update:  Invalid input!" << std::endl;
         return;
@@ -272,9 +272,11 @@ void LLMD5::hex_digest(char* s) const
         return;
     }
 
+    static constexpr char HEX_DIGITS[] = "0123456789abcdef";
     for (int i = 0; i < 16; i++)
     {
-        sprintf(s + i * 2, "%02x", digest[i]); /* Flawfinder: ignore */
+        s[i * 2]     = HEX_DIGITS[(digest[i] >> 4) & 0x0f];
+        s[i * 2 + 1] = HEX_DIGITS[digest[i] & 0x0f];
     }
 
     s[32] = '\0';

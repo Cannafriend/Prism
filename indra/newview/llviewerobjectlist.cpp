@@ -256,7 +256,7 @@ void LLViewerObjectList::processUpdateCore(LLViewerObject* objectp,
                                            bool just_created,
                                            bool from_cache)
 {
-    LLMessageSystem* msg = NULL;
+    LLMessageSystem* msg = nullptr;
 
     if(!from_cache)
     {
@@ -288,14 +288,14 @@ void LLViewerObjectList::processUpdateCore(LLViewerObject* objectp,
     // RN: this must be called after we have a drawable
     // (from gPipeline.addObject)
     // so that the drawable parent is set properly
-    if(msg != NULL)
+    if(msg != nullptr)
     {
     findOrphans(objectp, msg->getSenderIP(), msg->getSenderPort());
     }
     else
     {
         LLViewerRegion* regionp = objectp->getRegion();
-        if(regionp != NULL)
+        if(regionp != nullptr)
         {
             findOrphans(objectp, regionp->getHost().getAddress(), regionp->getHost().getPort());
         }
@@ -347,7 +347,7 @@ LLViewerObject* LLViewerObjectList::processObjectUpdateFromCache(LLVOCacheEntry*
 
     if (!cached_dpp || gNonInteractive)
     {
-        return NULL; //nothing cached.
+        return nullptr; //nothing cached.
     }
 
     LLViewerObject *objectp;
@@ -367,14 +367,14 @@ LLViewerObject* LLViewerObjectList::processObjectUpdateFromCache(LLVOCacheEntry*
     // <FS:Ansariel> Don't process derendered objects
     if (mDerendered.end() != mDerendered.find(fullid))
     {
-        return NULL;
+        return nullptr;
     }
     // </FS:Ansariel>
 
     // <FS:Ansariel> FIRE-20288: Option to render friends only
     if (isNonFriendDerendered(fullid, pcode))
     {
-        return NULL;
+        return nullptr;
     }
     // </FS:Ansariel>
 
@@ -420,7 +420,7 @@ LLViewerObject* LLViewerObjectList::processObjectUpdateFromCache(LLVOCacheEntry*
         {
             LL_INFOS() << "createObject failure for object: " << fullid << LL_ENDL;
             recorder.objectUpdateFailure();
-            return NULL;
+            return nullptr;
         }
         justCreated = true;
         mNumNewObjects++;
@@ -431,7 +431,7 @@ LLViewerObject* LLViewerObjectList::processObjectUpdateFromCache(LLVOCacheEntry*
         LL_WARNS() << "Dead object " << objectp->mID << " in UUID map 1!" << LL_ENDL;
     }
 
-    processUpdateCore(objectp, NULL, 0, OUT_FULL_CACHED, cached_dpp, justCreated, true);
+    processUpdateCore(objectp, nullptr, 0, OUT_FULL_CACHED, cached_dpp, justCreated, true);
     objectp->loadFlags(entry->getUpdateFlags()); //just in case, reload update flags from cache.
 
     if(entry->getHitCount() > 0)
@@ -752,7 +752,7 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
             {
                 objectp->mLocalID = local_id;
             }
-            processUpdateCore(objectp, user_data, i, update_type, NULL, justCreated);
+            processUpdateCore(objectp, user_data, i, update_type, nullptr, justCreated);
         }
         recorder.objectUpdateEvent(update_type);
         objectp->setLastUpdateType(update_type);
@@ -976,28 +976,6 @@ void LLViewerObjectList::updateApparentAngles(LLAgent &agent)
         mCurBin = (mCurBin + 1) % NUM_BINS;
     }
 
-#if 0
-    // Slam priorities for textures that we care about (hovered, selected, and focused)
-    // Hovered
-    // Assumes only one level deep of parenting
-    LLSelectNode* nodep = LLSelectMgr::instance().getHoverNode();
-    if (nodep)
-    {
-        objectp = nodep->getObject();
-        if (objectp)
-        {
-            objectp->boostTexturePriority();
-        }
-    }
-
-    // Focused
-    objectp = gAgentCamera.getFocusObject();
-    if (objectp)
-    {
-        objectp->boostTexturePriority();
-    }
-#endif
-
     // Selected
     struct f : public LLSelectedObjectFunctor
     {
@@ -1082,7 +1060,7 @@ void LLViewerObjectList::update(LLAgent &agent)
 
     const F64 frame_time = LLFrameTimer::getElapsedSeconds();
 
-    LLViewerObject *objectp = NULL;
+    LLViewerObject *objectp = nullptr;
 
     // Make a copy of the list in case something in idleUpdate() messes with it
     static std::vector<LLViewerObject*> idle_list;
@@ -1943,7 +1921,7 @@ void LLViewerObjectList::cleanDeadObjects(bool use_timer)
     {
         // Scan for all of the dead objects and put them all on the end of the list with no ref count ops
         objectp = *iter;
-        if (objectp == NULL)
+        if (objectp == nullptr)
         { //we caught up to the dead tail
             break;
         }
@@ -1964,7 +1942,7 @@ void LLViewerObjectList::cleanDeadObjects(bool use_timer)
             }
 
             LLPointer<LLViewerObject>::swap(*iter, *target);
-            *target = NULL;
+            *target = nullptr;
             ++target;
             num_removed++;
 
@@ -2443,7 +2421,7 @@ LLViewerObject *LLViewerObjectList::createObjectViewer(const LLPCode pcode, LLVi
     if (!objectp)
     {
 //      LL_WARNS() << "Couldn't create object of type " << LLPrimitive::pCodeToString(pcode) << LL_ENDL;
-        return NULL;
+        return nullptr;
     }
 
     mUUIDObjectMap[fullid] = objectp;
@@ -2465,7 +2443,7 @@ LLViewerObject *LLViewerObjectList::createObjectFromCache(const LLPCode pcode, L
     if (!objectp)
     {
 //      LL_WARNS() << "Couldn't create object of type " << LLPrimitive::pCodeToString(pcode) << " id:" << fullid << LL_ENDL;
-        return NULL;
+        return nullptr;
     }
 
     objectp->mLocalID = local_id;
@@ -2488,14 +2466,14 @@ LLViewerObject *LLViewerObjectList::createObject(const LLPCode pcode, LLViewerRe
     // <FS:Ansariel> Don't create derendered objects
     if (mDerendered.end() != mDerendered.find(uuid))
     {
-        return NULL;
+        return nullptr;
     }
     // </FS:Ansariel>
 
     // <FS:Ansariel> FIRE-20288: Option to render friends only
     if (isNonFriendDerendered(uuid, pcode))
     {
-        return NULL;
+        return nullptr;
     }
     // </FS:Ansariel>
 
@@ -2515,7 +2493,7 @@ LLViewerObject *LLViewerObjectList::createObject(const LLPCode pcode, LLViewerRe
     if (!objectp)
     {
 //      LL_WARNS() << "Couldn't create object of type " << LLPrimitive::pCodeToString(pcode) << " id:" << fullid << LL_ENDL;
-        return NULL;
+        return nullptr;
     }
     if(regionp)
     {
@@ -2546,7 +2524,7 @@ LLViewerObject *LLViewerObjectList::replaceObject(const LLUUID &id, const LLPCod
 
         return createObject(pcode, regionp, id, old_instance->getLocalID(), LLHost());
     }
-    return NULL;
+    return nullptr;
 }
 
 S32 LLViewerObjectList::findReferences(LLDrawable *drawablep) const

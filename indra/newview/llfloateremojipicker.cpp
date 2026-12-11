@@ -1248,7 +1248,7 @@ void LLFloaterEmojiPicker::loadState()
     int maxCountR = 20;
     for (const std::string& token : rtokens)
     {
-        llwchar emoji = (llwchar)atoi(token.c_str());
+        llwchar emoji = static_cast<llwchar>(std::strtoul(token.c_str(), nullptr, 10));
         if (std::find(sRecentlyUsed.begin(), sRecentlyUsed.end(), emoji) == sRecentlyUsed.end())
         {
             sRecentlyUsed.push_back(emoji);
@@ -1266,10 +1266,10 @@ void LLFloaterEmojiPicker::loadState()
         std::vector<std::string> pair = LLStringUtil::getTokens(token, ":");
         if (pair.size() == 2)
         {
-            llwchar emoji = (llwchar)atoi(pair[0].c_str());
+            llwchar emoji = static_cast<llwchar>(std::strtoul(pair[0].c_str(), nullptr, 10));
             if (emoji)
             {
-                U32 count = atoi(pair[1].c_str());
+                U32 count = static_cast<U32>(std::strtoul(pair[1].c_str(), nullptr, 10));
                 auto it = std::find_if(sFrequentlyUsed.begin(), sFrequentlyUsed.end(),
                     [emoji](std::pair<llwchar, U32>& it) { return it.first == emoji; });
                 if (it != sFrequentlyUsed.end())

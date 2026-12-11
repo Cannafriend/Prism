@@ -147,13 +147,6 @@ void LLAvatarList::showVoiceVolume(bool visible)
     mShowVoiceVolume=visible;
 }
 
-static bool findInsensitive(std::string haystack, const std::string& needle_upper)
-{
-    LLStringUtil::toUpper(haystack);
-    return haystack.find(needle_upper) != std::string::npos;
-}
-
-
 //comparators
 static const LLAvatarItemNameComparator NAME_COMPARATOR;
 static const LLFlatListView::ItemReverseComparator REVERSE_NAME_COMPARATOR(NAME_COMPARATOR);
@@ -178,10 +171,10 @@ LLAvatarList::LLAvatarList(const Params& p)
 :   LLFlatListViewEx(p)
 , mIgnoreOnlineStatus(p.ignore_online_status)
 , mShowLastInteractionTime(p.show_last_interaction_time)
-, mContextMenu(NULL)
+, mContextMenu(nullptr)
 , mDirty(true) // to force initial update
 , mNeedUpdateNames(false)
-, mLITUpdateTimer(NULL)
+, mLITUpdateTimer(nullptr)
 , mShowIcons(p.show_icons)
 , mShowInfoBtn(p.show_info_btn)
 , mShowProfileBtn(p.show_profile_btn)
@@ -415,7 +408,7 @@ void LLAvatarList::refresh()
 
         // <FS:Ansariel> FIRE-12750: Name filter not working correctly
         //if (!have_filter || findInsensitive(getAvatarName(av_name), mNameFilter))
-        if (!have_filter || findInsensitive(getNameForDisplay(buddy_id, av_name, mShowDisplayName, mShowUsername, mForceCompleteName, mRlvCheckShowNames), mNameFilter))
+        if (!have_filter || LLTextUtil::findInsensitive(getNameForDisplay(buddy_id, av_name, mShowDisplayName, mShowUsername, mForceCompleteName, mRlvCheckShowNames), mNameFilter))
         // </FS:Ansariel>
         {
             if (nadded >= ADD_LIMIT)
@@ -464,7 +457,7 @@ void LLAvatarList::refresh()
             have_names &= LLAvatarNameCache::get(buddy_id, &av_name);
             // <FS:Ansariel> FIRE-12750: Name filter not working correctly
             //if (!findInsensitive(getAvatarName(av_name), mNameFilter))
-            if (!findInsensitive(getNameForDisplay(buddy_id, av_name, mShowDisplayName, mShowUsername, mForceCompleteName, mRlvCheckShowNames), mNameFilter))
+            if (!LLTextUtil::findInsensitive(getNameForDisplay(buddy_id, av_name, mShowDisplayName, mShowUsername, mForceCompleteName, mRlvCheckShowNames), mNameFilter))
             // </FS:Ansariel>
             {
                 removeItemByUUID(buddy_id);
@@ -543,7 +536,7 @@ bool LLAvatarList::filterHasMatches()
 
         // <FS:Ansariel> FIRE-12750: Name filter not working correctly
         //if (have_name && !findInsensitive(getAvatarName(av_name), mNameFilter))
-        if (have_name && !findInsensitive(getNameForDisplay(buddy_id, av_name, mShowDisplayName, mShowUsername, mForceCompleteName, mRlvCheckShowNames), mNameFilter))
+        if (have_name && !LLTextUtil::findInsensitive(getNameForDisplay(buddy_id, av_name, mShowDisplayName, mShowUsername, mForceCompleteName, mRlvCheckShowNames), mNameFilter))
         // </FS:Ansariel>
         {
             continue;
@@ -662,7 +655,7 @@ bool LLAvatarList::handleMouseUp( S32 x, S32 y, MASK mask )
 {
     if(hasMouseCapture())
     {
-        gFocusMgr.setMouseCapture(NULL);
+        gFocusMgr.setMouseCapture(nullptr);
     }
 
     return LLFlatListViewEx::handleMouseUp(x, y, mask);

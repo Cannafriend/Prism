@@ -680,7 +680,7 @@ bool is_testbuild_expired()
     t.tm_sec = 0;
 
     time_t expiry_time = mktime(&t) + (S32(TESTBUILDPERIOD) + 1) * 24 * 60 * 60;
-    time_t current_time = time(NULL);
+    time_t current_time = time(nullptr);
 
     return current_time > expiry_time;
 #else
@@ -723,7 +723,7 @@ void set_flags_and_update_appearance()
 // true when all initialization done.
 bool idle_startup()
 {
-    if (gViewerWindow == NULL)
+    if (gViewerWindow == nullptr)
     {
         // We expect window to be initialized
         LL_WARNS_ONCE() << "gViewerWindow is not initialized" << LL_ENDL;
@@ -904,7 +904,7 @@ bool idle_startup()
         std::string xml_file = LLUI::locateSkin("xui_version.xml");
         LLXMLNodePtr root;
         bool xml_ok = false;
-        if (LLXMLNode::parseFile(xml_file, root, NULL))
+        if (LLXMLNode::parseFile(xml_file, root, nullptr))
         {
             if( (root->hasName("xui_version") ) )
             {
@@ -944,7 +944,7 @@ bool idle_startup()
 
         std::string message_template_path = gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS,"message_template.msg");
 
-        LLFILE* found_template = NULL;
+        LLFILE* found_template = nullptr;
         found_template = LLFile::fopen(message_template_path, LLFILE_MODE("r"));     /* Flawfinder: ignore */
 
         #if LL_WINDOWS
@@ -984,7 +984,7 @@ bool idle_startup()
             const F32 circuit_heartbeat_interval = 5;
             const F32 circuit_timeout = 100;
 
-            const LLUseCircuitCodeResponder* responder = NULL;
+            const LLUseCircuitCodeResponder* responder = nullptr;
             bool failure_is_fatal = true;
 
             if(!start_messaging_system(
@@ -1035,10 +1035,10 @@ bool idle_startup()
             LLMessageSystem* msg = gMessageSystem;
             msg->setExceptionFunc(MX_UNREGISTERED_MESSAGE,
                                   invalid_message_callback,
-                                  NULL);
+                                  nullptr);
             msg->setExceptionFunc(MX_PACKET_TOO_SHORT,
                                   invalid_message_callback,
-                                  NULL);
+                                  nullptr);
 
             // running off end of a packet is now valid in the case
             // when a reader has a newer message template than
@@ -1048,7 +1048,7 @@ bool idle_startup()
                                   NULL);*/
             msg->setExceptionFunc(MX_WROTE_PAST_BUFFER_SIZE,
                                   invalid_message_callback,
-                                  NULL);
+                                  nullptr);
 
             if (gSavedSettings.getBOOL("LogMessages"))
             {
@@ -1159,11 +1159,11 @@ bool idle_startup()
         if (false == gSavedSettings.getBOOL("NoAudio"))
         {
             delete gAudiop;
-            gAudiop = NULL;
+            gAudiop = nullptr;
 
 #ifdef LL_FMODSTUDIO
 #if !LL_WINDOWS
-            if (NULL == getenv("LL_BAD_FMODSTUDIO_DRIVER"))
+            if (nullptr == getenv("LL_BAD_FMODSTUDIO_DRIVER"))
 #endif // !LL_WINDOWS
             {
                 gAudiop = (LLAudioEngine *) new LLAudioEngine_FMODSTUDIO(gSavedSettings.getBOOL("FMODProfilerEnable"), gSavedSettings.getU32("FMODResampleMethod"));
@@ -1172,7 +1172,7 @@ bool idle_startup()
 
 #ifdef LL_OPENAL
 #if !LL_WINDOWS
-            if (!gAudiop && NULL == getenv("LL_BAD_OPENAL_DRIVER"))
+            if (!gAudiop && nullptr == getenv("LL_BAD_OPENAL_DRIVER"))
 #else
             if (!gAudiop)
 #endif // !LL_WINDOWS
@@ -1186,7 +1186,7 @@ bool idle_startup()
 #if LL_WINDOWS
                 void* window_handle = (HWND)gViewerWindow->getPlatformWindow();
 #else
-                void* window_handle = NULL;
+                void* window_handle = nullptr;
 #endif
                 if (gAudiop->init(window_handle, LLAppViewer::instance()->getSecondLifeTitle()))
                 {
@@ -1196,7 +1196,7 @@ bool idle_startup()
                         gAudiop->setStreamingAudioImpl(gAudiop->createDefaultStreamingAudioImpl());
                     }
 
-                    if (NULL == gAudiop->getStreamingAudioImpl())
+                    if (nullptr == gAudiop->getStreamingAudioImpl())
                     {
                         LL_INFOS("AppInit") << "Using media plugins to render streaming audio" << LL_ENDL;
                         gAudiop->setStreamingAudioImpl(new LLStreamingAudio_MediaPlugins());
@@ -1210,7 +1210,7 @@ bool idle_startup()
                 {
                     LL_WARNS("AppInit") << "Unable to initialize audio engine" << LL_ENDL;
                     delete gAudiop;
-                    gAudiop = NULL;
+                    gAudiop = nullptr;
                 }
             }
         }
@@ -1384,7 +1384,7 @@ bool idle_startup()
 
         // Login screen needs menus for preferences, but we can enter
         // this startup phase more than once.
-        if (gLoginMenuBarView == NULL)
+        if (gLoginMenuBarView == nullptr)
         {
             // <FS:Zi> Moved this to initBase() in llviewerwindow.cpp to get the edit menu set up
             //         before any text widget uses it
@@ -1476,7 +1476,7 @@ bool idle_startup()
 #ifdef _WIN32
         LL_DEBUGS("AppInit") << "Processing PeekMessage" << LL_ENDL;
         MSG msg;
-        while( PeekMessage( &msg, /*All hWnds owned by this thread */ NULL, WM_KEYFIRST, WM_KEYLAST, PM_REMOVE ) )
+        while( PeekMessage( &msg, /*All hWnds owned by this thread */ nullptr, WM_KEYFIRST, WM_KEYLAST, PM_REMOVE ) )
         {
         }
         LL_DEBUGS("AppInit") << "PeekMessage processed" << LL_ENDL;
@@ -2366,7 +2366,7 @@ bool idle_startup()
         update_texture_fetch();
         do_startup_frame();
 
-        if ( gViewerWindow != NULL)
+        if ( gViewerWindow != nullptr)
         {   // This isn't the first logon attempt, so show the UI
             gViewerWindow->setNormalControlsVisible( true );
         }
@@ -2492,8 +2492,8 @@ bool idle_startup()
         // *Note: this is where gWorldMap used to be initialized.
 
         // register null callbacks for audio until the audio system is initialized
-        gMessageSystem->setHandlerFuncFast(_PREHASH_SoundTrigger, null_message_callback, NULL);
-        gMessageSystem->setHandlerFuncFast(_PREHASH_AttachedSound, null_message_callback, NULL);
+        gMessageSystem->setHandlerFuncFast(_PREHASH_SoundTrigger, null_message_callback, nullptr);
+        gMessageSystem->setHandlerFuncFast(_PREHASH_AttachedSound, null_message_callback, nullptr);
         do_startup_frame();
 
         //reset statistics
@@ -2626,7 +2626,7 @@ bool idle_startup()
             false,
             (F32Seconds)gSavedSettings.getF32("UseCircuitCodeTimeout"),
             use_circuit_callback,
-            NULL);
+            nullptr);
 
         timeout.reset();
         do_startup_frame();
@@ -3546,7 +3546,7 @@ bool idle_startup()
         LL_INFOS("AppInit") << "Done first audio_update_volume." << LL_ENDL;
 
         // reset keyboard focus to sane state of pointing at world
-        gFocusMgr.setKeyboardFocus(NULL);
+        gFocusMgr.setKeyboardFocus(nullptr);
 
         LLAppViewer::instance()->handleLoginComplete();
 
@@ -3557,7 +3557,7 @@ bool idle_startup()
         // </FS:Ansariel> [FS communication UI]
         do_startup_frame();
 
-        llassert(LLPathfindingManager::getInstance() != NULL);
+        llassert(LLPathfindingManager::getInstance() != nullptr);
         LLPathfindingManager::getInstance()->initSystem();
 
         gAgentAvatarp->sendHoverHeight();
@@ -3649,7 +3649,7 @@ void login_show()
 
     // <FS:Ansariel> [FS Login Panel]
     //LLPanelLogin::show(   gViewerWindow->getWindowRectScaled(), login_callback, NULL );
-    FSPanelLogin::show( gViewerWindow->getWindowRectScaled(), login_callback, NULL );
+    FSPanelLogin::show( gViewerWindow->getWindowRectScaled(), login_callback, nullptr );
     // </FS:Ansariel> [FS Login Panel]
     // <FS:PP> Whitelist reminder
     if( gSavedSettings.getBOOL("FSShowWhitelistReminder") )
@@ -3976,11 +3976,11 @@ void register_viewer_callbacks(LLMessageSystem* msg)
     msg->setHandlerFuncFast(_PREHASH_ScriptQuestion,            process_script_question);
     // <FS:Techwolf Lupindo> area search
     //msg->setHandlerFuncFast(_PREHASH_ObjectProperties,            LLSelectMgr::processObjectProperties);
-    msg->setHandlerFuncFast(_PREHASH_ObjectProperties,          process_object_properties, NULL);
+    msg->setHandlerFuncFast(_PREHASH_ObjectProperties,          process_object_properties, nullptr);
     // </FS:Techwolf Lupindo> area search
     // <FS:Ansariel> Anti spam
     //msg->setHandlerFuncFast(_PREHASH_ObjectPropertiesFamily,  LLSelectMgr::processObjectPropertiesFamily);
-    msg->setHandlerFuncFast(_PREHASH_ObjectPropertiesFamily,    process_object_properties_family, NULL);
+    msg->setHandlerFuncFast(_PREHASH_ObjectPropertiesFamily,    process_object_properties_family, nullptr);
     // </FS:Ansariel>
     msg->setHandlerFuncFast(_PREHASH_ForceObjectSelect,         LLSelectMgr::processForceObjectSelect);
 
@@ -4250,7 +4250,7 @@ std::string LLStartUp::getUserId()
 void release_start_screen()
 {
     LL_DEBUGS("AppInit") << "Releasing bitmap..." << LL_ENDL;
-    gStartTexture = NULL;
+    gStartTexture = nullptr;
 }
 
 
@@ -4439,7 +4439,7 @@ void LLStartUp::initExperiences()
 void LLStartUp::cleanupNameCache()
 {
     delete gCacheName;
-    gCacheName = NULL;
+    gCacheName = nullptr;
 }
 
 bool LLStartUp::dispatchURL()
@@ -4465,7 +4465,7 @@ bool LLStartUp::dispatchURL()
             || (dy*dy > SLOP*SLOP) )
         {
             LLURLDispatcher::dispatch(getStartSLURL().getSLURLString(), LLCommandHandler::NAV_TYPE_CLICKED,
-                          NULL, false);
+                          nullptr, false);
         }
         return true;
     }
@@ -4492,7 +4492,7 @@ void LLStartUp::setStartSLURL(const LLSLURL& slurl)
     case LLSLURL::APP:
         if (slurl.getAppCmd() == "gridmanager")
         {
-            LLURLDispatcher::dispatch(getStartSLURL().getSLURLString(), "clicked", NULL, false);
+            LLURLDispatcher::dispatch(getStartSLURL().getSLURLString(), "clicked", nullptr, false);
             break;
         }
 #endif
@@ -5017,13 +5017,13 @@ bool process_login_success_response(U32 &first_sim_size_x, U32 &first_sim_size_y
     text = response["circuit_code"].asString();
     if(!text.empty())
     {
-        gMessageSystem->mOurCircuitCode = strtoul(text.c_str(), NULL, 10);
+        gMessageSystem->mOurCircuitCode = strtoul(text.c_str(), nullptr, 10);
     }
     std::string sim_ip_str = response["sim_ip"];
     std::string sim_port_str = response["sim_port"];
     if(!sim_ip_str.empty() && !sim_port_str.empty())
     {
-        U32 sim_port = strtoul(sim_port_str.c_str(), NULL, 10);
+        U32 sim_port = strtoul(sim_port_str.c_str(), nullptr, 10);
         gFirstSim.set(sim_ip_str, sim_port);
         if (gFirstSim.isOk())
         {
@@ -5034,8 +5034,8 @@ bool process_login_success_response(U32 &first_sim_size_x, U32 &first_sim_size_y
     std::string region_y_str = response["region_y"];
     if(!region_x_str.empty() && !region_y_str.empty())
     {
-        U32 region_x = strtoul(region_x_str.c_str(), NULL, 10);
-        U32 region_y = strtoul(region_y_str.c_str(), NULL, 10);
+        U32 region_x = strtoul(region_x_str.c_str(), nullptr, 10);
+        U32 region_y = strtoul(region_y_str.c_str(), nullptr, 10);
         gFirstSimHandle = to_region_handle(region_x, region_y);
     }
 
@@ -5043,13 +5043,13 @@ bool process_login_success_response(U32 &first_sim_size_x, U32 &first_sim_size_y
     text = response["region_size_x"].asString();
     if (!text.empty())
     {
-        first_sim_size_x = strtoul(text.c_str(), NULL, 10);
+        first_sim_size_x = strtoul(text.c_str(), nullptr, 10);
         LLViewerParcelMgr::getInstance()->init((F32)first_sim_size_x);
     }
 
     //region Y size is currently unused, major refactoring required. - Patrick Sapinski (2/10/2011)
     text = response["region_size_y"].asString();
-    if(!text.empty()) first_sim_size_y = strtoul(text.c_str(), NULL, 10);
+    if(!text.empty()) first_sim_size_y = strtoul(text.c_str(), nullptr, 10);
 // </FS:CR> Aurora Sim
     const std::string look_at_str = response["look_at"];
     if (!look_at_str.empty())
@@ -5066,10 +5066,10 @@ bool process_login_success_response(U32 &first_sim_size_x, U32 &first_sim_size_y
     text = response["seconds_since_epoch"].asString();
     if(!text.empty())
     {
-        U32 server_utc_time = strtoul(text.c_str(), NULL, 10);
+        U32 server_utc_time = strtoul(text.c_str(), nullptr, 10);
         if(server_utc_time)
         {
-            time_t now = time(NULL);
+            time_t now = time(nullptr);
             gUTCOffset = (S32)(server_utc_time - now);
 
             // Print server timestamp
@@ -5312,7 +5312,7 @@ bool process_login_success_response(U32 &first_sim_size_x, U32 &first_sim_size_y
                 max_agent_groups = response["max_groups"].asString()
                 : max_agent_groups = response["max-agent-groups"].asString();
 
-            gMaxAgentGroups = atoi(max_agent_groups.c_str());
+            gMaxAgentGroups = static_cast<S32>(std::strtol(max_agent_groups.c_str(), nullptr, 10));
             LL_INFOS("LLStartup") << "gMaxAgentGroups read from login.cgi: "
                 << gMaxAgentGroups << LL_ENDL;
         }

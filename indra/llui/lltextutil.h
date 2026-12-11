@@ -59,6 +59,12 @@ namespace LLTextUtil
             const std::string& greyed);
 
     /**
+     * Case-insensitive substring search against a pre-uppercased needle
+     * without copying haystack.
+     */
+    bool findInsensitive(const std::string& haystack, const std::string& needle_upper);
+
+    /**
      * Adds icon before url if need.
      *
      * @param[in] match an object with results of matching

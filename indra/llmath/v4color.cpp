@@ -225,36 +225,10 @@ const LLColor4& LLColor4::setVec(const LLColor3& vec, F32 a)
 
 void LLColor4::setValue(const LLSD& sd)
 {
-#if 0
-    // Clamping on setValue from LLSD is inconsistent with other set behavior
-    F32 val;
-    bool out_of_range = false;
-    val = sd[0].asReal();
-    mV[VRED] = llclamp(val, 0.f, 1.f);
-    out_of_range = mV[VRED] != val;
-
-    val = sd[1].asReal();
-    mV[VGREEN] = llclamp(val, 0.f, 1.f);
-    out_of_range |= mV[VGREEN] != val;
-
-    val = sd[2].asReal();
-    mV[VBLUE] = llclamp(val, 0.f, 1.f);
-    out_of_range |= mV[VBLUE] != val;
-
-    val = sd[3].asReal();
-    mV[VALPHA] = llclamp(val, 0.f, 1.f);
-    out_of_range |= mV[VALPHA] != val;
-
-    if (out_of_range)
-    {
-        LL_WARNS() << "LLSD color value out of range!" << LL_ENDL;
-    }
-#else
     mV[VRED]   = (F32)sd[VRED].asReal();
     mV[VGREEN] = (F32)sd[VGREEN].asReal();
     mV[VBLUE]  = (F32)sd[VBLUE].asReal();
     mV[VALPHA] = (F32)sd[VALPHA].asReal();
-#endif
 }
 
 const LLColor4& LLColor4::operator=(const LLColor3& a)
@@ -296,97 +270,18 @@ LLColor4 vec3to4(const LLColor3& vec)
     return temp;
 }
 
-static F32 hueToRgb(F32 val1In, F32 val2In, F32 valHUeIn)
-{
-    if (valHUeIn < 0.0f)
-        valHUeIn += 1.0f;
-    if (valHUeIn > 1.0f)
-        valHUeIn -= 1.0f;
-    if ((6.0f * valHUeIn) < 1.0f)
-        return (val1In + (val2In - val1In) * 6.0f * valHUeIn);
-    if ((2.0f * valHUeIn) < 1.0f)
-        return (val2In);
-    if ((3.0f * valHUeIn) < 2.0f)
-        return (val1In + (val2In - val1In) * ((2.0f / 3.0f) - valHUeIn) * 6.0f);
-    return (val1In);
-}
-
 void LLColor4::setHSL(F32 hValIn, F32 sValIn, F32 lValIn)
 {
-    if (sValIn < 0.00001f)
-    {
-        mV[VRED]   = lValIn;
-        mV[VGREEN] = lValIn;
-        mV[VBLUE]  = lValIn;
-    }
-    else
-    {
-        F32 interVal1;
-        F32 interVal2;
-
-        if (lValIn < 0.5f)
-            interVal2 = lValIn * (1.0f + sValIn);
-        else
-            interVal2 = (lValIn + sValIn) - (sValIn * lValIn);
-
-        interVal1 = 2.0f * lValIn - interVal2;
-
-        mV[VRED]   = hueToRgb(interVal1, interVal2, hValIn + (1.f / 3.f));
-        mV[VGREEN] = hueToRgb(interVal1, interVal2, hValIn);
-        mV[VBLUE]  = hueToRgb(interVal1, interVal2, hValIn - (1.f / 3.f));
-    }
+    LLColor3 temp;
+    temp.setHSL(hValIn, sValIn, lValIn);
+    mV[VRED]   = temp.mV[VRED];
+    mV[VGREEN] = temp.mV[VGREEN];
+    mV[VBLUE]  = temp.mV[VBLUE];
 }
 
 void LLColor4::calcHSL(F32* hue, F32* saturation, F32* luminance) const
 {
-    F32 var_R = mV[VRED];
-    F32 var_G = mV[VGREEN];
-    F32 var_B = mV[VBLUE];
-
-    F32 var_Min = (var_R < (var_G < var_B ? var_G : var_B) ? var_R : (var_G < var_B ? var_G : var_B));
-    F32 var_Max = (var_R > (var_G > var_B ? var_G : var_B) ? var_R : (var_G > var_B ? var_G : var_B));
-
-    F32 del_Max = var_Max - var_Min;
-
-    F32 L = (var_Max + var_Min) / 2.0f;
-    F32 H = 0.0f;
-    F32 S = 0.0f;
-
-    if (del_Max == 0.0f)
-    {
-        H = 0.0f;
-        S = 0.0f;
-    }
-    else
-    {
-        if (L < 0.5f)
-            S = del_Max / (var_Max + var_Min);
-        else
-            S = del_Max / (2.0f - var_Max - var_Min);
-
-        F32 del_R = (((var_Max - var_R) / 6.0f) + (del_Max / 2.0f)) / del_Max;
-        F32 del_G = (((var_Max - var_G) / 6.0f) + (del_Max / 2.0f)) / del_Max;
-        F32 del_B = (((var_Max - var_B) / 6.0f) + (del_Max / 2.0f)) / del_Max;
-
-        if (var_R >= var_Max)
-            H = del_B - del_G;
-        else if (var_G >= var_Max)
-            H = (1.0f / 3.0f) + del_R - del_B;
-        else if (var_B >= var_Max)
-            H = (2.0f / 3.0f) + del_G - del_R;
-
-        if (H < 0.0f)
-            H += 1.0f;
-        if (H > 1.0f)
-            H -= 1.0f;
-    }
-
-    if (hue)
-        *hue = H;
-    if (saturation)
-        *saturation = S;
-    if (luminance)
-        *luminance = L;
+    LLColor3(mV[VRED], mV[VGREEN], mV[VBLUE]).calcHSL(hue, saturation, luminance);
 }
 
 // static

@@ -57,14 +57,6 @@ bool item_name_precedes( LLInventoryItem* a, LLInventoryItem* b )
     return LLStringUtil::precedesDict( a->getName(), b->getName() );
 }
 
-// <FS:PP> FIRE-36169 Gestures enable/disable switch
-static bool are_gestures_enabled()
-{
-    static LLCachedControl<bool> gestures_enabled(gSavedPerAccountSettings, "FSGesturesEnabled", true);
-    return gestures_enabled;
-}
-// </FS:PP>
-
 class LLFloaterGestureObserver : public LLGestureManagerObserver
 {
 public:
@@ -111,7 +103,7 @@ public:
     {
         if(mFloater)
         {
-            mFloater->addGesture(inv_item,NULL,mFloater->getChild<LLScrollListCtrl>("gesture_list"));
+            mFloater->addGesture(inv_item,nullptr,mFloater->getChild<LLScrollListCtrl>("gesture_list"));
 
             // EXP-1909 (Pasted gesture displayed twice)
             // The problem is that addGesture is called here for the second time for the same item (which is copied)
@@ -193,7 +185,7 @@ LLFloaterGesture::~LLFloaterGesture()
 {
     LLGestureMgr::instance().removeObserver(mObserver);
     delete mObserver;
-    mObserver = NULL;
+    mObserver = nullptr;
     gInventory.removeObserver(this);
 }
 
@@ -324,7 +316,7 @@ void LLFloaterGesture::buildGestureList()
             if (active_gestures.find(item->getUUID()) == active_gestures.end())
             {
                 // if gesture wasn't loaded yet, we can display only name
-                addGesture(item->getUUID(), NULL, mGestureList);
+                addGesture(item->getUUID(), nullptr, mGestureList);
                 added_items.insert(item->getUUID()); // <FS:Ansariel> FIRE-5939: Deleted gestures not removed from gestures floater
             }
         }
@@ -483,7 +475,7 @@ void LLFloaterGesture::getSelectedIds(uuid_vec_t& ids)
 bool LLFloaterGesture::isActionEnabled(const LLSD& command)
 {
     // <FS:PP> FIRE-36169 Gestures enable/disable switch
-    if (!are_gestures_enabled())
+    if (!LLGestureMgr::areGesturesEnabled())
     {
         return false;
     }
@@ -531,7 +523,7 @@ bool LLFloaterGesture::isActionEnabled(const LLSD& command)
 
 void LLFloaterGesture::onClickPlay()
 {
-    if (!are_gestures_enabled()) return; // <FS:PP> FIRE-36169 Gestures enable/disable switch
+    if (!LLGestureMgr::areGesturesEnabled()) return; // <FS:PP> FIRE-36169 Gestures enable/disable switch
 
     const LLUUID& item_id = mGestureList->getCurrentID();
     if(item_id.isNull()) return;
@@ -559,7 +551,7 @@ void LLFloaterGesture::onClickPlay()
 
 void LLFloaterGesture::onClickNew()
 {
-    if (!are_gestures_enabled()) return; // <FS:PP> FIRE-36169 Gestures enable/disable switch
+    if (!LLGestureMgr::areGesturesEnabled()) return; // <FS:PP> FIRE-36169 Gestures enable/disable switch
 
     LLPointer<LLInventoryCallback> cb = new GestureShowCallback();
     create_inventory_item(gAgent.getID(),
@@ -577,7 +569,7 @@ void LLFloaterGesture::onClickNew()
 
 void LLFloaterGesture::onActivateBtnClick()
 {
-    if (!are_gestures_enabled()) return; // <FS:PP> FIRE-36169 Gestures enable/disable switch
+    if (!LLGestureMgr::areGesturesEnabled()) return; // <FS:PP> FIRE-36169 Gestures enable/disable switch
 
     uuid_vec_t ids;
     getSelectedIds(ids);
@@ -649,14 +641,14 @@ void LLFloaterGesture::onGestureRename(const LLSD& notification, const LLSD& res
         {
             LLSD updates;
             updates["name"] = new_name;
-            update_inventory_item(item_id, updates, NULL);
+            update_inventory_item(item_id, updates, nullptr);
         }
     }
 }
 
 void LLFloaterGesture::onCopyPasteAction(const LLSD& command)
 {
-    if (!are_gestures_enabled()) return; // <FS:PP> FIRE-36169 Gestures enable/disable switch
+    if (!LLGestureMgr::areGesturesEnabled()) return; // <FS:PP> FIRE-36169 Gestures enable/disable switch
 
     std::string command_name  = command.asString();
     // Since we select this command, the inventory items must have already arrived
@@ -708,7 +700,7 @@ void LLFloaterGesture::onCopyPasteAction(const LLSD& command)
 
 void LLFloaterGesture::onClickEdit()
 {
-    if (!are_gestures_enabled()) return; // <FS:PP> FIRE-36169 Gestures enable/disable switch
+    if (!LLGestureMgr::areGesturesEnabled()) return; // <FS:PP> FIRE-36169 Gestures enable/disable switch
 
     const LLUUID& item_id = mGestureList->getCurrentID();
 
@@ -749,7 +741,7 @@ void LLFloaterGesture::onGesturesEnabledChanged()
 
 void LLFloaterGesture::updateGesturesEnabledState()
 {
-    const bool gestures_enabled = are_gestures_enabled();
+    const bool gestures_enabled = LLGestureMgr::areGesturesEnabled();
 
     mGestureList->setEnabled(gestures_enabled);
     getChildView("edit_btn")->setEnabled(gestures_enabled);
@@ -781,7 +773,7 @@ void LLFloaterGesture::onFilterEdit(const std::string& search_string)
 
 void LLFloaterGesture::onDeleteSelected()
 {
-    if (!are_gestures_enabled()) return; // <FS:PP> FIRE-36169 Gestures enable/disable switch
+    if (!LLGestureMgr::areGesturesEnabled()) return; // <FS:PP> FIRE-36169 Gestures enable/disable switch
 
     uuid_vec_t ids;
     getSelectedIds(ids);

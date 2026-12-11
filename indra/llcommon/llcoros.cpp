@@ -366,7 +366,7 @@ void sehandle(const LLCoros::callable_t& callable, const std::string& name)
         // Note: it might be better to use _se_set_translator
         // if you want exception to inherit full callstack
         char integer_string[512];
-        sprintf(integer_string, "SEH, code: %lu\n", GetExceptionCode());
+        snprintf(integer_string, sizeof(integer_string), "SEH, code: %lu\n", GetExceptionCode());
         throw std::exception(integer_string);
     }
 }

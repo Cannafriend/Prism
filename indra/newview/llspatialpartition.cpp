@@ -385,7 +385,7 @@ void LLSpatialPartition::rebuildGeom(LLSpatialGroup* group)
                     LL_WARNS() << "Failed to allocate Vertex Buffer on rebuild to "
                         << vertex_count << " vertices and "
                         << index_count << " indices" << LL_ENDL;
-                    group->mVertexBuffer = NULL;
+                    group->mVertexBuffer = nullptr;
                     group->mBufferMap.clear();
                 }
             }
@@ -398,7 +398,7 @@ void LLSpatialPartition::rebuildGeom(LLSpatialGroup* group)
     }
     else
     {
-        group->mVertexBuffer = NULL;
+        group->mVertexBuffer = nullptr;
         group->mBufferMap.clear();
     }
 
@@ -429,11 +429,11 @@ bool LLSpatialGroup::removeObject(LLDrawable *drawablep, bool from_octree)
     unbound();
     if (mOctreeNode && !from_octree)
     {
-        drawablep->setGroup(NULL);
+        drawablep->setGroup(nullptr);
     }
     else
     {
-        drawablep->setGroup(NULL);
+        drawablep->setGroup(nullptr);
         setState(GEOM_DIRTY);
         gPipeline.markRebuild(this);
 
@@ -589,7 +589,7 @@ LLSpatialGroup::LLSpatialGroup(OctreeNode* node, LLSpatialPartition* part) : LLO
     mGeometryBytes(0),
     mSurfaceArea(0.f),
     mBuilt(0.f),
-    mVertexBuffer(NULL),
+    mVertexBuffer(nullptr),
     mDistance(0.f),
     mDepth(0.f),
     mLastUpdateDistance(-1.f),
@@ -839,16 +839,16 @@ void LLSpatialGroup::handleDestruction(const TreeNode* node)
         {
             if(entry->hasDrawable())
             {
-                ((LLDrawable*)entry->getDrawable())->setGroup(NULL);
+                ((LLDrawable*)entry->getDrawable())->setGroup(nullptr);
             }
         }
     }
 
     clearDrawMap();
-    mVertexBuffer = NULL;
+    mVertexBuffer = nullptr;
     mBufferMap.clear();
     sZombieGroups++;
-    mOctreeNode = NULL;
+    mOctreeNode = nullptr;
 }
 
 void LLSpatialGroup::handleChildAddition(const OctreeNode* parent, OctreeNode* child)
@@ -918,7 +918,7 @@ void LLSpatialGroup::destroyGLState(bool keep_occlusion)
     }
 
     mLastUpdateTime = gFrameTimeSeconds;
-    mVertexBuffer = NULL;
+    mVertexBuffer = nullptr;
     mBufferMap.clear();
 
     clearDrawMap();
@@ -959,7 +959,7 @@ void LLSpatialGroup::destroyGLState(bool keep_occlusion)
 //==============================================
 
 LLSpatialPartition::LLSpatialPartition(U32 data_mask, bool render_by_group, LLViewerRegion* regionp)
-: mRenderByGroup(render_by_group), mBridge(NULL)
+: mRenderByGroup(render_by_group), mBridge(nullptr)
 {
     mRegionp = regionp;
     mPartitionType = LLViewerRegion::PARTITION_NONE;
@@ -1012,7 +1012,7 @@ bool LLSpatialPartition::remove(LLDrawable *drawablep, LLSpatialGroup *curp)
     }
     else
     {
-        drawablep->setGroup(NULL);
+        drawablep->setGroup(nullptr);
     }
 
     assert_octree_valid(mOctree);
@@ -1570,7 +1570,7 @@ void pushVerts(LLDrawInfo* params)
 
 void pushVerts(LLSpatialGroup* group)
 {
-    LLDrawInfo* params = NULL;
+    LLDrawInfo* params = nullptr;
 
     for (LLSpatialGroup::draw_map_t::iterator i = group->mDrawMap.begin(); i != group->mDrawMap.end(); ++i)
     {
@@ -1605,7 +1605,7 @@ void pushVerts(LLVolume* volume)
     for (S32 i = 0; i < volume->getNumVolumeFaces(); ++i)
     {
         const LLVolumeFace& face = volume->getVolumeFace(i);
-        LLVertexBuffer::drawElements(LLRender::TRIANGLES, face.mPositions, NULL, face.mNumIndices, face.mIndices);
+        LLVertexBuffer::drawElements(LLRender::TRIANGLES, face.mPositions, nullptr, face.mNumIndices, face.mIndices);
     }
 }
 
@@ -1653,7 +1653,7 @@ void pushBufferVerts(LLSpatialGroup* group, bool push_alpha = true)
 
 void pushVertsColorCoded(LLSpatialGroup* group)
 {
-    LLDrawInfo* params = NULL;
+    LLDrawInfo* params = nullptr;
 
     static const LLColor4 colors[] = {
         LLColor4::green,
@@ -1689,63 +1689,6 @@ void pushVertsColorCoded(LLSpatialGroup* group)
 //  - a linked rigged drawable face has the wrong draw order index
 bool check_rigged_group(LLDrawable* drawable)
 {
-#if 0
-    if (drawable->isState(LLDrawable::RIGGED))
-    {
-        LLSpatialGroup* group = drawable->getSpatialGroup();
-        LLDrawable* root = drawable->getRoot();
-
-        if (root->isState(LLDrawable::RIGGED) && root->getSpatialGroup() != group)
-        {
-            LL_WARNS() << "[root->isState(LLDrawable::RIGGED) and root->getSpatialGroup() != group] is true"
-                " (" << root->getSpatialGroup() << " != " << group << ")" << LL_ENDL;
-            llassert(false);
-            return false;
-        }
-
-        S32 last_draw_index = -1;
-        if (root->isState(LLDrawable::RIGGED))
-        {
-            for (auto& face : root->getFaces())
-            {
-                if ((S32) face->getDrawOrderIndex() <= last_draw_index)
-                {
-                    LL_WARNS() << "[(S32)face->getDrawOrderIndex() <= last_draw_index] is true"
-                        " (" << (S32)face->getDrawOrderIndex() << " <= " << last_draw_index << ")" << LL_ENDL;
-                    llassert(false);
-                    return false;
-                }
-                last_draw_index = face->getDrawOrderIndex();
-            }
-        }
-
-        for (auto& child : root->getVObj()->getChildren())
-        {
-            if (child->mDrawable->isState(LLDrawable::RIGGED))
-            {
-                for (auto& face : child->mDrawable->getFaces())
-                {
-                    if ((S32) face->getDrawOrderIndex() <= last_draw_index)
-                    {
-                        LL_WARNS() << "[(S32)face->getDrawOrderIndex() <= last_draw_index] is true"
-                            " (" << (S32)face->getDrawOrderIndex() << " <= " << last_draw_index << ")" << LL_ENDL;
-                        llassert(false);
-                        return false;
-                    }
-                    last_draw_index = face->getDrawOrderIndex();
-                }
-            }
-
-            if (child->mDrawable->getSpatialGroup() != group)
-            {
-                LL_WARNS() << "[child->mDrawable->getSpatialGroup() != group] is true"
-                    " (" << child->mDrawable->getSpatialGroup() << " != " << group << ")" << LL_ENDL;
-                llassert(false);
-                return false;
-            }
-        }
-    }
-#endif
     return true;
 }
 
@@ -2592,7 +2535,7 @@ void renderPhysicsShape(LLDrawable* drawable, LLVOVolume* volume, bool wireframe
                 gGL.diffuseColor4fv(color.mV);
 
                 LLVertexBuffer::unbind();
-                LLVertexBuffer::drawElements(LLRender::TRIANGLES, phys_volume->mHullPoints, NULL, phys_volume->mNumHullIndices, phys_volume->mHullIndices);
+                LLVertexBuffer::drawElements(LLRender::TRIANGLES, phys_volume->mHullPoints, nullptr, phys_volume->mNumHullIndices, phys_volume->mHullIndices);
             }
             else
             {
@@ -2740,39 +2683,6 @@ void renderPhysicsShapes(LLSpatialGroup* group, bool wireframe)
                     renderPhysicsShape(drawable, volume, wireframe);
                 }
             }
-            else
-            {
-#if 0
-                LLViewerObject* object = drawable->getVObj();
-                if (object && object->getPCode() == LLViewerObject::LL_VO_SURFACE_PATCH)
-                {
-                    gGL.pushMatrix();
-                    gGL.multMatrix((F32*) object->getRegion()->mRenderMatrix.mMatrix);
-                    //push face vertices for terrain
-                    for (S32 i = 0; i < drawable->getNumFaces(); ++i)
-                    {
-                        LLFace* face = drawable->getFace(i);
-                        if (face)
-                        {
-                            LLVertexBuffer* buff = face->getVertexBuffer();
-                            if (buff)
-                            {
-                                glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-
-                                buff->setBuffer();
-                                gGL.diffuseColor4f(0.2f, 0.5f, 0.3f, 0.5f);
-                                buff->draw(LLRender::TRIANGLES, buff->getNumIndices(), 0);
-
-                                gGL.diffuseColor4f(0.2f, 1.f, 0.3f, 0.75f);
-                                glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-                                buff->draw(LLRender::TRIANGLES, buff->getNumIndices(), 0);
-                            }
-                        }
-                    }
-                    gGL.popMatrix();
-                }
-#endif
-            }
         }
     }
 }
@@ -2897,7 +2807,7 @@ void renderTexelDensity(LLDrawable* drawable)
         LLVertexBuffer* buffer = facep->getVertexBuffer();
         LLViewerTexture* texturep = facep->getTexture();
 
-        if (texturep == NULL) continue;
+        if (texturep == nullptr) continue;
 
         switch(LLViewerTexture::sDebugTexelsMode)
         {
@@ -3028,7 +2938,7 @@ class LLRenderOctreeRaycast : public LLOctreeTriangleRayIntersect
 {
 public:
     LLRenderOctreeRaycast(const LLVector4a& start, const LLVector4a& dir, F32* closest_t)
-        : LLOctreeTriangleRayIntersect(start, dir, nullptr, closest_t, NULL, NULL, NULL, NULL)
+        : LLOctreeTriangleRayIntersect(start, dir, nullptr, closest_t, nullptr, nullptr, nullptr, nullptr)
     {
 
     }
@@ -3437,34 +3347,6 @@ public:
             {
                 renderAgentTarget(avatar);
             }
-
-#if 0
-            if (gDebugGL)
-            {
-                for (U32 i = 0; i < drawable->getNumFaces(); ++i)
-                {
-                    LLFace* facep = drawable->getFace(i);
-                    if (facep)
-                    {
-                        U8 index = facep->getTextureIndex();
-                        if (facep->mDrawInfo)
-                        {
-                            if (index < FACE_DO_NOT_BATCH_TEXTURES)
-                            {
-                                if (facep->mDrawInfo->mTextureList.size() <= index)
-                                {
-                                    LL_ERRS() << "Face texture index out of bounds." << LL_ENDL;
-                                }
-                                else if (facep->mDrawInfo->mTextureList[index] != facep->getTexture())
-                                {
-                                    LL_ERRS() << "Face texture index incorrect." << LL_ENDL;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-#endif
         }
 
         for (LLSpatialGroup::draw_map_t::iterator i = group->mDrawMap.begin(); i != group->mDrawMap.end(); ++i)
@@ -3516,11 +3398,11 @@ public:
 
                 gGL.flush();
                 gGL.pushMatrix();
-                gGLLastMatrix = NULL;
+                gGLLastMatrix = nullptr;
                 gGL.loadMatrix(gGLModelView);
                 renderXRay(group, mCamera);
                 stop_glerror();
-                gGLLastMatrix = NULL;
+                gGLLastMatrix = nullptr;
                 gGL.popMatrix();
             }
         }
@@ -3697,7 +3579,7 @@ void LLSpatialPartition::renderPhysicsShapes(bool wireframe)
 
     if (bridge)
     {
-        camera = NULL;
+        camera = nullptr;
     }
 
     gGL.flush();
@@ -3749,7 +3631,7 @@ void LLSpatialPartition::renderDebug()
 
     if (bridge)
     {
-        camera = NULL;
+        camera = nullptr;
     }
 
     LLOctreeStateCheck checker;
@@ -3912,7 +3794,7 @@ public:
           mTexCoord(tex_coord),
           mNormal(normal),
           mTangent(tangent),
-          mHit(NULL),
+          mHit(nullptr),
           mPickTransparent(pick_transparent),
           mPickRigged(pick_rigged),
           mPickUnselectable(pick_unselectable),
@@ -4201,31 +4083,31 @@ LLCullResult::LLCullResult()
     mVisibleBridgeAllocated = 0;
 
     mVisibleGroups.clear();
-    mVisibleGroups.push_back(NULL);
+    mVisibleGroups.push_back(nullptr);
     mVisibleGroupsEnd = &mVisibleGroups[0];
     mAlphaGroups.clear();
-    mAlphaGroups.push_back(NULL);
+    mAlphaGroups.push_back(nullptr);
     mAlphaGroupsEnd = &mAlphaGroups[0];
     mRiggedAlphaGroups.clear();
-    mRiggedAlphaGroups.push_back(NULL);
+    mRiggedAlphaGroups.push_back(nullptr);
     mRiggedAlphaGroupsEnd = &mRiggedAlphaGroups[0];
     mOcclusionGroups.clear();
-    mOcclusionGroups.push_back(NULL);
+    mOcclusionGroups.push_back(nullptr);
     mOcclusionGroupsEnd = &mOcclusionGroups[0];
     mDrawableGroups.clear();
-    mDrawableGroups.push_back(NULL);
+    mDrawableGroups.push_back(nullptr);
     mDrawableGroupsEnd = &mDrawableGroups[0];
     mVisibleList.clear();
-    mVisibleList.push_back(NULL);
+    mVisibleList.push_back(nullptr);
     mVisibleListEnd = &mVisibleList[0];
     mVisibleBridge.clear();
-    mVisibleBridge.push_back(NULL);
+    mVisibleBridge.push_back(nullptr);
     mVisibleBridgeEnd = &mVisibleBridge[0];
 
     for (U32 i = 0; i < LLRenderPass::NUM_RENDER_TYPES; i++)
     {
         mRenderMap[i].clear();
-        mRenderMap[i].push_back(NULL);
+        mRenderMap[i].push_back(nullptr);
         mRenderMapEnd[i] = &mRenderMap[i][0];
         mRenderMapAllocated[i] = 0;
     }
@@ -4239,7 +4121,7 @@ template <class T, class V>
 void LLCullResult::pushBack(T& head, U32& count, V* val)
 {
     head[count] = val;
-    head.push_back(NULL);
+    head.push_back(nullptr);
     count++;
 }
 

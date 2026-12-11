@@ -246,10 +246,5 @@ private:
     U32                 mLastCountAfterPurge; //for logging and debugging purposes
 };
 
-//-----------------------------------------------------------------------------
-// Class declaractions
-//-----------------------------------------------------------------------------
-#include "llcharacter.h"
-
 #endif // LL_LLMOTIONCONTROLLER_H
 
