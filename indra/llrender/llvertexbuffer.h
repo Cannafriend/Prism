@@ -73,11 +73,10 @@ public:
         , mMode(mode)
         , mCount(count)
         , mTexName(tex_name)
-        , mProjection(model_view)
-        , mModelView(projection)
+        , mProjection(projection)
+        , mModelView(model_view)
         , mTexture0(texture0)
     {}
-    void drawWithMatrix();
     void draw();
     LLPointer<LLVertexBuffer> mVB;
     U8 mMode;
@@ -130,10 +129,9 @@ public:
 
     //WARNING -- when updating these enums you MUST
     // 1 - update LLVertexBuffer::sTypeSize
-    // 2 - update LLVertexBuffer::vb_type_name
-    // 3 - add a strider accessor
-    // 4 - modify LLVertexBuffer::setupVertexBuffer
-    // 6 - modify LLViewerShaderMgr::mReservedAttribs
+    // 2 - add a strider accessor
+    // 3 - modify LLVertexBuffer::setupVertexBuffer
+    // 4 - modify LLViewerShaderMgr::mReservedAttribs
 
     // clang-format off
     enum AttributeType {                      // Shader attribute name, set in LLShaderMgr::initAttribsAndUniforms()
@@ -289,8 +287,6 @@ public:
     bool getEmissiveStrider(LLStrider<LLColor4U>& strider, U32 index=0, S32 count = -1);
     bool getWeightStrider(LLStrider<F32>& strider, U32 index=0, S32 count = -1);
     // <FS:Ansariel> Vectorized Weight4Strider and ClothWeightStrider by Drake Arconis
-    //bool getWeight4Strider(LLStrider<LLVector4>& strider, U32 index=0, S32 count = -1);
-    //bool getClothWeightStrider(LLStrider<LLVector4>& strider, U32 index=0, S32 count = -1);
     bool getWeight4Strider(LLStrider<LLVector4a>& strider, U32 index=0, S32 count = -1);
     bool getClothWeightStrider(LLStrider<LLVector4a>& strider, U32 index=0, S32 count = -1);
     // </FS:Ansariel>
@@ -377,7 +373,7 @@ private:
     friend class LLNavShapeVBOManager;
     friend class LLNavMeshVBOManager;
 
-    void flush_vbo(GLenum target, U32 start, U32 end, void* data, U8* dst);
+    void flush_vbo(GLenum target, U32 start, U32 end, const void* data, U8* dst);
 
     LLVertexBuffer(U32 typemask, U32 usage)
         : LLVertexBuffer(typemask)
@@ -387,9 +383,16 @@ private:
 
     // actually unmap buffer
     void _unmapBuffer();
+#if LL_DARWIN || LL_ARM64
+    void unmapBufferApple();
+#endif
+    void unmapMegaArenaBuffers();
+    void coalesceAndFlushRegions(GLenum target, std::vector<MappedRegion>& regions, U8* mapped_data);
 
     // add to set of mapped buffers
     void _mapBuffer();
+    void ensureUnmappedBeforeDraw(bool warn_unmapped);
+    bool isAttributeStateCurrent(U32 data_mask) const;
     bool mMapped = false;
 
     // <FS:Beq> Distinguish layouts even when pooled storage reuses the GL name.
@@ -397,13 +400,6 @@ private:
     // A GL name alone cannot identify the attribute layout of pooled storage.
     U64 mAttributeLayoutID = 0;
     // </FS:Beq>
-
-    // OpenGL 4.5 DSA per-VBO VAO cache for indexed meshes (replaces bind+attrib+ibo setup with 1 glBindVertexArray)
-    U32 mVAO = 0;
-    U64 mVAOLayoutID = 0;
-    U32 mVAOIndices = 0;
-    void buildVAO();
-    void destroyVAO();
 
     // Shared Rigged & Static Mega-VBO / Mega-IBO Arena sub-allocation
     eMegaArenaKind mWantMegaArenaKind = MEGA_NONE;

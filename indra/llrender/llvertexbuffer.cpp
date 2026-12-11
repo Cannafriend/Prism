@@ -31,14 +31,12 @@
 #include "llsys.h"
 #include "llvertexbuffer.h"
 #include "llrendertarget.h"
-// #include "llrender.h"
 #include "llglheaders.h"
 #include "llrender.h"
 #include "llvector4a.h"
 #include "llshadermgr.h"
 #include "llglslshader.h"
 #include "llmemory.h"
-#include <glm/gtc/type_ptr.hpp>
 #include <atomic> // </FS:Beq> Unique layout identities across render threads.
 
 //Next Highest Power Of Two
@@ -68,195 +66,11 @@ U32 wpo2(U32 i)
 
 struct CompareMappedRegion
 {
-    bool operator()(const LLVertexBuffer::MappedRegion& lhs, const LLVertexBuffer::MappedRegion& rhs)
+    bool operator()(const LLVertexBuffer::MappedRegion& lhs, const LLVertexBuffer::MappedRegion& rhs) const
     {
         return lhs.mStart < rhs.mStart;
     }
 };
-
-#define ENABLE_GL_WORK_QUEUE 0
-
-#if ENABLE_GL_WORK_QUEUE
-
-#define THREAD_COUNT 1
-
-//============================================================================
-
-// High performance WorkQueue for usage in real-time rendering work
-class GLWorkQueue
-{
-public:
-    using Work = std::function<void()>;
-
-    GLWorkQueue();
-
-    void post(const Work& value);
-
-    size_t size();
-
-    bool done();
-
-    // Get the next element from the queue
-    Work pop();
-
-    void runOne();
-
-    bool runPending();
-
-    void runUntilClose();
-
-    void close();
-
-    bool isClosed();
-
-    void syncGL();
-
-private:
-    std::mutex mMutex;
-    std::condition_variable mCondition;
-    std::queue<Work> mQueue;
-    bool mClosed = false;
-};
-
-GLWorkQueue::GLWorkQueue()
-{
-
-}
-
-void GLWorkQueue::syncGL()
-{
-    /*if (mSync)
-    {
-        std::lock_guard<std::mutex> lock(mMutex);
-        glWaitSync(mSync, 0, GL_TIMEOUT_IGNORED);
-        mSync = 0;
-    }*/
-}
-
-size_t GLWorkQueue::size()
-{
-    LL_PROFILE_ZONE_SCOPED_CATEGORY_THREAD;
-    std::lock_guard<std::mutex> lock(mMutex);
-    return mQueue.size();
-}
-
-bool GLWorkQueue::done()
-{
-    return size() == 0 && isClosed();
-}
-
-void GLWorkQueue::post(const GLWorkQueue::Work& value)
-{
-    LL_PROFILE_ZONE_SCOPED_CATEGORY_THREAD;
-    {
-        std::lock_guard<std::mutex> lock(mMutex);
-        mQueue.push(std::move(value));
-    }
-
-    mCondition.notify_one();
-}
-
-// Get the next element from the queue
-GLWorkQueue::Work GLWorkQueue::pop()
-{
-    LL_PROFILE_ZONE_SCOPED_CATEGORY_THREAD;
-    // Lock the mutex
-    {
-        std::unique_lock<std::mutex> lock(mMutex);
-
-        // Wait for a new element to become available or for the queue to close
-        {
-            mCondition.wait(lock, [=] { return !mQueue.empty() || mClosed; });
-        }
-    }
-
-    Work ret;
-
-    {
-        std::lock_guard<std::mutex> lock(mMutex);
-
-        // Get the next element from the queue
-        if (mQueue.size() > 0)
-        {
-            ret = mQueue.front();
-            mQueue.pop();
-        }
-        else
-        {
-            ret = []() {};
-        }
-    }
-
-    return ret;
-}
-
-void GLWorkQueue::runOne()
-{
-    LL_PROFILE_ZONE_SCOPED_CATEGORY_THREAD;
-    Work w = pop();
-    w();
-    //mSync = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-}
-
-void GLWorkQueue::runUntilClose()
-{
-    while (!isClosed())
-    {
-        runOne();
-    }
-}
-
-void GLWorkQueue::close()
-{
-    LL_PROFILE_ZONE_SCOPED_CATEGORY_THREAD;
-    {
-        std::lock_guard<std::mutex> lock(mMutex);
-        mClosed = true;
-    }
-
-    mCondition.notify_all();
-}
-
-bool GLWorkQueue::isClosed()
-{
-    LL_PROFILE_ZONE_SCOPED_CATEGORY_THREAD;
-    std::lock_guard<std::mutex> lock(mMutex);
-    return mClosed;
-}
-
-#include "llwindow.h"
-
-class LLGLWorkerThread : public LLThread
-{
-public:
-    LLGLWorkerThread(const std::string& name, GLWorkQueue* queue, LLWindow* window)
-        : LLThread(name)
-    {
-        mWindow = window;
-        mContext = mWindow->createSharedContext();
-        mQueue = queue;
-    }
-
-    void run() override
-    {
-        mWindow->makeContextCurrent(mContext);
-        gGL.init(false);
-        LL_PROFILER_GPU_CONTEXT_NS("LLGLWorker Context", 18);
-        mQueue->runUntilClose();
-        gGL.shutdown();
-        mWindow->destroySharedContext(mContext);
-    }
-
-    GLWorkQueue* mQueue;
-    LLWindow* mWindow;
-    void* mContext = nullptr;
-};
-
-
-static LLGLWorkerThread* sVBOThread[THREAD_COUNT];
-static GLWorkQueue* sQueue = nullptr;
-
-#endif
 
 //============================================================================
 // Pool of reusable VertexBuffer state
@@ -333,8 +147,6 @@ static void delete_buffers(S32 count, GLuint* buffers)
     }
 }
 
-
-#define ANALYZE_VBO_POOL 0
 
 // VBO Pool interface
 class LLVBOPool
@@ -585,16 +397,6 @@ public:
                 }
             }
         }
-
-#if 0
-        LL_INFOS() << llformat("(%d/%d)/%d MB (distributed/allocated)/total in VBO Pool. Overhead: %d percent. Hit rate: %d percent",
-            mDistributed / 1000000,
-            mAllocated / 1000000,
-            (mAllocated + mReserved) / 1000000, // total bytes
-            ((mAllocated+mReserved-mDistributed)*100)/llmax(mDistributed, (U64) 1), // overhead percent
-            (mHits*100)/llmax(mMisses+mHits, (U32)1)) // hit rate percent
-            << LL_ENDL;
-#endif
     }
 
     void clear()
@@ -625,44 +427,6 @@ public:
 };
 
 static LLVBOPool* sVBOPool = nullptr;
-
-void LLVertexBufferData::drawWithMatrix()
-{
-    if (!mVB)
-    {
-        llassert(false);
-        // Not supposed to happen, check buffer generation
-        return;
-    }
-
-    if (mTexName)
-    {
-        gGL.getTexUnit(0)->bindManual(LLTexUnit::TT_TEXTURE, mTexName);
-    }
-    else
-    {
-        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    }
-
-    gGL.matrixMode(LLRender::MM_MODELVIEW);
-    gGL.pushMatrix();
-    gGL.loadMatrix(glm::value_ptr(mModelView));
-    gGL.matrixMode(LLRender::MM_PROJECTION);
-    gGL.pushMatrix();
-    gGL.loadMatrix(glm::value_ptr(mProjection));
-    gGL.matrixMode(LLRender::MM_TEXTURE0);
-    gGL.pushMatrix();
-    gGL.loadMatrix(glm::value_ptr(mTexture0));
-
-    mVB->setBuffer();
-    mVB->drawArrays(mMode, 0, mCount);
-
-    gGL.popMatrix();
-    gGL.matrixMode(LLRender::MM_PROJECTION);
-    gGL.popMatrix();
-    gGL.matrixMode(LLRender::MM_MODELVIEW);
-    gGL.popMatrix();
-}
 
 void LLVertexBufferData::draw()
 {
@@ -707,6 +471,37 @@ U32 LLVertexBuffer::sCurrentBoneBaseInstance = 0;
 
 namespace
 {
+    inline U32 bitScanForward(U32 mask)
+    {
+        unsigned long idx = 0;
+#ifdef _MSC_VER
+        _BitScanForward(&idx, mask);
+#else
+        idx = static_cast<unsigned long>(__builtin_ctz(mask));
+#endif
+        return static_cast<U32>(idx);
+    }
+
+    inline U32 bitScanReverse(U32 mask)
+    {
+        unsigned long idx = 0;
+#ifdef _MSC_VER
+        _BitScanReverse(&idx, mask);
+#else
+        idx = static_cast<unsigned long>(31 - __builtin_clz(mask));
+#endif
+        return static_cast<U32>(idx);
+    }
+
+    inline U32 popCount32(U32 mask)
+    {
+#ifdef _MSC_VER
+        return __popcnt(mask);
+#else
+        return static_cast<U32>(__builtin_popcount(mask));
+#endif
+    }
+
     // Shared SoA Mega-VBO / Mega-IBO Arenas for rigged attachment and static world geometry.
     // Every buffer sub-allocates [baseVertex, baseVertex + nverts) across SoA GPU attribute
     // buffers and [firstIndex, firstIndex + nindices) in a shared U16 index buffer, allowing
@@ -960,39 +755,34 @@ namespace
             if (nindices > 0) pendingIndices.push_back({ first_idx, nindices, curFrame });
         }
 
+        static void compactPendingSpans(
+            std::vector<PendingFreeSpan>& pending,
+            std::vector<FreeSpan>& free_list,
+            U32& used_count,
+            U32 frame_count)
+        {
+            size_t keep = 0;
+            for (size_t i = 0; i < pending.size(); ++i)
+            {
+                if ((frame_count - pending[i].freeFrame) >= 4u)
+                {
+                    releaseSpan(free_list, pending[i].offset, pending[i].count);
+                    used_count = (used_count >= pending[i].count) ? (used_count - pending[i].count) : 0u;
+                }
+                else
+                {
+                    pending[keep++] = pending[i];
+                }
+            }
+            pending.resize(keep);
+        }
+
         void tick(U32 frame_count)
         {
             curFrame = frame_count;
             if (!initialized) return;
-            size_t keep = 0;
-            for (size_t i = 0; i < pendingVerts.size(); ++i)
-            {
-                if ((frame_count - pendingVerts[i].freeFrame) >= 4u)
-                {
-                    releaseSpan(freeVerts, pendingVerts[i].offset, pendingVerts[i].count);
-                    usedVerts = (usedVerts >= pendingVerts[i].count) ? (usedVerts - pendingVerts[i].count) : 0u;
-                }
-                else
-                {
-                    pendingVerts[keep++] = pendingVerts[i];
-                }
-            }
-            pendingVerts.resize(keep);
-
-            keep = 0;
-            for (size_t i = 0; i < pendingIndices.size(); ++i)
-            {
-                if ((frame_count - pendingIndices[i].freeFrame) >= 4u)
-                {
-                    releaseSpan(freeIndices, pendingIndices[i].offset, pendingIndices[i].count);
-                    usedIndices = (usedIndices >= pendingIndices[i].count) ? (usedIndices - pendingIndices[i].count) : 0u;
-                }
-                else
-                {
-                    pendingIndices[keep++] = pendingIndices[i];
-                }
-            }
-            pendingIndices.resize(keep);
+            compactPendingSpans(pendingVerts, freeVerts, usedVerts, frame_count);
+            compactPendingSpans(pendingIndices, freeIndices, usedIndices, frame_count);
         }
 
         void cleanup()
@@ -1029,6 +819,46 @@ namespace
             failed = false;
         }
     };
+
+    void uploadMegaAttrOverlap(
+        const MegaArena& arena,
+        U32 type_mask,
+        const U32* offsets,
+        U32 num_verts,
+        S32 mega_base_vertex,
+        U32 start,
+        U32 end,
+        const U8* src_at_start)
+    {
+        if (num_verts == 0u || end < start || !src_at_start)
+        {
+            return;
+        }
+        const U32 attr_mask = type_mask & ((1u << LLVertexBuffer::TYPE_TEXTURE_INDEX) - 1u);
+        for (U32 loc = 0; loc < LLVertexBuffer::TYPE_TEXTURE_INDEX; ++loc)
+        {
+            if ((attr_mask & (1u << loc)) && arena.attrBuf[loc])
+            {
+                const U32 stride = LLVertexBuffer::sTypeSize[loc];
+                const U32 loc_start = offsets[loc];
+                const U32 loc_end = loc_start + num_verts * stride - 1u;
+                if (start <= loc_end && end >= loc_start)
+                {
+                    const U32 ov_start = llmax(start, loc_start);
+                    const U32 ov_end = llmin(end, loc_end);
+                    const U32 sub_off = ov_start - loc_start;
+                    const U32 sub_len = ov_end - ov_start + 1u;
+                    uploadMegaAttrRange(
+                        arena.attrBuf[loc],
+                        loc,
+                        mega_base_vertex,
+                        sub_off,
+                        sub_len,
+                        src_at_start + (ov_start - start));
+                }
+            }
+        }
+    }
 
     MegaArena sRiggedMegaArena(kRiggedMegaVertCapacity, kRiggedMegaIndexCapacity, true, "Rigged");
     MegaArena sStaticMegaArena(kStaticMegaVertCapacity, kStaticMegaIndexCapacity, false, "Static");
@@ -1125,6 +955,32 @@ void main()
 }
 )GLSL";
 
+    void cleanupPreSkinResources(bool exiting)
+    {
+        if (!exiting)
+        {
+            if (sPreSkinPosBuf)  { glDeleteBuffers(1, &sPreSkinPosBuf); }
+            if (sPreSkinNormBuf) { glDeleteBuffers(1, &sPreSkinNormBuf); }
+            if (sPreSkinTanBuf)  { glDeleteBuffers(1, &sPreSkinTanBuf); }
+            if (sPreSkinTaskBuf) { glDeleteBuffers(1, &sPreSkinTaskBuf); }
+            if (sPreSkinProg)    { glDeleteProgram(sPreSkinProg); }
+        }
+        sPreSkinPosBuf = sPreSkinNormBuf = sPreSkinTanBuf = sPreSkinTaskBuf = 0;
+        sPreSkinProg = 0;
+        sPreSkinLocNumTasks = -1;
+        sPreSkinLocTotalVerts = -1;
+        sPreSkinLocBatchOffset = -1;
+        sPreSkinTaskCap = 0;
+        sPreSkinInited = false;
+    }
+
+    bool allocatePreSkinStorage(GLuint buf, GLsizeiptr bytes)
+    {
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, buf);
+        glBufferStorage(GL_SHADER_STORAGE_BUFFER, bytes, nullptr, 0);
+        return glGetError() == GL_NO_ERROR;
+    }
+
     bool ensurePreSkinInit()
     {
         if (sPreSkinInited) return true;
@@ -1145,6 +1001,11 @@ void main()
         }
 
         GLuint cs = glCreateShader(GL_COMPUTE_SHADER);
+        if (!cs)
+        {
+            sPreSkinFailed = true;
+            return false;
+        }
         glShaderSource(cs, 1, &kPreSkinComputeSrc, nullptr);
         glCompileShader(cs);
         GLint ok = 0;
@@ -1159,6 +1020,12 @@ void main()
             return false;
         }
         sPreSkinProg = glCreateProgram();
+        if (!sPreSkinProg)
+        {
+            glDeleteShader(cs);
+            sPreSkinFailed = true;
+            return false;
+        }
         glAttachShader(sPreSkinProg, cs);
         glLinkProgram(sPreSkinProg);
         glDeleteShader(cs);
@@ -1168,8 +1035,7 @@ void main()
             char log_buf[1024]{};
             glGetProgramInfoLog(sPreSkinProg, sizeof(log_buf), nullptr, log_buf);
             LL_WARNS("RenderInit") << "Compute Pre-Skinning program link failed: " << log_buf << LL_ENDL;
-            glDeleteProgram(sPreSkinProg);
-            sPreSkinProg = 0;
+            cleanupPreSkinResources(false);
             sPreSkinFailed = true;
             return false;
         }
@@ -1184,21 +1050,35 @@ void main()
         glGenBuffers(1, &sPreSkinTaskBuf);
         if (!sPreSkinPosBuf || !sPreSkinNormBuf || !sPreSkinTanBuf || !sPreSkinTaskBuf)
         {
+            cleanupPreSkinResources(false);
             sPreSkinFailed = true;
             return false;
         }
 
-        glBindBuffer(GL_SHADER_STORAGE_BUFFER, sPreSkinPosBuf);
-        glBufferStorage(GL_SHADER_STORAGE_BUFFER, vcap * 16, nullptr, 0);
-        glBindBuffer(GL_SHADER_STORAGE_BUFFER, sPreSkinNormBuf);
-        glBufferStorage(GL_SHADER_STORAGE_BUFFER, vcap * 16, nullptr, 0);
-        glBindBuffer(GL_SHADER_STORAGE_BUFFER, sPreSkinTanBuf);
-        glBufferStorage(GL_SHADER_STORAGE_BUFFER, vcap * 16, nullptr, 0);
+        // Drain any pre-existing GL error before testing immutable storage allocations (bounded against GL_CONTEXT_LOST).
+        for (int err_i = 0; err_i < 64 && glGetError() != GL_NO_ERROR; ++err_i) {}
 
-        sPreSkinTaskCap = 16384u;
-        glBindBuffer(GL_SHADER_STORAGE_BUFFER, sPreSkinTaskBuf);
-        glBufferData(GL_SHADER_STORAGE_BUFFER, static_cast<GLsizeiptr>(sPreSkinTaskCap) * 16, nullptr, GL_STREAM_DRAW);
+        const GLsizeiptr storage_bytes = vcap * 16;
+        bool alloc_ok = allocatePreSkinStorage(sPreSkinPosBuf, storage_bytes)
+            && allocatePreSkinStorage(sPreSkinNormBuf, storage_bytes)
+            && allocatePreSkinStorage(sPreSkinTanBuf, storage_bytes);
+
+        if (alloc_ok)
+        {
+            sPreSkinTaskCap = 16384u;
+            glBindBuffer(GL_SHADER_STORAGE_BUFFER, sPreSkinTaskBuf);
+            glBufferData(GL_SHADER_STORAGE_BUFFER, static_cast<GLsizeiptr>(sPreSkinTaskCap) * 16, nullptr, GL_STREAM_DRAW);
+            alloc_ok = (glGetError() == GL_NO_ERROR);
+        }
         glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+
+        if (!alloc_ok)
+        {
+            LL_WARNS("RenderInit") << "GPU Compute Pre-Skinning buffer allocation failed (GL_OUT_OF_MEMORY or driver error)" << LL_ENDL;
+            cleanupPreSkinResources(false);
+            sPreSkinFailed = true;
+            return false;
+        }
 
         sPreSkinInited = true;
         LL_INFOS("RenderInit") << "Initialized GPU Compute Pre-Skinning (" << sRiggedMegaArena.vertCapacity
@@ -1213,10 +1093,144 @@ void main()
     bool sAttribFormatReady = false;
     GLsizei sAttribBindingStrides[LLVertexBuffer::TYPE_MAX];
 
+    struct PersistentRingFenceTracker
+    {
+        static constexpr U32 kRegionCount = 4u;
+        GLsync mRegionFences[kRegionCount] = {};
+        U32 mCurrentRegion = 0u;
+        bool mRegionDirty = false;
+
+        static void computeRegionSpan(size_t ring_base, size_t ring_end, size_t range_start, size_t range_len, U32& out_first, U32& out_last)
+        {
+            const size_t usable = ring_end - ring_base;
+            if (usable == 0u || range_len == 0u)
+            {
+                out_first = 0u;
+                out_last = 0u;
+                return;
+            }
+            const size_t clamped_start = (range_start > ring_base) ? (range_start - ring_base) : 0u;
+            const size_t last_off = llmin(range_start + range_len - 1u, ring_end - 1u);
+            const size_t clamped_end = (last_off > ring_base) ? (last_off - ring_base) : 0u;
+            out_first = llmin(static_cast<U32>((clamped_start * kRegionCount) / usable), kRegionCount - 1u);
+            out_last = llmin(static_cast<U32>((clamped_end * kRegionCount) / usable), kRegionCount - 1u);
+        }
+
+        void waitAndClearRegion(U32 region)
+        {
+            GLsync& sync = mRegionFences[region];
+            if (sync)
+            {
+                if (glClientWaitSync)
+                {
+                    GLenum res = glClientWaitSync(sync, GL_SYNC_FLUSH_COMMANDS_BIT, 0);
+                    while (res == GL_TIMEOUT_EXPIRED)
+                    {
+                        res = glClientWaitSync(sync, 0, 1000000ull);
+                    }
+                }
+                if (glDeleteSync)
+                {
+                    glDeleteSync(sync);
+                }
+                sync = nullptr;
+            }
+        }
+
+        void lockRegion(U32 region)
+        {
+            if (!glFenceSync)
+            {
+                return;
+            }
+            GLsync& sync = mRegionFences[region];
+            if (sync && glDeleteSync)
+            {
+                glDeleteSync(sync);
+            }
+            sync = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+        }
+
+        void beginWrite(size_t ring_base, size_t ring_end, size_t range_start, size_t range_len, bool wrapped)
+        {
+            U32 first_reg = 0u;
+            U32 last_reg = 0u;
+            computeRegionSpan(ring_base, ring_end, range_start, range_len, first_reg, last_reg);
+
+            if (wrapped)
+            {
+                if (mRegionDirty)
+                {
+                    lockRegion(mCurrentRegion);
+                    mRegionDirty = false;
+                }
+                for (U32 r = first_reg; r <= last_reg; ++r)
+                {
+                    waitAndClearRegion(r);
+                }
+                return;
+            }
+
+            if (last_reg > mCurrentRegion)
+            {
+                for (U32 r = mCurrentRegion + 1u; r <= last_reg; ++r)
+                {
+                    waitAndClearRegion(r);
+                }
+            }
+        }
+
+        void endWrite(size_t ring_base, size_t ring_end, size_t range_start, size_t range_len, bool wrapped)
+        {
+            U32 first_reg = 0u;
+            U32 last_reg = 0u;
+            computeRegionSpan(ring_base, ring_end, range_start, range_len, first_reg, last_reg);
+
+            if (wrapped)
+            {
+                for (U32 r = first_reg; r < last_reg; ++r)
+                {
+                    lockRegion(r);
+                }
+                mCurrentRegion = last_reg;
+                mRegionDirty = true;
+                return;
+            }
+
+            if (last_reg > mCurrentRegion)
+            {
+                for (U32 r = mCurrentRegion; r < last_reg; ++r)
+                {
+                    lockRegion(r);
+                }
+                mCurrentRegion = last_reg;
+            }
+            mRegionDirty = true;
+        }
+
+        void cleanup(bool exiting)
+        {
+            for (U32 r = 0u; r < kRegionCount; ++r)
+            {
+                if (mRegionFences[r])
+                {
+                    if (!exiting && glDeleteSync)
+                    {
+                        glDeleteSync(mRegionFences[r]);
+                    }
+                    mRegionFences[r] = nullptr;
+                }
+            }
+            mCurrentRegion = 0u;
+            mRegionDirty = false;
+        }
+    };
+
     GLuint sSharedIndirectBO = 0;
     LLVertexBuffer::DrawElementsIndirectCommand* sSharedIndirectMapped = nullptr;
     bool sSharedIndirectPersistent = false;
     size_t sSharedIndirectCursor = 0;
+    PersistentRingFenceTracker sSharedIndirectFences;
     constexpr size_t kSharedIndirectCapacity = 262144u; // ~5 MB persistent coherent MDI ring (~10+ frames in flight)
     constexpr GLsizeiptr kSharedIndirectBytes = static_cast<GLsizeiptr>(kSharedIndirectCapacity * sizeof(LLVertexBuffer::DrawElementsIndirectCommand));
 
@@ -1227,6 +1241,7 @@ void main()
     constexpr size_t kBindlessDrawFirstOffset = 64u * sizeof(LLVertexBuffer::RiggedDrawData); // 4096 bytes (64 slots) permanently zeroed for fallback MDI draws
     size_t sBindlessDrawCursor = kBindlessDrawFirstOffset;
     bool sBindlessDrawZeroBound = false;
+    PersistentRingFenceTracker sBindlessDrawFences;
 
     bool ensureBindlessDrawSSBO()
     {
@@ -1307,6 +1322,83 @@ void main()
         }
         sAttribBindingStrides[LLVertexBuffer::TYPE_TEXTURE_INDEX] = static_cast<GLsizei>(LLVertexBuffer::sTypeSize[LLVertexBuffer::TYPE_VERTEX]);
         sAttribFormatReady = true;
+    }
+
+    U32 computeMegaDirtyMask(
+        U32 mask,
+        LLVertexBuffer::eMegaArenaKind kind,
+        GLuint arena_index_buf,
+        bool want_emissive,
+        bool use_preskinned,
+        bool& out_is_current)
+    {
+        if (sBoundMegaArenaKind != kind || sMegaArenaPreSkinnedBound != use_preskinned)
+        {
+            sMegaArenaBoundMask = 0u;
+            sMegaArenaEmissiveBound = false;
+            sMegaArenaPreSkinnedBound = use_preskinned;
+        }
+
+        const bool attribs_ok = (sBoundMegaArenaKind == kind)
+            && (sMegaArenaBoundMask != 0u)
+            && ((sMegaArenaBoundMask & mask) == mask)
+            && (sMegaArenaEmissiveBound == want_emissive)
+            && (sMegaArenaPreSkinnedBound == use_preskinned);
+
+        if (attribs_ok && LLVertexBuffer::sGLRenderIndices == arena_index_buf)
+        {
+            out_is_current = true;
+            return 0u;
+        }
+
+        out_is_current = false;
+        if (sMegaArenaBoundMask == 0u)
+        {
+            return mask;
+        }
+
+        U32 to_bind = mask & ~sMegaArenaBoundMask;
+        if (sMegaArenaEmissiveBound != want_emissive)
+        {
+            to_bind |= LLVertexBuffer::MAP_COLOR;
+        }
+        return to_bind;
+    }
+
+    void bindMegaArenaAttrib(U32 loc, const MegaArena& arena, bool want_emissive, bool use_preskinned)
+    {
+        if (loc == LLVertexBuffer::TYPE_COLOR && want_emissive)
+        {
+            glBindVertexBuffer(LLVertexBuffer::TYPE_COLOR, arena.attrBuf[LLVertexBuffer::TYPE_EMISSIVE], 0, sAttribBindingStrides[LLVertexBuffer::TYPE_EMISSIVE]);
+            return;
+        }
+        if (loc == LLVertexBuffer::TYPE_TEXTURE_INDEX)
+        {
+            const GLuint pos_buf = use_preskinned ? sPreSkinPosBuf : arena.attrBuf[LLVertexBuffer::TYPE_VERTEX];
+            glBindVertexBuffer(LLVertexBuffer::TYPE_TEXTURE_INDEX, pos_buf, 12, sAttribBindingStrides[LLVertexBuffer::TYPE_VERTEX]);
+            return;
+        }
+
+        GLuint buf = arena.attrBuf[loc];
+        if (use_preskinned)
+        {
+            if (loc == LLVertexBuffer::TYPE_VERTEX)
+            {
+                buf = sPreSkinPosBuf;
+            }
+            else if (loc == LLVertexBuffer::TYPE_NORMAL)
+            {
+                buf = sPreSkinNormBuf;
+            }
+            else if (loc == LLVertexBuffer::TYPE_TANGENT)
+            {
+                buf = sPreSkinTanBuf;
+            }
+        }
+        if (buf)
+        {
+            glBindVertexBuffer(loc, buf, 0, static_cast<GLsizei>(megaAttrStride(loc)));
+        }
     }
 }
 
@@ -1437,45 +1529,46 @@ void LLVertexBuffer::cleanupMegaArena()
     sMegaArenaEmissiveBound = false;
     sMegaArenaPreSkinnedBound = false;
     sRiggedPreSkinActive = false;
-    if (!LLApp::isExiting())
-    {
-        if (sPreSkinPosBuf)  { glDeleteBuffers(1, &sPreSkinPosBuf); }
-        if (sPreSkinNormBuf) { glDeleteBuffers(1, &sPreSkinNormBuf); }
-        if (sPreSkinTanBuf)  { glDeleteBuffers(1, &sPreSkinTanBuf); }
-        if (sPreSkinTaskBuf) { glDeleteBuffers(1, &sPreSkinTaskBuf); }
-        if (sPreSkinProg)    { glDeleteProgram(sPreSkinProg); }
-    }
-    sPreSkinPosBuf = sPreSkinNormBuf = sPreSkinTanBuf = sPreSkinTaskBuf = 0;
-    sPreSkinProg = 0;
-    sPreSkinTaskCap = 0;
-    sPreSkinInited = false;
+
+    const bool exiting = LLApp::isExiting();
+    cleanupPreSkinResources(exiting);
     sPreSkinFailed = false;
     sRiggedMegaArena.cleanup();
     sStaticMegaArena.cleanup();
+    sSharedIndirectFences.cleanup(exiting);
+    sBindlessDrawFences.cleanup(exiting);
+
     if (sSharedIndirectBO)
     {
-        if (sSharedIndirectMapped)
+        if (!exiting)
         {
-            glBindBuffer(GL_DRAW_INDIRECT_BUFFER, sSharedIndirectBO);
-            glUnmapBuffer(GL_DRAW_INDIRECT_BUFFER);
-            glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
-            sSharedIndirectMapped = nullptr;
+            if (sSharedIndirectMapped)
+            {
+                glBindBuffer(GL_DRAW_INDIRECT_BUFFER, sSharedIndirectBO);
+                glUnmapBuffer(GL_DRAW_INDIRECT_BUFFER);
+                glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
+            }
+            glDeleteBuffers(1, &sSharedIndirectBO);
         }
-        glDeleteBuffers(1, &sSharedIndirectBO);
+        sSharedIndirectMapped = nullptr;
         sSharedIndirectBO = 0;
     }
     sSharedIndirectPersistent = false;
     sSharedIndirectCursor = 0;
+
     if (sBindlessDrawSSBO)
     {
-        if (sBindlessDrawMapped)
+        if (!exiting)
         {
-            glBindBuffer(GL_SHADER_STORAGE_BUFFER, sBindlessDrawSSBO);
-            glUnmapBuffer(GL_SHADER_STORAGE_BUFFER);
-            glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
-            sBindlessDrawMapped = nullptr;
+            if (sBindlessDrawMapped)
+            {
+                glBindBuffer(GL_SHADER_STORAGE_BUFFER, sBindlessDrawSSBO);
+                glUnmapBuffer(GL_SHADER_STORAGE_BUFFER);
+                glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+            }
+            glDeleteBuffers(1, &sBindlessDrawSSBO);
         }
-        glDeleteBuffers(1, &sBindlessDrawSSBO);
+        sBindlessDrawMapped = nullptr;
         sBindlessDrawSSBO = 0;
     }
     sBindlessDrawCursor = kBindlessDrawFirstOffset;
@@ -1514,11 +1607,14 @@ void LLVertexBuffer::submitBindlessMultiDrawIndirect(
         const U32 chunk = llmin(count - submitted, static_cast<U32>(max_chunk_cmds));
         const size_t raw_bytes = static_cast<size_t>(chunk) * sizeof(RiggedDrawData);
         const size_t aligned_bytes = (raw_bytes + sBindlessDrawAlign - 1u) & ~(static_cast<size_t>(sBindlessDrawAlign) - 1u);
-        if (sBindlessDrawCursor + aligned_bytes > kBindlessDrawRingBytes)
+        const bool wrapped = (sBindlessDrawCursor + aligned_bytes > kBindlessDrawRingBytes);
+        if (wrapped)
         {
             sBindlessDrawCursor = kBindlessDrawFirstOffset;
         }
         const size_t byte_off = sBindlessDrawCursor;
+
+        sBindlessDrawFences.beginWrite(kBindlessDrawFirstOffset, kBindlessDrawRingBytes, byte_off, aligned_bytes, wrapped);
         memcpy(sBindlessDrawMapped + byte_off, draw_data + submitted, raw_bytes);
         sBindlessDrawCursor += aligned_bytes;
 
@@ -1527,6 +1623,7 @@ void LLVertexBuffer::submitBindlessMultiDrawIndirect(
         sBindlessDrawZeroBound = false;
 
         submitMultiDrawIndirect(mode, idx_type, cmds + submitted, chunk);
+        sBindlessDrawFences.endWrite(kBindlessDrawFirstOffset, kBindlessDrawRingBytes, byte_off, aligned_bytes, wrapped);
         submitted += chunk;
     }
 }
@@ -1568,7 +1665,8 @@ void LLVertexBuffer::submitMultiDrawIndirect(U32 mode, U32 idx_type, const DrawE
         while (submitted < count)
         {
             const U32 chunk = llmin(count - submitted, static_cast<U32>(kSharedIndirectCapacity));
-            if (sSharedIndirectCursor + chunk > kSharedIndirectCapacity)
+            const bool wrapped = (sSharedIndirectCursor + chunk > kSharedIndirectCapacity);
+            if (wrapped)
             {
                 if (!sSharedIndirectPersistent)
                 {
@@ -1576,17 +1674,23 @@ void LLVertexBuffer::submitMultiDrawIndirect(U32 mode, U32 idx_type, const DrawE
                 }
                 sSharedIndirectCursor = 0;
             }
-            const GLintptr byte_off = static_cast<GLintptr>(sSharedIndirectCursor * sizeof(DrawElementsIndirectCommand));
+            const size_t cmd_off = sSharedIndirectCursor;
+            const GLintptr byte_off = static_cast<GLintptr>(cmd_off * sizeof(DrawElementsIndirectCommand));
             const size_t copy_bytes = static_cast<size_t>(chunk) * sizeof(DrawElementsIndirectCommand);
             if (sSharedIndirectPersistent)
             {
-                memcpy(sSharedIndirectMapped + sSharedIndirectCursor, cmds + submitted, copy_bytes);
+                sSharedIndirectFences.beginWrite(0u, kSharedIndirectCapacity, cmd_off, chunk, wrapped);
+                memcpy(sSharedIndirectMapped + cmd_off, cmds + submitted, copy_bytes);
             }
             else
             {
                 glBufferSubData(GL_DRAW_INDIRECT_BUFFER, byte_off, static_cast<GLsizeiptr>(copy_bytes), cmds + submitted);
             }
             glMultiDrawElementsIndirect(gl_mode, idx_type, reinterpret_cast<const void*>(byte_off), static_cast<GLsizei>(chunk), 0);
+            if (sSharedIndirectPersistent)
+            {
+                sSharedIndirectFences.endWrite(0u, kSharedIndirectCapacity, cmd_off, chunk, wrapped);
+            }
             sSharedIndirectCursor += chunk;
             submitted += chunk;
         }
@@ -1639,68 +1743,18 @@ void LLVertexBuffer::bindMegaArenaForDraw(U32 data_mask, eMegaArenaKind kind)
 
     const bool use_preskinned = (kind == MEGA_RIGGED) && sRiggedPreSkinActive && sPreSkinInited;
 
-    if (sBoundMegaArenaKind != kind || sMegaArenaPreSkinnedBound != use_preskinned)
-    {
-        sMegaArenaBoundMask = 0u;
-        sMegaArenaEmissiveBound = false;
-        sMegaArenaPreSkinnedBound = use_preskinned;
-    }
-
-    const bool mask_ok = (sBoundMegaArenaKind == kind)
-        && (sMegaArenaBoundMask != 0u)
-        && ((sMegaArenaBoundMask & mask) == mask)
-        && (sMegaArenaEmissiveBound == want_emissive)
-        && (sMegaArenaPreSkinnedBound == use_preskinned)
-        && (sGLRenderIndices == arena.indexBuf);
-    if (mask_ok)
+    bool is_current = false;
+    U32 to_bind = computeMegaDirtyMask(mask, kind, arena.indexBuf, want_emissive, use_preskinned, is_current);
+    if (is_current)
     {
         return;
     }
 
-    U32 to_bind = mask;
-    if (sMegaArenaBoundMask != 0u)
-    {
-        to_bind = mask & ~sMegaArenaBoundMask;
-        if (sMegaArenaEmissiveBound != want_emissive)
-        {
-            to_bind |= MAP_COLOR;
-        }
-    }
-
     while (to_bind)
     {
-        unsigned long loc = 0;
-#ifdef _MSC_VER
-        _BitScanForward(&loc, to_bind);
-#else
-        loc = static_cast<unsigned long>(__builtin_ctz(to_bind));
-#endif
+        const U32 loc = bitScanForward(to_bind);
         to_bind &= (to_bind - 1u);
-        if (loc == TYPE_COLOR && want_emissive)
-        {
-            glBindVertexBuffer(TYPE_COLOR, arena.attrBuf[TYPE_EMISSIVE], 0, sAttribBindingStrides[TYPE_EMISSIVE]);
-        }
-        else if (loc == TYPE_TEXTURE_INDEX)
-        {
-            const GLuint pos_buf = use_preskinned ? sPreSkinPosBuf : arena.attrBuf[TYPE_VERTEX];
-            glBindVertexBuffer(TYPE_TEXTURE_INDEX, pos_buf, 12, sAttribBindingStrides[TYPE_VERTEX]);
-        }
-        else if (use_preskinned && loc == TYPE_VERTEX)
-        {
-            glBindVertexBuffer(TYPE_VERTEX, sPreSkinPosBuf, 0, static_cast<GLsizei>(megaAttrStride(TYPE_VERTEX)));
-        }
-        else if (use_preskinned && loc == TYPE_NORMAL)
-        {
-            glBindVertexBuffer(TYPE_NORMAL, sPreSkinNormBuf, 0, static_cast<GLsizei>(megaAttrStride(TYPE_NORMAL)));
-        }
-        else if (use_preskinned && loc == TYPE_TANGENT)
-        {
-            glBindVertexBuffer(TYPE_TANGENT, sPreSkinTanBuf, 0, static_cast<GLsizei>(megaAttrStride(TYPE_TANGENT)));
-        }
-        else if (arena.attrBuf[loc])
-        {
-            glBindVertexBuffer(loc, arena.attrBuf[loc], 0, static_cast<GLsizei>(megaAttrStride(loc)));
-        }
+        bindMegaArenaAttrib(loc, arena, want_emissive, use_preskinned);
     }
 
     if (sGLRenderIndices != arena.indexBuf)
@@ -1737,26 +1791,6 @@ const U32 LLVertexBuffer::sTypeSize[LLVertexBuffer::TYPE_MAX] =
     sizeof(LLVector4), // TYPE_CLOTHWEIGHT,
     sizeof(U64),       // TYPE_JOINT,
     sizeof(LLVector4), // TYPE_TEXTURE_INDEX (actually exists as position.w), no extra data, but stride is 16 bytes
-};
-
-static const std::string vb_type_name[] =
-{
-    "TYPE_VERTEX",
-    "TYPE_NORMAL",
-    "TYPE_TEXCOORD0",
-    "TYPE_TEXCOORD1",
-    "TYPE_TEXCOORD2",
-    "TYPE_TEXCOORD3",
-    "TYPE_COLOR",
-    "TYPE_EMISSIVE",
-    "TYPE_TANGENT",
-    "TYPE_WEIGHT",
-    "TYPE_WEIGHT4",
-    "TYPE_CLOTHWEIGHT",
-    "TYPE_JOINT"
-    "TYPE_TEXTURE_INDEX",
-    "TYPE_MAX",
-    "TYPE_INDEX",
 };
 
 const U32 LLVertexBuffer::sGLMode[LLRender::NUM_MODES] =
@@ -1819,7 +1853,7 @@ void LLVertexBuffer::drawArrays(U32 mode, const std::vector<LLVector3>& pos)
 void LLVertexBuffer::drawElements(U32 mode, const LLVector4a* pos, const LLVector2* tc, U32 num_indices, const U16* indicesp)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_VERTEX;
-    llassert(LLGLSLShader::sCurBoundShaderPtr != NULL);
+    llassert(LLGLSLShader::sCurBoundShaderPtr != nullptr);
 
     // <FS:Beq> FIRE-29679 trap empty calls that cause crashes when rezzing in OpenSim.
     if(pos == nullptr || indicesp == nullptr )
@@ -1888,48 +1922,6 @@ bool LLVertexBuffer::validateRange(U32 start, U32 end, U32 count, U32 indices_of
         LL_ERRS() << "Bad index buffer draw range: [" << indices_offset << ", " << indices_offset+count << "]" << LL_ENDL;
     }
 
-    {
-#if 0  // not a reliable test for VBOs that are not backed by a CPU buffer
-        U16* idx = (U16*) mMappedIndexData+indices_offset;
-        for (U32 i = 0; i < count; ++i)
-        {
-            llassert(idx[i] >= start);
-            llassert(idx[i] <= end);
-
-            if (idx[i] < start || idx[i] > end)
-            {
-                LL_ERRS() << "Index out of range: " << idx[i] << " not in [" << start << ", " << end << "]" << LL_ENDL;
-            }
-        }
-
-        LLVector4a* v = (LLVector4a*)mMappedData;
-
-        for (U32 i = start; i <= end; ++i)
-        {
-            if (!v[i].isFinite3())
-            {
-                LL_ERRS() << "Non-finite vertex position data detected." << LL_ENDL;
-            }
-        }
-
-        LLGLSLShader* shader = LLGLSLShader::sCurBoundShaderPtr;
-
-        if (shader && shader->mFeatures.mIndexedTextureChannels > 1)
-        {
-            LLVector4a* v = (LLVector4a*) mMappedData;
-
-            for (U32 i = start; i < end; i++)
-            {
-                U32 idx = (U32) (v[i][3]+0.25f);
-                if (idx >= (U32)shader->mFeatures.mIndexedTextureChannels)
-                {
-                    LL_ERRS() << "Bad texture index found in vertex data stream." << LL_ENDL;
-                }
-            }
-        }
-#endif
-    }
-
     return true;
 }
 
@@ -1969,25 +1961,7 @@ void LLVertexBuffer::drawRange(U32 mode, U32 start, U32 end, U32 count, U32 indi
     llassert(mMegaArenaKind != MEGA_NONE || mGLIndices == sGLRenderIndices);
     gGL.syncMatrices();
     STOP_GLERROR;
-    const bool use_ssbo_bi = gGLManager.mHasRiggedSSBO
-        && LLGLSLShader::sCurBoundShaderPtr
-        && ((LLGLSLShader::sCurBoundShaderPtr->mAttributeMask & (MAP_WEIGHT4 | MAP_JOINT)) == MAP_WEIGHT4);
-    if ((mMegaArenaKind != MEGA_NONE || use_ssbo_bi) && glDrawElementsInstancedBaseVertexBaseInstance)
-    {
-        glDrawElementsInstancedBaseVertexBaseInstance(
-            sGLMode[mode],
-            static_cast<GLsizei>(count),
-            mIndicesType,
-            reinterpret_cast<const GLvoid*>((static_cast<size_t>(mMegaFirstIndex) + indices_offset) * static_cast<size_t>(mIndicesStride)),
-            1,
-            mMegaBaseVertex,
-            use_ssbo_bi ? sCurrentBoneBaseInstance : 0u);
-    }
-    else
-    {
-        glDrawRangeElements(sGLMode[mode], start, end, count, mIndicesType,
-            (GLvoid*) (indices_offset * (size_t) mIndicesStride));
-    }
+    drawRangeFast(mode, start, end, count, indices_offset);
     STOP_GLERROR;
 }
 
@@ -2017,7 +1991,11 @@ void LLVertexBuffer::drawRangeFast(U32 mode, U32 start, U32 end, U32 count, U32 
 
 void LLVertexBuffer::draw(U32 mode, U32 count, U32 indices_offset) const
 {
-    drawRange(mode, 0, mNumVerts-1, count, indices_offset);
+    if (mNumVerts == 0 || count == 0)
+    {
+        return;
+    }
+    drawRange(mode, 0, mNumVerts - 1, count, indices_offset);
 }
 
 
@@ -2050,16 +2028,6 @@ void LLVertexBuffer::initClass(LLWindow* window)
         LL_INFOS() << "VBO Pooling Enabled" << LL_ENDL;
         sVBOPool = new LLDefaultVBOPool();
     }
-
-#if ENABLE_GL_WORK_QUEUE
-    sQueue = new GLWorkQueue();
-
-    for (int i = 0; i < THREAD_COUNT; ++i)
-    {
-        sVBOThread[i] = new LLGLWorkerThread("VBO Worker", sQueue, window);
-        sVBOThread[i]->start();
-    }
-#endif
 }
 
 //static
@@ -2093,85 +2061,6 @@ void LLVertexBuffer::bindDefaultVAO()
     }
 }
 
-void LLVertexBuffer::destroyVAO()
-{
-    if (mVAO)
-    {
-        if (sBoundVAO == mVAO)
-        {
-            bindDefaultVAO();
-        }
-        if (glDeleteVertexArrays)
-        {
-            glDeleteVertexArrays(1, &mVAO);
-        }
-        mVAO = 0;
-        mVAOLayoutID = 0;
-        mVAOIndices = 0;
-    }
-}
-
-void LLVertexBuffer::buildVAO()
-{
-    destroyVAO();
-    if (!mGLBuffer || !mGLIndices)
-    {
-        return;
-    }
-
-    GLuint vao = 0;
-    glCreateVertexArrays(1, &vao);
-    if (!vao)
-    {
-        return;
-    }
-
-    glVertexArrayElementBuffer(vao, mGLIndices);
-
-    const U32 mask = mTypeMask & ((1u << TYPE_MAX) - 1u);
-    auto config_float = [&](U32 loc, GLint size, GLenum type, GLboolean normalized)
-    {
-        if (mask & (1u << loc))
-        {
-            glEnableVertexArrayAttrib(vao, loc);
-            glVertexArrayAttribFormat(vao, loc, size, type, normalized, 0);
-            glVertexArrayAttribBinding(vao, loc, loc);
-            glVertexArrayVertexBuffer(vao, loc, mGLBuffer, static_cast<GLintptr>(mOffsets[loc]), static_cast<GLsizei>(sTypeSize[loc]));
-        }
-    };
-
-    config_float(TYPE_VERTEX,      3, GL_FLOAT,         GL_FALSE);
-    config_float(TYPE_NORMAL,      3, GL_FLOAT,         GL_FALSE);
-    config_float(TYPE_TEXCOORD0,   2, GL_FLOAT,         GL_FALSE);
-    config_float(TYPE_TEXCOORD1,   2, GL_FLOAT,         GL_FALSE);
-    config_float(TYPE_TEXCOORD2,   2, GL_FLOAT,         GL_FALSE);
-    config_float(TYPE_TEXCOORD3,   2, GL_FLOAT,         GL_FALSE);
-    config_float(TYPE_COLOR,       4, GL_UNSIGNED_BYTE, GL_TRUE);
-    config_float(TYPE_TANGENT,     4, GL_FLOAT,         GL_FALSE);
-    config_float(TYPE_WEIGHT,      1, GL_FLOAT,         GL_FALSE);
-    config_float(TYPE_WEIGHT4,     4, GL_FLOAT,         GL_FALSE);
-    config_float(TYPE_CLOTHWEIGHT, 4, GL_FLOAT,         GL_TRUE);
-
-    if (mask & (1u << TYPE_JOINT))
-    {
-        glEnableVertexArrayAttrib(vao, TYPE_JOINT);
-        glVertexArrayAttribIFormat(vao, TYPE_JOINT, 4, GL_UNSIGNED_SHORT, 0);
-        glVertexArrayAttribBinding(vao, TYPE_JOINT, TYPE_JOINT);
-        glVertexArrayVertexBuffer(vao, TYPE_JOINT, mGLBuffer, static_cast<GLintptr>(mOffsets[TYPE_JOINT]), static_cast<GLsizei>(sTypeSize[TYPE_JOINT]));
-    }
-    if (mask & (1u << TYPE_TEXTURE_INDEX))
-    {
-        glEnableVertexArrayAttrib(vao, TYPE_TEXTURE_INDEX);
-        glVertexArrayAttribIFormat(vao, TYPE_TEXTURE_INDEX, 1, GL_UNSIGNED_INT, 0);
-        glVertexArrayAttribBinding(vao, TYPE_TEXTURE_INDEX, TYPE_TEXTURE_INDEX);
-        glVertexArrayVertexBuffer(vao, TYPE_TEXTURE_INDEX, mGLBuffer, static_cast<GLintptr>(mOffsets[TYPE_VERTEX] + 12), static_cast<GLsizei>(sTypeSize[TYPE_VERTEX]));
-    }
-
-    mVAO = vao;
-    mVAOLayoutID = mAttributeLayoutID;
-    mVAOIndices = mGLIndices;
-}
-
 // <FS:Beq> Invalidate cached attribute pointers without changing GL state.
 //static
 void LLVertexBuffer::invalidateAttributeSetup()
@@ -2193,19 +2082,6 @@ void LLVertexBuffer::cleanupClass()
 
     delete sVBOPool;
     sVBOPool = nullptr;
-
-#if ENABLE_GL_WORK_QUEUE
-    sQueue->close();
-    for (int i = 0; i < THREAD_COUNT; ++i)
-    {
-        sVBOThread[i]->shutdown();
-        delete sVBOThread[i];
-        sVBOThread[i] = nullptr;
-    }
-
-    delete sQueue;
-    sQueue = nullptr;
-#endif
 }
 
 //----------------------------------------------------------------------------
@@ -2229,6 +2105,16 @@ LLVertexBuffer::LLVertexBuffer(U32 typemask)
 // NOTE: must not be LLPointer<LLVertexBuffer> to avoid breaking non-ref-counted LLVertexBuffer instances
 static std::vector<LLVertexBuffer*> sMappedBuffers;
 
+static void eraseFromMappedBuffers(LLVertexBuffer* vb)
+{
+    auto it = std::find(sMappedBuffers.begin(), sMappedBuffers.end(), vb);
+    if (it != sMappedBuffers.end())
+    {
+        *it = sMappedBuffers.back();
+        sMappedBuffers.pop_back();
+    }
+}
+
 //static
 void LLVertexBuffer::flushBuffers()
 {
@@ -2247,21 +2133,24 @@ void LLVertexBuffer::flushBuffers()
 U32 LLVertexBuffer::calcOffsets(const U32& typemask, U32* offsets, U32 num_vertices)
 {
     U32 offset = 0;
-    for (U32 i=0; i<TYPE_TEXTURE_INDEX; i++)
+    for (U32 i = 0; i < TYPE_TEXTURE_INDEX; i++)
     {
-        U32 mask = 1<<i;
-        if (typemask & mask)
+        U32 mask = 1u << i;
+        if ((typemask & mask) && LLVertexBuffer::sTypeSize[i])
         {
-            if (offsets && LLVertexBuffer::sTypeSize[i])
+            if (offsets)
             {
                 offsets[i] = offset;
-                offset += LLVertexBuffer::sTypeSize[i]*num_vertices;
-                offset = (offset + 0xF) & ~0xF;
             }
+            offset += LLVertexBuffer::sTypeSize[i] * num_vertices;
+            offset = (offset + 0xFu) & ~0xFu;
         }
     }
 
-    offsets[TYPE_TEXTURE_INDEX] = offsets[TYPE_VERTEX] + 12;
+    if (offsets)
+    {
+        offsets[TYPE_TEXTURE_INDEX] = offsets[TYPE_VERTEX] + 12;
+    }
 
     return offset;
 }
@@ -2287,12 +2176,11 @@ U32 LLVertexBuffer::calcVertexSize(const U32& typemask)
 LLVertexBuffer::~LLVertexBuffer()
 {
     if (mMapped)
-    { // is on the mapped buffer list but doesn't need to be flushed
+    { // Remove only this buffer from sMappedBuffers without flushing unrelated mapped buffers
         mMapped = false;
-        unmapBuffer();
+        eraseFromMappedBuffers(this);
     }
 
-    destroyVAO();
     destroyGLBuffer();
     destroyGLIndices();
 
@@ -2388,7 +2276,6 @@ bool LLVertexBuffer::createGLIndices(U32 size)
 
 void LLVertexBuffer::destroyGLBuffer()
 {
-    destroyVAO();
     if (mMegaArenaKind != MEGA_NONE)
     {
         getMegaArena(mMegaArenaKind).deferFree(mMegaBaseVertex, mNumVerts, mMegaFirstIndex, mNumIndices);
@@ -2440,7 +2327,6 @@ void LLVertexBuffer::destroyGLBuffer()
 
 void LLVertexBuffer::destroyGLIndices()
 {
-    destroyVAO();
     if (mMegaArenaKind != MEGA_NONE)
     {
         if (mMappedIndexData)
@@ -2534,6 +2420,14 @@ bool LLVertexBuffer::allocateBuffer(U32 nverts, U32 nindices)
         U32 first_idx = 0;
         if (getMegaArena(mWantMegaArenaKind).allocate(nverts, nindices, base_vert, first_idx))
         {
+            if (mGLBuffer || mMappedData)
+            {
+                destroyGLBuffer();
+            }
+            if (mGLIndices || mMappedIndexData)
+            {
+                destroyGLIndices();
+            }
             mMegaArenaKind = mWantMegaArenaKind;
             mMegaBaseVertex = base_vert;
             mMegaFirstIndex = first_idx;
@@ -2555,6 +2449,11 @@ bool LLVertexBuffer::allocateBuffer(U32 nverts, U32 nindices)
             }
             return (mMappedData != nullptr && mMappedIndexData != nullptr);
         }
+    }
+
+    if (mMegaArenaKind != MEGA_NONE)
+    {
+        destroyGLBuffer();
     }
 
     bool success = true;
@@ -2585,6 +2484,18 @@ bool expand_region(LLVertexBuffer::MappedRegion& region, U32 start, U32 end)
 }
 
 
+static void recordMappedRegion(std::vector<LLVertexBuffer::MappedRegion>& regions, U32 start, U32 end)
+{
+    for (LLVertexBuffer::MappedRegion& region : regions)
+    {
+        if (expand_region(region, start, end))
+        {
+            return;
+        }
+    }
+    regions.push_back({ start, end });
+}
+
 // Map for data access
 U8* LLVertexBuffer::mapVertexBuffer(LLVertexBuffer::AttributeType type, U32 index, S32 count)
 {
@@ -2597,7 +2508,7 @@ U8* LLVertexBuffer::mapVertexBuffer(LLVertexBuffer::AttributeType type, U32 inde
 
     if (count == -1)
     {
-        count = mNumVerts - index;
+        count = (index < mNumVerts) ? static_cast<S32>(mNumVerts - index) : 0;
     }
 
 #if LL_DARWIN || LL_ARM64
@@ -2607,28 +2518,14 @@ U8* LLVertexBuffer::mapVertexBuffer(LLVertexBuffer::AttributeType type, U32 inde
     if (!gGLManager.mIsApple)
 #endif
     {
-        U32 start = mOffsets[type] + sTypeSize[type] * index;
-        U32 end = start + sTypeSize[type] * count-1;
-
-        bool flagged = false;
-        // flag region as mapped
-        for (U32 i = 0; i < mMappedVertexRegions.size(); ++i)
+        if (count > 0 && sTypeSize[type] > 0)
         {
-            MappedRegion& region = mMappedVertexRegions[i];
-            if (expand_region(region, start, end))
-            {
-                flagged = true;
-                break;
-            }
-        }
-
-        if (!flagged)
-        {
-            //didn't expand an existing region, make a new one
-            mMappedVertexRegions.push_back({ start, end });
+            const U32 start = mOffsets[type] + sTypeSize[type] * index;
+            const U32 end = start + sTypeSize[type] * static_cast<U32>(count) - 1u;
+            recordMappedRegion(mMappedVertexRegions, start, end);
         }
     }
-    return mMappedData+mOffsets[type]+sTypeSize[type]*index;
+    return mMappedData ? (mMappedData + mOffsets[type] + sTypeSize[type] * index) : nullptr;
 }
 
 
@@ -2643,36 +2540,22 @@ U8* LLVertexBuffer::mapIndexBuffer(U32 index, S32 count)
 
     if (count == -1)
     {
-        count = mNumIndices-index;
+        count = (index < mNumIndices) ? static_cast<S32>(mNumIndices - index) : 0;
     }
 
 #if LL_DARWIN || LL_ARM64
     if (!gGLManager.mIsApple)
 #endif
     {
-        U32 start = sizeof(U16) * index;
-        U32 end = start + sizeof(U16) * count-1;
-
-        bool flagged = false;
-        // flag region as mapped
-        for (U32 i = 0; i < mMappedIndexRegions.size(); ++i)
+        if (count > 0)
         {
-            MappedRegion& region = mMappedIndexRegions[i];
-            if (expand_region(region, start, end))
-            {
-                flagged = true;
-                break;
-            }
-        }
-
-        if (!flagged)
-        {
-            //didn't expand an existing region, make a new one
-            mMappedIndexRegions.push_back({ start, end });
+            const U32 start = sizeof(U16) * index;
+            const U32 end = start + sizeof(U16) * static_cast<U32>(count) - 1u;
+            recordMappedRegion(mMappedIndexRegions, start, end);
         }
     }
 
-    return mMappedIndexData + sizeof(U16)*index;
+    return mMappedIndexData ? (mMappedIndexData + sizeof(U16) * index) : nullptr;
 }
 
 // flush the given byte range
@@ -2681,18 +2564,21 @@ U8* LLVertexBuffer::mapIndexBuffer(U32 index, S32 count)
 //  end -- last byte to copy (NOT last byte + 1)
 //  data -- data to be flushed
 //  dst -- mMappedData or mMappedIndexData
-void LLVertexBuffer::flush_vbo(GLenum target, U32 start, U32 end, void* data, U8* dst)
+void LLVertexBuffer::flush_vbo(GLenum target, U32 start, U32 end, const void* data, U8* dst)
 {
 #if LL_DARWIN || LL_ARM64
     if (gGLManager.mIsApple)
     {
-        // on OS X, flush_vbo doesn't actually write to the GL buffer, so be sure to call
-        // _mapBuffer to tag the buffer for flushing to GL
-        _mapBuffer();
-        LL_PROFILE_ZONE_NAMED_CATEGORY_VERTEX("vb memcpy");
-        STOP_GLERROR;
-        // copy into mapped buffer
-        memcpy(dst+start, data, end-start+1);
+        if (end >= start && data && dst)
+        {
+            // on OS X, flush_vbo doesn't actually write to the GL buffer, so be sure to call
+            // _mapBuffer to tag the buffer for flushing to GL
+            _mapBuffer();
+            LL_PROFILE_ZONE_NAMED_CATEGORY_VERTEX("vb memcpy");
+            STOP_GLERROR;
+            // copy into mapped buffer
+            memcpy(dst + start, data, static_cast<size_t>(end - start) + 1u);
+        }
     }
     else
 #endif
@@ -2724,30 +2610,15 @@ void LLVertexBuffer::flush_vbo(GLenum target, U32 start, U32 end, void* data, U8
                     {
                         memcpy(mMappedData + start, data, byte_len);
                     }
-                    const U32 attr_mask = mTypeMask & ((1u << TYPE_TEXTURE_INDEX) - 1u);
-                    for (U32 loc = 0; loc < TYPE_TEXTURE_INDEX; ++loc)
-                    {
-                        if ((attr_mask & (1u << loc)) && arena.attrBuf[loc])
-                        {
-                            const U32 stride = sTypeSize[loc];
-                            const U32 loc_start = mOffsets[loc];
-                            const U32 loc_end = loc_start + mNumVerts * stride - 1u;
-                            if (start <= loc_end && end >= loc_start)
-                            {
-                                const U32 ov_start = llmax(start, loc_start);
-                                const U32 ov_end = llmin(end, loc_end);
-                                const U32 sub_off = ov_start - loc_start;
-                                const U32 sub_len = ov_end - ov_start + 1u;
-                                uploadMegaAttrRange(
-                                    arena.attrBuf[loc],
-                                    loc,
-                                    mMegaBaseVertex,
-                                    sub_off,
-                                    sub_len,
-                                    static_cast<const U8*>(data) + (ov_start - start));
-                            }
-                        }
-                    }
+                    uploadMegaAttrOverlap(
+                        arena,
+                        mTypeMask,
+                        mOffsets,
+                        mNumVerts,
+                        mMegaBaseVertex,
+                        start,
+                        end,
+                        static_cast<const U8*>(data));
                 }
             }
             return;
@@ -2761,27 +2632,30 @@ void LLVertexBuffer::flush_vbo(GLenum target, U32 start, U32 end, void* data, U8
         }
 
         // skip mapped data and stream to GPU via glNamedBufferSubData (DSA) or glBufferSubData
-        if (end != 0)
+        if (end >= start && data)
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_VERTEX("glBufferSubData");
             LL_PROFILE_ZONE_NUM(start);
             LL_PROFILE_ZONE_NUM(end);
-            LL_PROFILE_ZONE_NUM(end-start);
+            LL_PROFILE_ZONE_NUM(end - start);
 
-            constexpr U32 block_size = 65536;
+            constexpr U32 block_size = 65536u;
+            const U64 total_bytes = static_cast<U64>(end) - static_cast<U64>(start) + 1ull;
 
-            for (U32 i = start; i <= end; i += block_size)
+            for (U64 written = 0; written < total_bytes; )
             {
-                U32 tend = llmin(i + block_size, end);
-                U32 size = tend - i + 1;
+                const U32 chunk_size = static_cast<U32>(llmin(static_cast<U64>(block_size), total_bytes - written));
+                const GLintptr offset = static_cast<GLintptr>(static_cast<U64>(start) + written);
+                const U8* src = static_cast<const U8*>(data) + written;
                 if (use_dsa)
                 {
-                    glNamedBufferSubData(dsa_buf, i, size, (U8*)data + (i - start));
+                    glNamedBufferSubData(dsa_buf, offset, static_cast<GLsizeiptr>(chunk_size), src);
                 }
                 else
                 {
-                    glBufferSubData(target, i, size, (U8*) data + (i-start));
+                    glBufferSubData(target, offset, static_cast<GLsizeiptr>(chunk_size), src);
                 }
+                written += chunk_size;
             }
         }
     }
@@ -2801,6 +2675,144 @@ void LLVertexBuffer::_mapBuffer()
     }
 }
 
+#if LL_DARWIN || LL_ARM64
+void LLVertexBuffer::unmapBufferApple()
+{
+    STOP_GLERROR;
+    if (mMappedData)
+    {
+        if (mGLBuffer)
+        {
+            delete_buffers(1, &mGLBuffer);
+        }
+        mGLBuffer = gen_buffer();
+        mAttributeLayoutID = nextAttributeLayoutID(); // </FS:Beq> Apple uploads replace the GL object.
+        glBindBuffer(GL_ARRAY_BUFFER, mGLBuffer);
+        sGLRenderBuffer = mGLBuffer;
+        glBufferData(GL_ARRAY_BUFFER, mSize, mMappedData, GL_STATIC_DRAW);
+    }
+    else if (mGLBuffer != sGLRenderBuffer)
+    {
+        glBindBuffer(GL_ARRAY_BUFFER, mGLBuffer);
+        sGLRenderBuffer = mGLBuffer;
+    }
+    STOP_GLERROR;
+
+    if (mMappedIndexData)
+    {
+        if (mGLIndices)
+        {
+            delete_buffers(1, &mGLIndices);
+        }
+
+        mGLIndices = gen_buffer();
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mGLIndices);
+        sGLRenderIndices = mGLIndices;
+
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, mIndicesSize, mMappedIndexData, GL_STATIC_DRAW);
+    }
+    else if (mGLIndices != sGLRenderIndices)
+    {
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mGLIndices);
+        sGLRenderIndices = mGLIndices;
+    }
+    STOP_GLERROR;
+}
+#endif // LL_DARWIN || LL_ARM64
+
+void LLVertexBuffer::unmapMegaArenaBuffers()
+{
+    MegaArena& arena = getMegaArena(mMegaArenaKind);
+    if (!mMappedVertexRegions.empty())
+    {
+        if (mMappedData)
+        {
+            for (const MappedRegion& region : mMappedVertexRegions)
+            {
+                if (region.mEnd < region.mStart)
+                {
+                    continue;
+                }
+                uploadMegaAttrOverlap(
+                    arena,
+                    mTypeMask,
+                    mOffsets,
+                    mNumVerts,
+                    mMegaBaseVertex,
+                    region.mStart,
+                    region.mEnd,
+                    mMappedData + region.mStart);
+            }
+        }
+        mMappedVertexRegions.clear();
+    }
+
+    if (!mMappedIndexRegions.empty())
+    {
+        if (mMappedIndexData && arena.indexBuf)
+        {
+            for (const MappedRegion& region : mMappedIndexRegions)
+            {
+                if (region.mEnd < region.mStart)
+                {
+                    continue;
+                }
+                const U32 sub_len = region.mEnd - region.mStart + 1u;
+                glNamedBufferSubData(
+                    arena.indexBuf,
+                    static_cast<GLintptr>(mMegaFirstIndex) * 2 + static_cast<GLintptr>(region.mStart),
+                    static_cast<GLsizeiptr>(sub_len),
+                    mMappedIndexData + region.mStart);
+            }
+        }
+        mMappedIndexRegions.clear();
+    }
+}
+
+void LLVertexBuffer::coalesceAndFlushRegions(GLenum target, std::vector<MappedRegion>& regions, U8* mapped_data)
+{
+    if (regions.empty() || !mapped_data)
+    {
+        regions.clear();
+        return;
+    }
+
+    std::sort(regions.begin(), regions.end(), CompareMappedRegion());
+
+    bool has_span = false;
+    U32 start = 0;
+    U32 end = 0;
+    for (const MappedRegion& region : regions)
+    {
+        if (region.mEnd < region.mStart)
+        {
+            continue;
+        }
+        if (!has_span)
+        {
+            start = region.mStart;
+            end = region.mEnd;
+            has_span = true;
+        }
+        else if (region.mStart <= end || (end < 0xFFFFFFFFu && region.mStart == end + 1u))
+        {
+            end = llmax(end, region.mEnd);
+        }
+        else
+        {
+            flush_vbo(target, start, end, mapped_data + start, mapped_data);
+            start = region.mStart;
+            end = region.mEnd;
+        }
+    }
+
+    if (has_span)
+    {
+        flush_vbo(target, start, end, mapped_data + start, mapped_data);
+    }
+    regions.clear();
+}
+
 void LLVertexBuffer::_unmapBuffer()
 {
     STOP_GLERROR;
@@ -2809,187 +2821,48 @@ void LLVertexBuffer::_unmapBuffer()
         return;
     }
 
-    struct SortMappedRegion
-    {
-        bool operator()(const MappedRegion& lhs, const MappedRegion& rhs)
-        {
-            return lhs.mStart < rhs.mStart;
-        }
-    };
-
 #if LL_DARWIN || LL_ARM64
     if (gGLManager.mIsApple)
     {
-        STOP_GLERROR;
-        if (mMappedData)
-        {
-            if (mGLBuffer)
-            {
-                delete_buffers(1, &mGLBuffer);
-            }
-            mGLBuffer = gen_buffer();
-            mAttributeLayoutID = nextAttributeLayoutID(); // </FS:Beq> Apple uploads replace the GL object.
-            glBindBuffer(GL_ARRAY_BUFFER, mGLBuffer);
-            sGLRenderBuffer = mGLBuffer;
-            glBufferData(GL_ARRAY_BUFFER, mSize, mMappedData, GL_STATIC_DRAW);
-        }
-        else if (mGLBuffer != sGLRenderBuffer)
-        {
-            glBindBuffer(GL_ARRAY_BUFFER, mGLBuffer);
-            sGLRenderBuffer = mGLBuffer;
-        }
-        STOP_GLERROR;
-
-        if (mMappedIndexData)
-        {
-            if (mGLIndices)
-            {
-                delete_buffers(1, &mGLIndices);
-            }
-
-            mGLIndices = gen_buffer();
-            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mGLIndices);
-            sGLRenderIndices = mGLIndices;
-
-            glBufferData(GL_ELEMENT_ARRAY_BUFFER, mIndicesSize, mMappedIndexData, GL_STATIC_DRAW);
-        }
-        else if (mGLIndices != sGLRenderIndices)
-        {
-            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mGLIndices);
-            sGLRenderIndices = mGLIndices;
-        }
-        STOP_GLERROR;
+        unmapBufferApple();
+        return;
     }
-    else
 #endif // LL_DARWIN || LL_ARM64
+
+    if (mMegaArenaKind != MEGA_NONE)
     {
-        if (mMegaArenaKind != MEGA_NONE)
+        unmapMegaArenaBuffers();
+        return;
+    }
+
+    if (!mMappedVertexRegions.empty())
+    {
+        LL_PROFILE_ZONE_NAMED_CATEGORY_VERTEX("unmapBuffer - vertex");
+
+        if (!glNamedBufferSubData && sGLRenderBuffer != mGLBuffer)
         {
-            MegaArena& arena = getMegaArena(mMegaArenaKind);
-            if (!mMappedVertexRegions.empty() && mMappedData)
-            {
-                const U32 attr_mask = mTypeMask & ((1u << TYPE_TEXTURE_INDEX) - 1u);
-                for (const MappedRegion& region : mMappedVertexRegions)
-                {
-                    if (region.mEnd < region.mStart)
-                    {
-                        continue;
-                    }
-                    for (U32 loc = 0; loc < TYPE_TEXTURE_INDEX; ++loc)
-                    {
-                        if ((attr_mask & (1u << loc)) && arena.attrBuf[loc])
-                        {
-                            const U32 stride = sTypeSize[loc];
-                            const U32 loc_start = mOffsets[loc];
-                            const U32 loc_end = loc_start + mNumVerts * stride - 1u;
-                            if (region.mStart <= loc_end && region.mEnd >= loc_start)
-                            {
-                                const U32 ov_start = llmax(region.mStart, loc_start);
-                                const U32 ov_end = llmin(region.mEnd, loc_end);
-                                const U32 sub_off = ov_start - loc_start;
-                                const U32 sub_len = ov_end - ov_start + 1u;
-                                uploadMegaAttrRange(
-                                    arena.attrBuf[loc],
-                                    loc,
-                                    mMegaBaseVertex,
-                                    sub_off,
-                                    sub_len,
-                                    mMappedData + ov_start);
-                            }
-                        }
-                    }
-                }
-                mMappedVertexRegions.clear();
-            }
-            if (!mMappedIndexRegions.empty() && mMappedIndexData && arena.indexBuf)
-            {
-                for (const MappedRegion& region : mMappedIndexRegions)
-                {
-                    if (region.mEnd < region.mStart)
-                    {
-                        continue;
-                    }
-                    const U32 sub_len = region.mEnd - region.mStart + 1u;
-                    glNamedBufferSubData(
-                        arena.indexBuf,
-                        static_cast<GLintptr>(mMegaFirstIndex) * 2 + static_cast<GLintptr>(region.mStart),
-                        static_cast<GLsizeiptr>(sub_len),
-                        mMappedIndexData + region.mStart);
-                }
-                mMappedIndexRegions.clear();
-            }
-            return;
-        }
-        if (!mMappedVertexRegions.empty())
-        {
-            LL_PROFILE_ZONE_NAMED_CATEGORY_VERTEX("unmapBuffer - vertex");
-
-            if (!glNamedBufferSubData && sGLRenderBuffer != mGLBuffer)
-            {
-                glBindBuffer(GL_ARRAY_BUFFER, mGLBuffer);
-                sGLRenderBuffer = mGLBuffer;
-            }
-
-            U32 start = 0;
-            U32 end = 0;
-
-            std::sort(mMappedVertexRegions.begin(), mMappedVertexRegions.end(), SortMappedRegion());
-
-            for (U32 i = 0; i < mMappedVertexRegions.size(); ++i)
-            {
-                const MappedRegion& region = mMappedVertexRegions[i];
-                if (region.mStart == end + 1)
-                {
-                    end = region.mEnd;
-                }
-                else
-                {
-                    flush_vbo(GL_ARRAY_BUFFER, start, end, (U8*)mMappedData + start, mMappedData);
-                    start = region.mStart;
-                    end = region.mEnd;
-                }
-            }
-
-            flush_vbo(GL_ARRAY_BUFFER, start, end, (U8*)mMappedData + start, mMappedData);
-            mMappedVertexRegions.clear();
+            glBindBuffer(GL_ARRAY_BUFFER, mGLBuffer);
+            sGLRenderBuffer = mGLBuffer;
         }
 
-        if (!mMappedIndexRegions.empty())
+        coalesceAndFlushRegions(GL_ARRAY_BUFFER, mMappedVertexRegions, mMappedData);
+    }
+
+    if (!mMappedIndexRegions.empty())
+    {
+        LL_PROFILE_ZONE_NAMED_CATEGORY_VERTEX("unmapBuffer - index");
+
+        if (!glNamedBufferSubData)
         {
-            LL_PROFILE_ZONE_NAMED_CATEGORY_VERTEX("unmapBuffer - index");
-
-            if (!glNamedBufferSubData)
+            bindDefaultVAO();
+            if (mGLIndices != sGLRenderIndices)
             {
-                bindDefaultVAO();
-                if (mGLIndices != sGLRenderIndices)
-                {
-                    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mGLIndices);
-                    sGLRenderIndices = mGLIndices;
-                }
+                glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mGLIndices);
+                sGLRenderIndices = mGLIndices;
             }
-            U32 start = 0;
-            U32 end = 0;
-
-            std::sort(mMappedIndexRegions.begin(), mMappedIndexRegions.end(), SortMappedRegion());
-
-            for (U32 i = 0; i < mMappedIndexRegions.size(); ++i)
-            {
-                const MappedRegion& region = mMappedIndexRegions[i];
-                if (region.mStart == end + 1)
-                {
-                    end = region.mEnd;
-                }
-                else
-                {
-                    flush_vbo(GL_ELEMENT_ARRAY_BUFFER, start, end, (U8*)mMappedIndexData + start, mMappedIndexData);
-                    start = region.mStart;
-                    end = region.mEnd;
-                }
-            }
-
-            flush_vbo(GL_ELEMENT_ARRAY_BUFFER, start, end, (U8*)mMappedIndexData + start, mMappedIndexData);
-            mMappedIndexRegions.clear();
         }
+
+        coalesceAndFlushRegions(GL_ELEMENT_ARRAY_BUFFER, mMappedIndexRegions, mMappedIndexData);
     }
 }
 
@@ -3006,7 +2879,7 @@ template <class T,LLVertexBuffer::AttributeType type> struct VertexBufferStrider
         {
             U8* ptr = vbo.mapIndexBuffer(index, count);
 
-            if (ptr == NULL)
+            if (ptr == nullptr)
             {
                 LL_WARNS() << "mapIndexBuffer failed!" << LL_ENDL;
                 return false;
@@ -3022,7 +2895,7 @@ template <class T,LLVertexBuffer::AttributeType type> struct VertexBufferStrider
 
             U8* ptr = vbo.mapVertexBuffer(type, index, count);
 
-            if (ptr == NULL)
+            if (ptr == nullptr)
             {
                 LL_WARNS() << "mapVertexBuffer failed!" << LL_ENDL;
                 return false;
@@ -3096,15 +2969,6 @@ bool LLVertexBuffer::getWeightStrider(LLStrider<F32>& strider, U32 index, S32 co
 }
 
 // <FS:Ansariel> Vectorized Weight4Strider and ClothWeightStrider by Drake Arconis
-//bool LLVertexBuffer::getWeight4Strider(LLStrider<LLVector4>& strider, U32 index, S32 count)
-//{
-//  return VertexBufferStrider<LLVector4,TYPE_WEIGHT4>::get(*this, strider, index, count);
-//}
-//
-//bool LLVertexBuffer::getClothWeightStrider(LLStrider<LLVector4>& strider, U32 index, S32 count)
-//{
-//  return VertexBufferStrider<LLVector4,TYPE_CLOTHWEIGHT>::get(*this, strider, index, count);
-//}
 bool LLVertexBuffer::getWeight4Strider(LLStrider<LLVector4a>& strider, U32 index, S32 count)
 {
     return VertexBufferStrider<LLVector4a,TYPE_WEIGHT4>::get(*this, strider, index, count);
@@ -3118,6 +2982,161 @@ bool LLVertexBuffer::getClothWeightStrider(LLStrider<LLVector4a>& strider, U32 i
 
 //----------------------------------------------------------------------------
 
+namespace
+{
+    inline bool canSkipArrayBufferBind()
+    {
+        static const bool sSkip = (glVertexAttribFormat && glVertexAttribIFormat && glVertexAttribBinding && glBindVertexBuffer && glNamedBufferSubData);
+        return sSkip;
+    }
+
+    inline bool isAttributeMaskCompatible(U32 data_mask)
+    {
+        return (sConfiguredAttributeMask == data_mask)
+            || (((sConfiguredAttributeMask & data_mask) == data_mask)
+                && !((sConfiguredAttributeMask | data_mask) & LLVertexBuffer::MAP_EMISSIVE));
+    }
+
+    inline GLintptr resolveAttribOffset(const U32* offsets, U32 loc, U32 data_mask)
+    {
+        if (loc == LLVertexBuffer::TYPE_COLOR && (data_mask & LLVertexBuffer::MAP_EMISSIVE))
+        {
+            return static_cast<GLintptr>(offsets[LLVertexBuffer::TYPE_EMISSIVE]);
+        }
+        if (loc == LLVertexBuffer::TYPE_TEXTURE_INDEX)
+        {
+            return static_cast<GLintptr>(offsets[LLVertexBuffer::TYPE_VERTEX] + 12u);
+        }
+        return static_cast<GLintptr>(offsets[loc]);
+    }
+
+    void bindAttribBuffersAZDO(GLuint gl_buffer, const U32* offsets, U32 data_mask)
+    {
+        ensureAttribFormatReady();
+        sBoundMegaArenaKind = LLVertexBuffer::MEGA_NONE;
+        sMegaArenaBoundMask = 0u;
+        sMegaArenaEmissiveBound = false;
+
+        U32 mask = data_mask & ((1u << LLVertexBuffer::TYPE_MAX) - 1u);
+        if ((data_mask & LLVertexBuffer::MAP_EMISSIVE) && !(data_mask & LLVertexBuffer::MAP_COLOR))
+        {
+            mask |= LLVertexBuffer::MAP_COLOR;
+        }
+
+        static const bool sUseMultiBind = (glBindVertexBuffers != nullptr);
+        if (sUseMultiBind && mask)
+        {
+            const U32 first_loc = bitScanForward(mask);
+            const U32 last_loc = bitScanReverse(mask);
+            const U32 bit_count = popCount32(mask);
+            const GLsizei count = static_cast<GLsizei>(last_loc - first_loc + 1u);
+            // Only use ranged glBindVertexBuffers when the active attribute span is dense.
+            // Sparse rigged shaders (e.g. shadow pass: VERTEX=0, WEIGHT4=11, JOINT=13 -> 3 bits across span 14)
+            // are much cheaper via 3 direct glBindVertexBuffer calls than validating 11 unused slots in the driver.
+            if (bit_count > 1u && static_cast<U32>(count) <= bit_count + 2u)
+            {
+                GLuint buffers[LLVertexBuffer::TYPE_MAX];
+                GLintptr bind_offsets[LLVertexBuffer::TYPE_MAX];
+                for (U32 loc = first_loc; loc <= last_loc; ++loc)
+                {
+                    const U32 slot = loc - first_loc;
+                    buffers[slot] = gl_buffer;
+                    bind_offsets[slot] = resolveAttribOffset(offsets, loc, data_mask);
+                }
+                glBindVertexBuffers(first_loc, count, buffers, bind_offsets, sAttribBindingStrides + first_loc);
+                return;
+            }
+        }
+
+        while (mask)
+        {
+            const U32 loc = bitScanForward(mask);
+            mask &= (mask - 1u);
+            const GLintptr off = resolveAttribOffset(offsets, loc, data_mask);
+            glBindVertexBuffer(loc, gl_buffer, off, sAttribBindingStrides[loc]);
+        }
+    }
+
+    struct LegacyAttribDesc
+    {
+        LLVertexBuffer::AttributeType loc;
+        U32 mapBit;
+        GLint size;
+        GLenum type;
+        GLboolean normalized;
+        bool isInt;
+        LLVertexBuffer::AttributeType strideLoc;
+    };
+
+    constexpr LegacyAttribDesc kLegacyAttribDescs[] = {
+        { LLVertexBuffer::TYPE_NORMAL,        LLVertexBuffer::MAP_NORMAL,        3, GL_FLOAT,          GL_FALSE, false, LLVertexBuffer::TYPE_NORMAL },
+        { LLVertexBuffer::TYPE_TEXCOORD3,     LLVertexBuffer::MAP_TEXCOORD3,     2, GL_FLOAT,          GL_FALSE, false, LLVertexBuffer::TYPE_TEXCOORD3 },
+        { LLVertexBuffer::TYPE_TEXCOORD2,     LLVertexBuffer::MAP_TEXCOORD2,     2, GL_FLOAT,          GL_FALSE, false, LLVertexBuffer::TYPE_TEXCOORD2 },
+        { LLVertexBuffer::TYPE_TEXCOORD1,     LLVertexBuffer::MAP_TEXCOORD1,     2, GL_FLOAT,          GL_FALSE, false, LLVertexBuffer::TYPE_TEXCOORD1 },
+        { LLVertexBuffer::TYPE_TANGENT,       LLVertexBuffer::MAP_TANGENT,       4, GL_FLOAT,          GL_FALSE, false, LLVertexBuffer::TYPE_TANGENT },
+        { LLVertexBuffer::TYPE_TEXCOORD0,     LLVertexBuffer::MAP_TEXCOORD0,     2, GL_FLOAT,          GL_FALSE, false, LLVertexBuffer::TYPE_TEXCOORD0 },
+        { LLVertexBuffer::TYPE_COLOR,         LLVertexBuffer::MAP_COLOR,         4, GL_UNSIGNED_BYTE,  GL_TRUE,  false, LLVertexBuffer::TYPE_COLOR },
+        { LLVertexBuffer::TYPE_EMISSIVE,      LLVertexBuffer::MAP_EMISSIVE,      4, GL_UNSIGNED_BYTE,  GL_TRUE,  false, LLVertexBuffer::TYPE_EMISSIVE },
+        { LLVertexBuffer::TYPE_WEIGHT,        LLVertexBuffer::MAP_WEIGHT,        1, GL_FLOAT,          GL_FALSE, false, LLVertexBuffer::TYPE_WEIGHT },
+        { LLVertexBuffer::TYPE_WEIGHT4,       LLVertexBuffer::MAP_WEIGHT4,       4, GL_FLOAT,          GL_FALSE, false, LLVertexBuffer::TYPE_WEIGHT4 },
+        { LLVertexBuffer::TYPE_JOINT,         LLVertexBuffer::MAP_JOINT,         4, GL_UNSIGNED_SHORT, GL_FALSE, true,  LLVertexBuffer::TYPE_JOINT },
+        { LLVertexBuffer::TYPE_CLOTHWEIGHT,   LLVertexBuffer::MAP_CLOTHWEIGHT,   4, GL_FLOAT,          GL_TRUE,  false, LLVertexBuffer::TYPE_CLOTHWEIGHT },
+        { LLVertexBuffer::TYPE_TEXTURE_INDEX, LLVertexBuffer::MAP_TEXTURE_INDEX, 1, GL_UNSIGNED_INT,   GL_FALSE, true,  LLVertexBuffer::TYPE_VERTEX },
+        { LLVertexBuffer::TYPE_VERTEX,        LLVertexBuffer::MAP_VERTEX,        3, GL_FLOAT,          GL_FALSE, false, LLVertexBuffer::TYPE_VERTEX },
+    };
+
+    void setupVertexAttribPointersLegacy(const U32* offsets, U32 data_mask)
+    {
+        U32 effective_mask = data_mask;
+        if ((data_mask & LLVertexBuffer::MAP_EMISSIVE) && !(data_mask & LLVertexBuffer::MAP_COLOR))
+        {
+            // Map emissive to color channel when color is not also being bound to avoid unnecessary shader swaps
+            effective_mask |= LLVertexBuffer::MAP_COLOR;
+        }
+        for (const LegacyAttribDesc& desc : kLegacyAttribDescs)
+        {
+            if (!(effective_mask & desc.mapBit))
+            {
+                continue;
+            }
+            const void* ptr = reinterpret_cast<const void*>(resolveAttribOffset(offsets, desc.loc, data_mask));
+            const GLsizei stride = static_cast<GLsizei>(LLVertexBuffer::sTypeSize[desc.strideLoc]);
+            if (desc.isInt)
+            {
+                glVertexAttribIPointer(desc.loc, desc.size, desc.type, stride, ptr);
+            }
+            else
+            {
+                glVertexAttribPointer(desc.loc, desc.size, desc.type, desc.normalized, stride, ptr);
+            }
+        }
+    }
+}
+
+void LLVertexBuffer::ensureUnmappedBeforeDraw(bool warn_unmapped)
+{
+    if (!mMapped)
+    {
+        return;
+    }
+    if (warn_unmapped)
+    {
+        LL_WARNS_ONCE() << "Missing call to unmapBuffer or flushBuffers" << LL_ENDL;
+    }
+    _unmapBuffer();
+    mMapped = false;
+    eraseFromMappedBuffers(this);
+}
+
+bool LLVertexBuffer::isAttributeStateCurrent(U32 data_mask) const
+{
+    return !mMapped
+        && (canSkipArrayBufferBind() || sGLRenderBuffer == mGLBuffer)
+        && sGLRenderIndices == mGLIndices
+        && sConfiguredAttributeBuffer == mGLBuffer
+        && sConfiguredAttributeLayoutID == mAttributeLayoutID
+        && isAttributeMaskCompatible(data_mask);
+}
 
 // Set for rendering
 void LLVertexBuffer::setBuffer()
@@ -3130,59 +3149,20 @@ void LLVertexBuffer::setBuffer()
 
     if (mMegaArenaKind != MEGA_NONE)
     {
-        if (mMapped)
-        {
-            _unmapBuffer();
-            mMapped = false;
-        }
+        ensureUnmappedBeforeDraw(false);
         bindMegaArenaForDraw(data_mask, mMegaArenaKind);
         STOP_GLERROR;
         return;
     }
 
-    // NOTE: Per-VBO glBindVertexArray() switches cause severe threaded-driver sync stalls on NVIDIA OpenGL
-    // (nvoglv64.dll!0x1805ad2b5, dropping 40 FPS -> 14 FPS). Stay on the single shared VAO + ARB_vertex_attrib_binding.
-    constexpr bool sUsePerBufferVAO = false;
-    if (sUsePerBufferVAO && sDefaultVAO != 0 && !mMapped && mGLBuffer != 0 && mGLIndices != 0 && !(data_mask & MAP_EMISSIVE))
-    {
-        if (mVAO == 0 || mVAOLayoutID != mAttributeLayoutID || mVAOIndices != mGLIndices)
-        {
-            buildVAO();
-        }
-        if (mVAO != 0)
-        {
-            if (sBoundVAO != mVAO)
-            {
-                glBindVertexArray(mVAO);
-                sBoundVAO = mVAO;
-            }
-            STOP_GLERROR;
-            return;
-        }
-    }
-
     bindDefaultVAO();
 
-    static const bool sSkipArrayBufferBind = (glVertexAttribFormat && glVertexAttribIFormat && glVertexAttribBinding && glBindVertexBuffer && glNamedBufferSubData);
-
-    const bool mask_compatible = (sConfiguredAttributeMask == data_mask)
-        || (((sConfiguredAttributeMask & data_mask) == data_mask)
-            && !((sConfiguredAttributeMask | data_mask) & MAP_EMISSIVE));
-    if (!mMapped
-        && (sSkipArrayBufferBind || sGLRenderBuffer == mGLBuffer)
-        && sGLRenderIndices == mGLIndices
-        && sConfiguredAttributeBuffer == mGLBuffer
-        && sConfiguredAttributeLayoutID == mAttributeLayoutID
-        && mask_compatible)
+    if (isAttributeStateCurrent(data_mask))
     {
         return;
     }
 
-    if (mMapped)
-    {
-        LL_WARNS_ONCE() << "Missing call to unmapBuffer or flushBuffers" << LL_ENDL;
-        _unmapBuffer();
-    }
+    ensureUnmappedBeforeDraw(true);
 
     // no data may be pending
     llassert(mMappedVertexRegions.empty());
@@ -3194,22 +3174,10 @@ void LLVertexBuffer::setBuffer()
     // this Vertex Buffer must provide all necessary attributes for currently bound shader
     llassert_msg((data_mask & mTypeMask) == data_mask,
         "Attribute mask mismatch! mTypeMask should be a superset of data_mask.  data_mask: 0x"
-                << std::hex << data_mask << " mTypeMask: 0x" << mTypeMask << " Missing: 0x" << (data_mask & ~mTypeMask) <<  std::dec);
+                << std::hex << data_mask << " mTypeMask: 0x" << mTypeMask << " Missing: 0x" << (data_mask & ~mTypeMask) << std::dec);
 
     // <FS:Beq> Do not mistake allocation/upload bindings for configured draw pointers.
-    // if (sGLRenderBuffer != mGLBuffer)
-    // {
-    //     glBindBuffer(GL_ARRAY_BUFFER, mGLBuffer);
-    //     sGLRenderBuffer = mGLBuffer;
-    //
-    //     setupVertexBuffer();
-    // }
-    // else if (sLastMask != data_mask)
-    // {
-    //     setupVertexBuffer();
-    //     sLastMask = data_mask;
-    // }
-    if (!sSkipArrayBufferBind && sGLRenderBuffer != mGLBuffer)
+    if (!canSkipArrayBufferBind() && sGLRenderBuffer != mGLBuffer)
     {
         glBindBuffer(GL_ARRAY_BUFFER, mGLBuffer);
         sGLRenderBuffer = mGLBuffer;
@@ -3219,7 +3187,7 @@ void LLVertexBuffer::setBuffer()
     // state. Only setupVertexBuffer() can mark this layout/mask as configured.
     if (sConfiguredAttributeLayoutID != mAttributeLayoutID
         || sConfiguredAttributeBuffer != mGLBuffer
-        || !mask_compatible)
+        || !isAttributeMaskCompatible(data_mask))
     {
         setupVertexBuffer();
     }
@@ -3239,9 +3207,8 @@ void LLVertexBuffer::setBuffer()
 void LLVertexBuffer::setupVertexBuffer()
 {
     STOP_GLERROR;
-    U8* base = nullptr;
 
-    U32 data_mask = LLGLSLShader::sCurBoundShaderPtr->mAttributeMask;
+    const U32 data_mask = LLGLSLShader::sCurBoundShaderPtr->mAttributeMask;
 
     static const bool sUseAttribBinding = (glVertexAttribFormat && glVertexAttribIFormat && glVertexAttribBinding && glBindVertexBuffer);
 
@@ -3256,181 +3223,13 @@ void LLVertexBuffer::setupVertexBuffer()
 
     if (sUseAttribBinding)
     {
-        ensureAttribFormatReady();
-        sBoundMegaArenaKind = MEGA_NONE;
-        sMegaArenaBoundMask = 0u;
-        sMegaArenaEmissiveBound = false;
-
-        U32 mask = data_mask & ((1u << TYPE_MAX) - 1u);
-        if ((data_mask & MAP_EMISSIVE) && !(data_mask & MAP_COLOR))
-        {
-            mask |= MAP_COLOR;
-        }
-        static const bool sUseMultiBind = (glBindVertexBuffers != nullptr);
-        bool used_multi_bind = false;
-        if (sUseMultiBind && mask)
-        {
-            unsigned long first_loc = 0;
-            unsigned long last_loc = 0;
-            U32 bit_count = 0;
-#ifdef _MSC_VER
-            _BitScanForward(&first_loc, mask);
-            _BitScanReverse(&last_loc, mask);
-            bit_count = __popcnt(mask);
-#else
-            first_loc = static_cast<unsigned long>(__builtin_ctz(mask));
-            last_loc = static_cast<unsigned long>(31 - __builtin_clz(mask));
-            bit_count = static_cast<U32>(__builtin_popcount(mask));
-#endif
-            const GLsizei count = static_cast<GLsizei>(last_loc - first_loc + 1);
-            // Only use ranged glBindVertexBuffers when the active attribute span is dense.
-            // Sparse rigged shaders (e.g. shadow pass: VERTEX=0, WEIGHT4=11, JOINT=13 -> 3 bits across span 14)
-            // are much cheaper via 3 direct glBindVertexBuffer calls than validating 11 unused slots in the driver.
-            if (bit_count > 1 && static_cast<U32>(count) <= bit_count + 2u)
-            {
-                GLuint buffers[TYPE_MAX];
-                GLintptr offsets[TYPE_MAX];
-                for (unsigned long loc = first_loc; loc <= last_loc; ++loc)
-                {
-                    const unsigned long slot = loc - first_loc;
-                    buffers[slot] = mGLBuffer;
-                    GLintptr off = static_cast<GLintptr>(mOffsets[loc]);
-                    if (loc == TYPE_COLOR && (data_mask & MAP_EMISSIVE))
-                    {
-                        off = static_cast<GLintptr>(mOffsets[TYPE_EMISSIVE]);
-                    }
-                    else if (loc == TYPE_TEXTURE_INDEX)
-                    {
-                        off = static_cast<GLintptr>(mOffsets[TYPE_VERTEX] + 12);
-                    }
-                    offsets[slot] = off;
-                }
-                glBindVertexBuffers(first_loc, count, buffers, offsets, sAttribBindingStrides + first_loc);
-                used_multi_bind = true;
-            }
-        }
-        if (!used_multi_bind)
-        {
-            while (mask)
-            {
-                unsigned long loc = 0;
-#ifdef _MSC_VER
-                _BitScanForward(&loc, mask);
-#else
-                loc = static_cast<unsigned long>(__builtin_ctz(mask));
-#endif
-                mask &= (mask - 1u);
-                GLintptr off = static_cast<GLintptr>(mOffsets[loc]);
-                if (loc == TYPE_COLOR && (data_mask & MAP_EMISSIVE))
-                {
-                    off = static_cast<GLintptr>(mOffsets[TYPE_EMISSIVE]);
-                }
-                else if (loc == TYPE_TEXTURE_INDEX)
-                {
-                    off = static_cast<GLintptr>(mOffsets[TYPE_VERTEX] + 12);
-                }
-                glBindVertexBuffer(loc, mGLBuffer, off, sAttribBindingStrides[loc]);
-            }
-        }
-
-        sConfiguredAttributeLayoutID = mAttributeLayoutID;
-        sConfiguredAttributeBuffer = mGLBuffer;
-        sConfiguredAttributeMask = data_mask;
-        STOP_GLERROR;
-        return;
+        bindAttribBuffersAZDO(mGLBuffer, mOffsets, data_mask);
+    }
+    else
+    {
+        setupVertexAttribPointersLegacy(mOffsets, data_mask);
     }
 
-    if (data_mask & MAP_NORMAL)
-    {
-        AttributeType loc = TYPE_NORMAL;
-        void* ptr = (void*)(base + mOffsets[TYPE_NORMAL]);
-        glVertexAttribPointer(loc, 3, GL_FLOAT, GL_FALSE, LLVertexBuffer::sTypeSize[TYPE_NORMAL], ptr);
-    }
-    if (data_mask & MAP_TEXCOORD3)
-    {
-        AttributeType loc = TYPE_TEXCOORD3;
-        void* ptr = (void*)(base + mOffsets[TYPE_TEXCOORD3]);
-        glVertexAttribPointer(loc, 2, GL_FLOAT, GL_FALSE, LLVertexBuffer::sTypeSize[TYPE_TEXCOORD3], ptr);
-    }
-    if (data_mask & MAP_TEXCOORD2)
-    {
-        AttributeType loc = TYPE_TEXCOORD2;
-        void* ptr = (void*)(base + mOffsets[TYPE_TEXCOORD2]);
-        glVertexAttribPointer(loc, 2, GL_FLOAT, GL_FALSE, LLVertexBuffer::sTypeSize[TYPE_TEXCOORD2], ptr);
-    }
-    if (data_mask & MAP_TEXCOORD1)
-    {
-        AttributeType loc = TYPE_TEXCOORD1;
-        void* ptr = (void*)(base + mOffsets[TYPE_TEXCOORD1]);
-        glVertexAttribPointer(loc, 2, GL_FLOAT, GL_FALSE, LLVertexBuffer::sTypeSize[TYPE_TEXCOORD1], ptr);
-    }
-    if (data_mask & MAP_TANGENT)
-    {
-        AttributeType loc = TYPE_TANGENT;
-        void* ptr = (void*)(base + mOffsets[TYPE_TANGENT]);
-        glVertexAttribPointer(loc, 4, GL_FLOAT, GL_FALSE, LLVertexBuffer::sTypeSize[TYPE_TANGENT], ptr);
-    }
-    if (data_mask & MAP_TEXCOORD0)
-    {
-        AttributeType loc = TYPE_TEXCOORD0;
-        void* ptr = (void*)(base + mOffsets[TYPE_TEXCOORD0]);
-        glVertexAttribPointer(loc, 2, GL_FLOAT, GL_FALSE, LLVertexBuffer::sTypeSize[TYPE_TEXCOORD0], ptr);
-    }
-    if (data_mask & MAP_COLOR)
-    {
-        AttributeType loc = TYPE_COLOR;
-        //bind emissive instead of color pointer if emissive is present
-        void* ptr = (data_mask & MAP_EMISSIVE) ? (void*)(base + mOffsets[TYPE_EMISSIVE]) : (void*)(base + mOffsets[TYPE_COLOR]);
-        glVertexAttribPointer(loc, 4, GL_UNSIGNED_BYTE, GL_TRUE, LLVertexBuffer::sTypeSize[TYPE_COLOR], ptr);
-    }
-    if (data_mask & MAP_EMISSIVE)
-    {
-        AttributeType loc = TYPE_EMISSIVE;
-        void* ptr = (void*)(base + mOffsets[TYPE_EMISSIVE]);
-        glVertexAttribPointer(loc, 4, GL_UNSIGNED_BYTE, GL_TRUE, LLVertexBuffer::sTypeSize[TYPE_EMISSIVE], ptr);
-
-        if (!(data_mask & MAP_COLOR))
-        { //map emissive to color channel when color is not also being bound to avoid unnecessary shader swaps
-            loc = TYPE_COLOR;
-            glVertexAttribPointer(loc, 4, GL_UNSIGNED_BYTE, GL_TRUE, LLVertexBuffer::sTypeSize[TYPE_EMISSIVE], ptr);
-        }
-    }
-    if (data_mask & MAP_WEIGHT)
-    {
-        AttributeType loc = TYPE_WEIGHT;
-        void* ptr = (void*)(base + mOffsets[TYPE_WEIGHT]);
-        glVertexAttribPointer(loc, 1, GL_FLOAT, GL_FALSE, LLVertexBuffer::sTypeSize[TYPE_WEIGHT], ptr);
-    }
-    if (data_mask & MAP_WEIGHT4)
-    {
-        AttributeType loc = TYPE_WEIGHT4;
-        void* ptr = (void*)(base + mOffsets[TYPE_WEIGHT4]);
-        glVertexAttribPointer(loc, 4, GL_FLOAT, GL_FALSE, LLVertexBuffer::sTypeSize[TYPE_WEIGHT4], ptr);
-    }
-    if (data_mask & MAP_JOINT)
-    {
-        AttributeType loc = TYPE_JOINT;
-        void* ptr = (void*)(base + mOffsets[TYPE_JOINT]);
-        glVertexAttribIPointer(loc, 4, GL_UNSIGNED_SHORT, LLVertexBuffer::sTypeSize[TYPE_JOINT], ptr);
-    }
-    if (data_mask & MAP_CLOTHWEIGHT)
-    {
-        AttributeType loc = TYPE_CLOTHWEIGHT;
-        void* ptr = (void*)(base + mOffsets[TYPE_CLOTHWEIGHT]);
-        glVertexAttribPointer(loc, 4, GL_FLOAT, GL_TRUE, LLVertexBuffer::sTypeSize[TYPE_CLOTHWEIGHT], ptr);
-    }
-    if (data_mask & MAP_TEXTURE_INDEX)
-    {
-        AttributeType loc = TYPE_TEXTURE_INDEX;
-        void* ptr = (void*)(base + mOffsets[TYPE_VERTEX] + 12);
-        glVertexAttribIPointer(loc, 1, GL_UNSIGNED_INT, LLVertexBuffer::sTypeSize[TYPE_VERTEX], ptr);
-    }
-    if (data_mask & MAP_VERTEX)
-    {
-        AttributeType loc = TYPE_VERTEX;
-        void* ptr = (void*)(base + mOffsets[TYPE_VERTEX]);
-        glVertexAttribPointer(loc, 3, GL_FLOAT, GL_FALSE, LLVertexBuffer::sTypeSize[TYPE_VERTEX], ptr);
-    }
     // <FS:Beq> Record only the layout whose pointers were actually submitted.
     sConfiguredAttributeLayoutID = mAttributeLayoutID;
     sConfiguredAttributeBuffer = mGLBuffer;
@@ -3441,114 +3240,193 @@ void LLVertexBuffer::setupVertexBuffer()
 
 void LLVertexBuffer::setPositionData(const LLVector4a* data)
 {
-    flush_vbo(GL_ARRAY_BUFFER, 0, sizeof(LLVector4a) * getNumVerts()-1, (U8*) data, mMappedData);
+    setPositionData(data, 0, getNumVerts());
 }
 
 void LLVertexBuffer::setTexCoord0Data(const LLVector2* data)
 {
-    flush_vbo(GL_ARRAY_BUFFER, mOffsets[TYPE_TEXCOORD0], mOffsets[TYPE_TEXCOORD0] + sTypeSize[TYPE_TEXCOORD0] * getNumVerts() - 1, (U8*)data, mMappedData);
+    setTexCoord0Data(data, 0, getNumVerts());
 }
 
 void LLVertexBuffer::setTexCoord1Data(const LLVector2* data)
 {
-    flush_vbo(GL_ARRAY_BUFFER, mOffsets[TYPE_TEXCOORD1], mOffsets[TYPE_TEXCOORD1] + sTypeSize[TYPE_TEXCOORD1] * getNumVerts() - 1, (U8*)data, mMappedData);
+    setTexCoord1Data(data, 0, getNumVerts());
 }
 
 void LLVertexBuffer::setColorData(const LLColor4U* data)
 {
-    flush_vbo(GL_ARRAY_BUFFER, mOffsets[TYPE_COLOR], mOffsets[TYPE_COLOR] + sTypeSize[TYPE_COLOR] * getNumVerts() - 1, (U8*) data, mMappedData);
+    setColorData(data, 0, getNumVerts());
 }
 
 void LLVertexBuffer::setNormalData(const LLVector4a* data)
 {
-    flush_vbo(GL_ARRAY_BUFFER, mOffsets[TYPE_NORMAL], mOffsets[TYPE_NORMAL] + sTypeSize[TYPE_NORMAL] * getNumVerts() - 1, (U8*) data, mMappedData);
+    setNormalData(data, 0, getNumVerts());
 }
 
 void LLVertexBuffer::setTangentData(const LLVector4a* data)
 {
-    flush_vbo(GL_ARRAY_BUFFER, mOffsets[TYPE_TANGENT], mOffsets[TYPE_TANGENT] + sTypeSize[TYPE_TANGENT] * getNumVerts() - 1, (U8*) data, mMappedData);
+    setTangentData(data, 0, getNumVerts());
 }
 
 void LLVertexBuffer::setWeight4Data(const LLVector4a* data)
 {
-    flush_vbo(GL_ARRAY_BUFFER, mOffsets[TYPE_WEIGHT4], mOffsets[TYPE_WEIGHT4] + sTypeSize[TYPE_WEIGHT4] * getNumVerts() - 1, (U8*) data, mMappedData);
+    setWeight4Data(data, 0, getNumVerts());
 }
 
 void LLVertexBuffer::setJointData(const U64* data)
 {
-    flush_vbo(GL_ARRAY_BUFFER, mOffsets[TYPE_JOINT], mOffsets[TYPE_JOINT] + sTypeSize[TYPE_JOINT] * getNumVerts() - 1, (U8*) data, mMappedData);
+    setJointData(data, 0, getNumVerts());
 }
 
 void LLVertexBuffer::setIndexData(const U16* data)
 {
-    flush_vbo(GL_ELEMENT_ARRAY_BUFFER, 0, sizeof(U16) * getNumIndices() - 1, (U8*) data, mMappedIndexData);
+    setIndexData(data, 0, getNumIndices());
 }
 
 void LLVertexBuffer::setIndexData(const U32* data)
 {
+    if (mMegaArenaKind != MEGA_NONE)
+    {
+        llassert_msg(false, "32-bit indices are unsupported on MegaArena vertex buffers");
+        LL_WARNS_ONCE() << "Ignoring 32-bit setIndexData() on MegaArena vertex buffer" << LL_ENDL;
+        return;
+    }
     if (mIndicesType != GL_UNSIGNED_INT)
     { // HACK -- vertex buffers are initialized as 16-bit indices, but can be switched to 32-bit indices
         mIndicesType = GL_UNSIGNED_INT;
         mIndicesStride = 4;
         mNumIndices /= 2;
     }
-    flush_vbo(GL_ELEMENT_ARRAY_BUFFER, 0, sizeof(U32) * getNumIndices() - 1, (U8*)data, mMappedIndexData);
+    setIndexData(data, 0, getNumIndices());
 }
 
 void LLVertexBuffer::setPositionData(const LLVector4a* data, U32 offset, U32 count)
 {
-    flush_vbo(GL_ARRAY_BUFFER, offset * sizeof(LLVector4a), (offset + count) * sizeof(LLVector4a) - 1, (U8*)data, mMappedData);
+    if (!data || count == 0)
+    {
+        return;
+    }
+    const U32 start = offset * sizeof(LLVector4a);
+    const U32 end = start + count * sizeof(LLVector4a) - 1u;
+    flush_vbo(GL_ARRAY_BUFFER, start, end, data, mMappedData);
 }
 
 void LLVertexBuffer::setNormalData(const LLVector4a* data, U32 offset, U32 count)
 {
-    flush_vbo(GL_ARRAY_BUFFER, mOffsets[TYPE_NORMAL] + offset * sTypeSize[TYPE_NORMAL], mOffsets[TYPE_NORMAL] + (offset + count) * sTypeSize[TYPE_NORMAL] - 1, (U8*)data, mMappedData);
+    if (!data || count == 0)
+    {
+        return;
+    }
+    const U32 stride = sTypeSize[TYPE_NORMAL];
+    const U32 start = mOffsets[TYPE_NORMAL] + offset * stride;
+    const U32 end = start + count * stride - 1u;
+    flush_vbo(GL_ARRAY_BUFFER, start, end, data, mMappedData);
 }
 
 void LLVertexBuffer::setTexCoord0Data(const LLVector2* data, U32 offset, U32 count)
 {
-    flush_vbo(GL_ARRAY_BUFFER, mOffsets[TYPE_TEXCOORD0] + offset * sTypeSize[TYPE_TEXCOORD0], mOffsets[TYPE_TEXCOORD0] + (offset + count) * sTypeSize[TYPE_TEXCOORD0] - 1, (U8*)data, mMappedData);
+    if (!data || count == 0)
+    {
+        return;
+    }
+    const U32 stride = sTypeSize[TYPE_TEXCOORD0];
+    const U32 start = mOffsets[TYPE_TEXCOORD0] + offset * stride;
+    const U32 end = start + count * stride - 1u;
+    flush_vbo(GL_ARRAY_BUFFER, start, end, data, mMappedData);
 }
 
 void LLVertexBuffer::setTexCoord1Data(const LLVector2* data, U32 offset, U32 count)
 {
-    flush_vbo(GL_ARRAY_BUFFER, mOffsets[TYPE_TEXCOORD1] + offset * sTypeSize[TYPE_TEXCOORD1], mOffsets[TYPE_TEXCOORD1] + (offset + count) * sTypeSize[TYPE_TEXCOORD1] - 1, (U8*)data, mMappedData);
+    if (!data || count == 0)
+    {
+        return;
+    }
+    const U32 stride = sTypeSize[TYPE_TEXCOORD1];
+    const U32 start = mOffsets[TYPE_TEXCOORD1] + offset * stride;
+    const U32 end = start + count * stride - 1u;
+    flush_vbo(GL_ARRAY_BUFFER, start, end, data, mMappedData);
 }
 
 void LLVertexBuffer::setColorData(const LLColor4U* data, U32 offset, U32 count)
 {
-    flush_vbo(GL_ARRAY_BUFFER, mOffsets[TYPE_COLOR] + offset * sTypeSize[TYPE_COLOR], mOffsets[TYPE_COLOR] + (offset + count) * sTypeSize[TYPE_COLOR] - 1, (U8*)data, mMappedData);
+    if (!data || count == 0)
+    {
+        return;
+    }
+    const U32 stride = sTypeSize[TYPE_COLOR];
+    const U32 start = mOffsets[TYPE_COLOR] + offset * stride;
+    const U32 end = start + count * stride - 1u;
+    flush_vbo(GL_ARRAY_BUFFER, start, end, data, mMappedData);
 }
 
 void LLVertexBuffer::setTangentData(const LLVector4a* data, U32 offset, U32 count)
 {
-    flush_vbo(GL_ARRAY_BUFFER, mOffsets[TYPE_TANGENT] + offset * sTypeSize[TYPE_TANGENT], mOffsets[TYPE_TANGENT] + (offset + count) * sTypeSize[TYPE_TANGENT] - 1, (U8*)data, mMappedData);
+    if (!data || count == 0)
+    {
+        return;
+    }
+    const U32 stride = sTypeSize[TYPE_TANGENT];
+    const U32 start = mOffsets[TYPE_TANGENT] + offset * stride;
+    const U32 end = start + count * stride - 1u;
+    flush_vbo(GL_ARRAY_BUFFER, start, end, data, mMappedData);
 }
 
 void LLVertexBuffer::setWeight4Data(const LLVector4a* data, U32 offset, U32 count)
 {
-    flush_vbo(GL_ARRAY_BUFFER, mOffsets[TYPE_WEIGHT4] + offset * sTypeSize[TYPE_WEIGHT4], mOffsets[TYPE_WEIGHT4] + (offset + count) * sTypeSize[TYPE_WEIGHT4] - 1, (U8*)data, mMappedData);
+    if (!data || count == 0)
+    {
+        return;
+    }
+    const U32 stride = sTypeSize[TYPE_WEIGHT4];
+    const U32 start = mOffsets[TYPE_WEIGHT4] + offset * stride;
+    const U32 end = start + count * stride - 1u;
+    flush_vbo(GL_ARRAY_BUFFER, start, end, data, mMappedData);
 }
 
 void LLVertexBuffer::setJointData(const U64* data, U32 offset, U32 count)
 {
-    flush_vbo(GL_ARRAY_BUFFER, mOffsets[TYPE_JOINT] + offset * sTypeSize[TYPE_JOINT], mOffsets[TYPE_JOINT] + (offset + count) * sTypeSize[TYPE_JOINT] - 1, (U8*)data, mMappedData);
+    if (!data || count == 0)
+    {
+        return;
+    }
+    const U32 stride = sTypeSize[TYPE_JOINT];
+    const U32 start = mOffsets[TYPE_JOINT] + offset * stride;
+    const U32 end = start + count * stride - 1u;
+    flush_vbo(GL_ARRAY_BUFFER, start, end, data, mMappedData);
 }
 
 void LLVertexBuffer::setIndexData(const U16* data, U32 offset, U32 count)
 {
-    flush_vbo(GL_ELEMENT_ARRAY_BUFFER, offset * sizeof(U16), (offset + count) * sizeof(U16) - 1, (U8*)data, mMappedIndexData);
+    if (!data || count == 0)
+    {
+        return;
+    }
+    const U32 start = offset * sizeof(U16);
+    const U32 end = start + count * sizeof(U16) - 1u;
+    flush_vbo(GL_ELEMENT_ARRAY_BUFFER, start, end, data, mMappedIndexData);
 }
 
 void LLVertexBuffer::setIndexData(const U32* data, U32 offset, U32 count)
 {
+    if (mMegaArenaKind != MEGA_NONE)
+    {
+        llassert_msg(false, "32-bit indices are unsupported on MegaArena vertex buffers");
+        LL_WARNS_ONCE() << "Ignoring 32-bit setIndexData() on MegaArena vertex buffer" << LL_ENDL;
+        return;
+    }
     if (mIndicesType != GL_UNSIGNED_INT)
     { // HACK -- vertex buffers are initialized as 16-bit indices, but can be switched to 32-bit indices
         mIndicesType = GL_UNSIGNED_INT;
         mIndicesStride = 4;
         mNumIndices /= 2;
     }
-    flush_vbo(GL_ELEMENT_ARRAY_BUFFER, offset * sizeof(U32), (offset + count) * sizeof(U32) - 1, (U8*)data, mMappedIndexData);
+    if (!data || count == 0)
+    {
+        return;
+    }
+    const U32 start = offset * sizeof(U32);
+    const U32 end = start + count * sizeof(U32) - 1u;
+    flush_vbo(GL_ELEMENT_ARRAY_BUFFER, start, end, data, mMappedIndexData);
 }
 
 
