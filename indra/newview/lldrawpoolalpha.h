@@ -34,6 +34,7 @@
 class LLFace;
 class LLColor4;
 class LLGLSLShader;
+class LLMaterial;
 
 class LLDrawPoolAlpha final: public LLRenderPass
 {
@@ -87,6 +88,29 @@ private:
     void renderRiggedPbrEmissives(std::vector<LLDrawInfo*>& emissives);
     bool TexSetup(LLDrawInfo* draw, bool use_material);
     void RestoreTexSetup(bool tex_setup);
+
+    struct AlphaPassState;
+    void flushAlphaMdi(AlphaPassState& state, bool rigged, LLVertexBuffer::eMegaArenaKind mega_kind);
+    bool tryAccumulateAlphaMdi(AlphaPassState& state,
+                               LLDrawInfo& params,
+                               bool rigged,
+                               LLVertexBuffer::eMegaArenaKind mega_kind,
+                               bool& cull_disabled_mat,
+                               std::vector<LLDrawInfo*>& emissives,
+                               std::vector<LLDrawInfo*>& rigged_emissives);
+    void bindAlphaFaceShaderAndUniforms(AlphaPassState& state,
+                                        LLDrawInfo& params,
+                                        LLMaterial*& mat,
+                                        bool& initialized_lighting,
+                                        bool& light_enabled);
+    void renderAlphaGroupEmissives(AlphaPassState& state,
+                                   bool rigged,
+                                   LLVertexBuffer::eMegaArenaKind mega_kind,
+                                   std::vector<LLDrawInfo*>& emissives,
+                                   std::vector<LLDrawInfo*>& rigged_emissives,
+                                   std::vector<LLDrawInfo*>& pbr_emissives,
+                                   std::vector<LLDrawInfo*>& pbr_rigged_emissives,
+                                   bool& light_enabled);
 
     // our 'normal' alpha blend function for this pass
     LLRender::eBlendFactor mColorSFactor;

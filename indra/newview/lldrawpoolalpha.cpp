@@ -67,7 +67,7 @@ static const F32 MINIMUM_ALPHA = 0.004f; // ~ 1/255
 static const F32 MINIMUM_IMPOSTOR_ALPHA = 0.1f;
 
 LLDrawPoolAlpha::LLDrawPoolAlpha(U32 type) :
-        LLRenderPass(type), target_shader(NULL),
+        LLRenderPass(type), target_shader(nullptr),
         mColorSFactor(LLRender::BF_UNDEF), mColorDFactor(LLRender::BF_UNDEF),
         mAlphaSFactor(LLRender::BF_UNDEF), mAlphaDFactor(LLRender::BF_UNDEF)
 {
@@ -597,14 +597,8 @@ void LLDrawPoolAlpha::renderRiggedPbrEmissives(std::vector<LLDrawInfo*>& emissiv
     }
 }
 
-void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged)
+struct LLDrawPoolAlpha::AlphaPassState
 {
-    LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL;
-    sAlphaLastDiffuseShader = nullptr;
-    gPipeline.beginAlphaPassShaderCache();
-    bool initialized_lighting = false;
-    bool light_enabled = true;
-
     const LLVOAvatar* lastAvatar = nullptr;
     U64 lastMeshId = 0;
     const LLGLSLShader* lastAvatarShader = nullptr;
@@ -613,104 +607,456 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged)
     U32 last_blend_src = 0xFFFFFFFF;
     U32 last_blend_dst = 0xFFFFFFFF;
     LLGLSLShader* last_uniform_shader = nullptr;
-    LLVector4 last_spec_color(-1.f, -1.f, -1.f, -1.f);
+    LLVector4 last_spec_color{ -1.f, -1.f, -1.f, -1.f };
     F32 last_env_intensity = -1.f;
     F32 last_brightness = -1.f;
     bool flat_maps_bound = false;
     LLVertexBuffer* last_vb = nullptr;
 
-    // Phase 3B: Back-to-front order-preserving Alpha Bindless MDI run accumulator.
-    // Consecutive Mega-Arena draws sharing the same shader & blend mode coalesce into 1 MDI call
-    // with zero per-face bindFast / uniform / setBuffer calls while preserving exact Z-sort order.
-    static LLCachedControl<bool> sUseAlphaMDI(gSavedSettings, "RenderUseAlphaMDI", true);
-    const bool use_alpha_mdi = sUseAlphaMDI && !LLPipeline::sRenderingHUDs && !depth_only && !LLPipeline::sImpostorRender
-        && gGLManager.mHasRiggedSSBO && gGLManager.mHasBindlessTexture && glMultiDrawElementsIndirect
-        && (rigged ? LLVertexBuffer::isMegaArenaActive() : LLVertexBuffer::isStaticMegaArenaActive());
-    const LLVertexBuffer::eMegaArenaKind alpha_mega_kind = rigged ? LLVertexBuffer::MEGA_RIGGED : LLVertexBuffer::MEGA_STATIC;
-    static std::vector<LLVertexBuffer::DrawElementsIndirectCommand> sAlphaMdiCmds;
-    static std::vector<LLVertexBuffer::RiggedDrawData> sAlphaMdiData;
-    sAlphaMdiCmds.clear();
-    sAlphaMdiData.clear();
-    LLGLSLShader* alphaMdiShader = nullptr;
-    const LLMatrix4* alphaMdiModelMat = nullptr;
-    bool alphaMdiFullbright = false;
-    U32 alphaMdiBlendSrc = 0xFFFFFFFF;
-    U32 alphaMdiBlendDst = 0xFFFFFFFF;
+    LLGLSLShader* mdiShader = nullptr;
+    const LLMatrix4* mdiModelMat = nullptr;
+    bool mdiFullbright = false;
+    U32 mdiBlendSrc = 0xFFFFFFFF;
+    U32 mdiBlendDst = 0xFFFFFFFF;
     const LLVOAvatar* mdiLastAvatar = nullptr;
     U64 mdiLastMeshId = 0;
     bool mdiLastValid = false;
     U32 mdiLastBaseInst = 0u;
 
-    auto flushAlphaMdi = [&]() {
-        if (sAlphaMdiCmds.empty())
+    static std::vector<LLVertexBuffer::DrawElementsIndirectCommand>& mdiCmds()
+    {
+        static std::vector<LLVertexBuffer::DrawElementsIndirectCommand> sCmds;
+        return sCmds;
+    }
+
+    static std::vector<LLVertexBuffer::RiggedDrawData>& mdiData()
+    {
+        static std::vector<LLVertexBuffer::RiggedDrawData> sData;
+        return sData;
+    }
+
+    void resetUniformAndVbCache()
+    {
+        last_uniform_shader = nullptr;
+        flat_maps_bound = false;
+        last_vb = nullptr;
+    }
+};
+
+static U64 resolveAlphaBindlessHandle(LLTexture* t)
+{
+    if (!t) return 0ull;
+    LLImageGL* gl_t = t->getGLTexture();
+    if (gl_t && gl_t->getTexName() != 0 && gl_t->getTarget() == LLTexUnit::TT_TEXTURE)
+    {
+        t->setActive();
+        const U32 prev_tex0 = gGL.getTexUnit(0)->getCurrTexture();
+        const U64 handle = gl_t->getBindlessHandle();
+        if (gGL.getTexUnit(0)->getCurrTexture() != prev_tex0)
         {
-            return;
+            sAlphaLastDiffuseShader = nullptr;
         }
-        if (current_shader != alphaMdiShader)
+        return handle;
+    }
+    return 0ull;
+}
+
+void LLDrawPoolAlpha::flushAlphaMdi(AlphaPassState& state, bool rigged, LLVertexBuffer::eMegaArenaKind mega_kind)
+{
+    auto& cmds = AlphaPassState::mdiCmds();
+    auto& data = AlphaPassState::mdiData();
+    if (cmds.empty())
+    {
+        return;
+    }
+    if (current_shader != state.mdiShader)
+    {
+        gPipeline.bindDeferredShaderAlphaPass(*state.mdiShader);
+        state.resetUniformAndVbCache();
+        if (state.mdiFullbright)
         {
-            gPipeline.bindDeferredShaderAlphaPass(*alphaMdiShader);
-            last_uniform_shader = nullptr;
-            flat_maps_bound = false;
-            last_vb = nullptr;
-            if (alphaMdiFullbright)
+            S32 channel = state.mdiShader->enableTexture(LLShaderMgr::EXPOSURE_MAP);
+            if (channel > -1 && gGL.getTexUnit(channel)->getCurrTexture() != gPipeline.mExposureMap.getTexture())
             {
-                S32 channel = alphaMdiShader->enableTexture(LLShaderMgr::EXPOSURE_MAP);
-                if (channel > -1 && gGL.getTexUnit(channel)->getCurrTexture() != gPipeline.mExposureMap.getTexture())
-                {
-                    gGL.getTexUnit(channel)->bind(&gPipeline.mExposureMap);
-                }
+                gGL.getTexUnit(channel)->bind(&gPipeline.mExposureMap);
             }
         }
-        if (alphaMdiBlendSrc != last_blend_src || alphaMdiBlendDst != last_blend_dst)
-        {
-            gGL.blendFunc((LLRender::eBlendFactor)alphaMdiBlendSrc, (LLRender::eBlendFactor)alphaMdiBlendDst, mAlphaSFactor, mAlphaDFactor);
-            last_blend_src = alphaMdiBlendSrc;
-            last_blend_dst = alphaMdiBlendDst;
-        }
-        if (gGLLastMatrix != alphaMdiModelMat)
-        {
-            LLRenderPass::applyModelMatrix(alphaMdiModelMat);
-        }
-        gGL.syncMatrices();
-        if (rigged)
-        {
-            LLVOAvatar::bindBoneSSBO();
-        }
-        LLVertexBuffer::bindMegaArenaForDraw(current_shader->mAttributeMask, alpha_mega_kind);
-        LLVertexBuffer::submitBindlessMultiDrawIndirect(LLRender::TRIANGLES, GL_UNSIGNED_SHORT,
-            sAlphaMdiCmds.data(), sAlphaMdiData.data(), static_cast<U32>(sAlphaMdiCmds.size()));
-        LLVertexBuffer::resetBindlessDrawData();
-        sAlphaMdiCmds.clear();
-        sAlphaMdiData.clear();
-        alphaMdiShader = nullptr;
-        last_vb = nullptr;
-        last_uniform_shader = nullptr;
-        sAlphaLastDiffuseShader = nullptr;
-    };
-
-    LLCullResult::sg_iterator begin;
-    LLCullResult::sg_iterator end;
-
+    }
+    if (state.mdiBlendSrc != state.last_blend_src || state.mdiBlendDst != state.last_blend_dst)
+    {
+        gGL.blendFunc((LLRender::eBlendFactor)state.mdiBlendSrc, (LLRender::eBlendFactor)state.mdiBlendDst, mAlphaSFactor, mAlphaDFactor);
+        state.last_blend_src = state.mdiBlendSrc;
+        state.last_blend_dst = state.mdiBlendDst;
+    }
+    if (gGLLastMatrix != state.mdiModelMat)
+    {
+        LLRenderPass::applyModelMatrix(state.mdiModelMat);
+    }
+    gGL.syncMatrices();
     if (rigged)
     {
-        begin = gPipeline.beginRiggedAlphaGroups();
-        end = gPipeline.endRiggedAlphaGroups();
+        LLVOAvatar::bindBoneSSBO();
+    }
+    LLVertexBuffer::bindMegaArenaForDraw(current_shader->mAttributeMask, mega_kind);
+    LLVertexBuffer::submitBindlessMultiDrawIndirect(LLRender::TRIANGLES, GL_UNSIGNED_SHORT,
+        cmds.data(), data.data(), static_cast<U32>(cmds.size()));
+    LLVertexBuffer::resetBindlessDrawData();
+    cmds.clear();
+    data.clear();
+    state.mdiShader = nullptr;
+    state.last_vb = nullptr;
+    state.last_uniform_shader = nullptr;
+    sAlphaLastDiffuseShader = nullptr;
+}
+
+bool LLDrawPoolAlpha::tryAccumulateAlphaMdi(AlphaPassState& state,
+                                            LLDrawInfo& params,
+                                            bool rigged,
+                                            LLVertexBuffer::eMegaArenaKind mega_kind,
+                                            bool& cull_disabled_mat,
+                                            std::vector<LLDrawInfo*>& emissives,
+                                            std::vector<LLDrawInfo*>& rigged_emissives)
+{
+    LLVertexBuffer* vb = params.mVertexBuffer.get();
+    if (!vb || !(rigged ? vb->isMegaArena() : vb->isStaticMegaArena()))
+    {
+        return false;
+    }
+
+    LLMaterial* mat = params.mMaterial;
+    LLGLSLShader* mdi_target = nullptr;
+    if (mat)
+    {
+        llassert(params.mShaderMask < LLMaterial::SHADER_COUNT);
+        mdi_target = &(gDeferredMaterialProgram[params.mShaderMask]);
+    }
+    else if (!params.mFullbright)
+    {
+        mdi_target = simple_shader;
     }
     else
     {
-        begin = gPipeline.beginAlphaGroups();
-        end = gPipeline.endAlphaGroups();
+        mdi_target = fullbright_shader;
+    }
+    if (rigged && mdi_target)
+    {
+        mdi_target = mdi_target->mRiggedVariant;
+    }
+    if (!mdi_target || !mdi_target->mHasRiggedBindless)
+    {
+        return false;
     }
 
-    LLEnvironment& env = LLEnvironment::instance();
-    F32 water_height = env.getWaterHeight();
+    LLTexture* dtex = params.mTexture.get();
+    if (!dtex) dtex = LLViewerFetchedTexture::sWhiteImagep.get();
+    const U64 dh = resolveAlphaBindlessHandle(dtex);
+    const U64 nh = (mat && params.mNormalMap) ? resolveAlphaBindlessHandle(params.mNormalMap.get()) : 0ull;
+    const U64 sh = (mat && params.mSpecularMap) ? resolveAlphaBindlessHandle(params.mSpecularMap.get()) : 0ull;
+    if (dh == 0ull || (mat && params.mNormalMap && nh == 0ull) || (mat && params.mSpecularMap && sh == 0ull))
+    {
+        return false;
+    }
 
+    U32 base_inst = 0u;
+    if (rigged)
+    {
+        if (LLVertexBuffer::isRiggedPreSkinActive())
+        {
+            if (!vb->isPreSkinnedThisFrame(gFrameCount))
+            {
+                return false;
+            }
+            base_inst = 0xFFFFFFFFu;
+        }
+        else
+        {
+            if (params.mAvatar != state.mdiLastAvatar || params.mSkinInfo->mHash != state.mdiLastMeshId)
+            {
+                const LLVOAvatar::MatrixPaletteCache& mpc = params.mAvatar->updateSkinInfoMatrixPalette(params.mSkinInfo);
+                state.mdiLastAvatar = params.mAvatar;
+                state.mdiLastMeshId = params.mSkinInfo->mHash;
+                state.mdiLastValid = (mpc.mJointCount > 0 && mpc.mUboOffset != 0xFFFFFFFFu);
+                state.mdiLastBaseInst = state.mdiLastValid ? LLVOAvatar::getBoneBaseInstance(mpc) : 0u;
+            }
+            if (!state.mdiLastValid)
+            {
+                return false;
+            }
+            base_inst = state.mdiLastBaseInst;
+        }
+    }
+
+    auto& cmds = AlphaPassState::mdiCmds();
+    auto& data = AlphaPassState::mdiData();
+    if (cull_disabled_mat)
+    {
+        flushAlphaMdi(state, rigged, mega_kind);
+        glEnable(GL_CULL_FACE);
+        cull_disabled_mat = false;
+    }
+    const LLMatrix4* mdi_model_mat = rigged ? nullptr : params.mModelMatrix;
+    if (!cmds.empty()
+        && (mdi_target != state.mdiShader
+            || mdi_model_mat != state.mdiModelMat
+            || params.mBlendFuncSrc != state.mdiBlendSrc
+            || params.mBlendFuncDst != state.mdiBlendDst))
+    {
+        flushAlphaMdi(state, rigged, mega_kind);
+    }
+    if (cmds.empty())
+    {
+        state.mdiShader = mdi_target;
+        state.mdiModelMat = mdi_model_mat;
+        state.mdiFullbright = (!mat && params.mFullbright);
+        state.mdiBlendSrc = params.mBlendFuncSrc;
+        state.mdiBlendDst = params.mBlendFuncDst;
+    }
+    if (vb->isMapped())
+    {
+        vb->unmapBuffer();
+    }
+
+    const U32 first_idx = vb->getMegaFirstIndex() + params.mOffset;
+    const S32 base_vert = vb->getMegaBaseVertex();
+    LLVertexBuffer::RiggedDrawData dd{};
+    dd.diffuseLo = static_cast<U32>(dh & 0xFFFFFFFFull);
+    dd.diffuseHi = static_cast<U32>(dh >> 32);
+    dd.normLo = static_cast<U32>(nh & 0xFFFFFFFFull);
+    dd.normHi = static_cast<U32>(nh >> 32);
+    dd.specLo = static_cast<U32>(sh & 0xFFFFFFFFull);
+    dd.specHi = static_cast<U32>(sh >> 32);
+    const LLVector4 sc = mat ? params.mSpecColor : LLVector4(1.f, 1.f, 1.f, 1.f);
+    dd.specColor[0] = sc.mV[0];
+    dd.specColor[1] = sc.mV[1];
+    dd.specColor[2] = sc.mV[2];
+    dd.specColor[3] = sc.mV[3];
+    dd.params[0] = MINIMUM_ALPHA;
+    dd.params[1] = mat ? params.mEnvIntensity : 0.f;
+    dd.params[2] = mat ? (params.mFullbright ? 1.f : 0.f) : 1.f;
+    dd.params[3] = 0.f;
+
+    bool merged = false;
+    if (!cmds.empty())
+    {
+        auto& pc = cmds.back();
+        const auto& pd = data.back();
+        if (pc.baseVertex == base_vert
+            && pc.baseInstance == base_inst
+            && pc.firstIndex + pc.count == first_idx
+            && memcmp(&pd, &dd, sizeof(dd)) == 0)
+        {
+            pc.count += params.mCount;
+            merged = true;
+        }
+    }
+    if (!merged)
+    {
+        cmds.push_back({ params.mCount, 1u, first_idx, base_vert, base_inst });
+        data.push_back(dd);
+    }
+
+    if (getType() != LLDrawPool::POOL_ALPHA_PRE_WATER
+        && vb->hasDataType(LLVertexBuffer::TYPE_EMISSIVE))
+    {
+        if (rigged) rigged_emissives.push_back(&params);
+        else emissives.push_back(&params);
+    }
+    return true;
+}
+
+void LLDrawPoolAlpha::bindAlphaFaceShaderAndUniforms(AlphaPassState& state,
+                                                     LLDrawInfo& params,
+                                                     LLMaterial*& mat,
+                                                     bool& initialized_lighting,
+                                                     bool& light_enabled)
+{
+    LLGLTFMaterial* gltf_mat = params.mGLTFMaterial;
+    if (gltf_mat && gltf_mat->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_BLEND)
+    {
+        target_shader = pbr_shader;
+        if (params.mAvatar != nullptr)
+        {
+            target_shader = target_shader->mRiggedVariant;
+        }
+
+        if (current_shader != target_shader)
+        {
+            gPipeline.bindDeferredShaderAlphaPass(*target_shader);
+            state.resetUniformAndVbCache();
+        }
+        params.mGLTFMaterial->bind(params.mTexture);
+        return;
+    }
+
+    mat = LLPipeline::sRenderingHUDs ? nullptr : params.mMaterial;
+    if (params.mFullbright)
+    {
+        if (light_enabled || !initialized_lighting)
+        {
+            initialized_lighting = true;
+            light_enabled = false;
+        }
+    }
+    else if (!light_enabled || !initialized_lighting)
+    {
+        initialized_lighting = true;
+        light_enabled = true;
+    }
+
+    if (LLPipeline::sRenderingHUDs)
+    {
+        target_shader = fullbright_shader;
+    }
+    else if (mat)
+    {
+        llassert(params.mShaderMask < LLMaterial::SHADER_COUNT);
+        target_shader = &(gDeferredMaterialProgram[params.mShaderMask]);
+    }
+    else
+    {
+        target_shader = params.mFullbright ? fullbright_shader : simple_shader;
+    }
+
+    if (params.mAvatar != nullptr)
+    {
+        llassert(target_shader->mRiggedVariant != nullptr);
+        target_shader = target_shader->mRiggedVariant;
+    }
+
+    if (current_shader != target_shader)
+    {
+        gPipeline.bindDeferredShaderAlphaPass(*target_shader);
+        state.resetUniformAndVbCache();
+
+        if (params.mFullbright)
+        {
+            S32 channel = target_shader->enableTexture(LLShaderMgr::EXPOSURE_MAP);
+            if (channel > -1 && gGL.getTexUnit(channel)->getCurrTexture() != gPipeline.mExposureMap.getTexture())
+            {
+                gGL.getTexUnit(channel)->bind(&gPipeline.mExposureMap);
+            }
+        }
+    }
+
+    LLVector4 spec_color(1, 1, 1, 1);
+    F32 env_intensity = 0.0f;
+    F32 brightness = 1.0f;
+    if (mat)
+    {
+        spec_color = params.mSpecColor;
+        env_intensity = params.mEnvIntensity;
+        brightness = params.mFullbright ? 1.f : 0.f;
+    }
+
+    if (current_shader)
+    {
+        const bool shader_changed = (current_shader != state.last_uniform_shader);
+        if (shader_changed || spec_color != state.last_spec_color)
+        {
+            current_shader->uniform4f(LLShaderMgr::SPECULAR_COLOR, spec_color.mV[VRED], spec_color.mV[VGREEN], spec_color.mV[VBLUE], spec_color.mV[VALPHA]);
+            state.last_spec_color = spec_color;
+        }
+        if (shader_changed || env_intensity != state.last_env_intensity)
+        {
+            current_shader->uniform1f(LLShaderMgr::ENVIRONMENT_INTENSITY, env_intensity);
+            state.last_env_intensity = env_intensity;
+        }
+        if (shader_changed || brightness != state.last_brightness)
+        {
+            current_shader->uniform1f(LLShaderMgr::EMISSIVE_BRIGHTNESS, brightness);
+            state.last_brightness = brightness;
+        }
+        state.last_uniform_shader = current_shader;
+    }
+}
+
+void LLDrawPoolAlpha::renderAlphaGroupEmissives(AlphaPassState& state,
+                                                bool rigged,
+                                                LLVertexBuffer::eMegaArenaKind mega_kind,
+                                                std::vector<LLDrawInfo*>& emissives,
+                                                std::vector<LLDrawInfo*>& rigged_emissives,
+                                                std::vector<LLDrawInfo*>& pbr_emissives,
+                                                std::vector<LLDrawInfo*>& pbr_rigged_emissives,
+                                                bool& light_enabled)
+{
+    if (!AlphaPassState::mdiCmds().empty())
+    {
+        flushAlphaMdi(state, rigged, mega_kind);
+    }
+    gPipeline.enableLightsDynamic();
+
+    // install glow-accumulating blend mode: don't touch color, add to alpha (glow)
+    gGL.blendFunc(LLRender::BF_ZERO, LLRender::BF_ONE, LLRender::BF_ONE, LLRender::BF_ONE);
+
+    bool rebind = false;
+    LLGLSLShader* lastShader = current_shader;
+    if (!emissives.empty())
+    {
+        light_enabled = true;
+        renderEmissives(emissives);
+        rebind = true;
+    }
+    if (!pbr_emissives.empty())
+    {
+        light_enabled = true;
+        renderPbrEmissives(pbr_emissives);
+        rebind = true;
+    }
+    if (!rigged_emissives.empty())
+    {
+        light_enabled = true;
+        renderRiggedEmissives(rigged_emissives);
+        rebind = true;
+    }
+    if (!pbr_rigged_emissives.empty())
+    {
+        light_enabled = true;
+        renderRiggedPbrEmissives(pbr_rigged_emissives);
+        rebind = true;
+    }
+
+    gGL.blendFunc(mColorSFactor, mColorDFactor, mAlphaSFactor, mAlphaDFactor);
+    if (lastShader && rebind)
+    {
+        lastShader->bind();
+    }
+    state.last_blend_src = 0xFFFFFFFF;
+    state.last_blend_dst = 0xFFFFFFFF;
+    state.resetUniformAndVbCache();
+}
+
+void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged)
+{
+    LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL;
+    sAlphaLastDiffuseShader = nullptr;
+    gPipeline.beginAlphaPassShaderCache();
+    bool initialized_lighting = false;
+    bool light_enabled = true;
+
+    AlphaPassState state;
+
+    static LLCachedControl<bool> sUseAlphaMDI(gSavedSettings, "RenderUseAlphaMDI", true);
+    const bool use_alpha_mdi = sUseAlphaMDI && !LLPipeline::sRenderingHUDs && !depth_only && !LLPipeline::sImpostorRender
+        && gGLManager.mHasRiggedSSBO && gGLManager.mHasBindlessTexture && glMultiDrawElementsIndirect
+        && (rigged ? LLVertexBuffer::isMegaArenaActive() : LLVertexBuffer::isStaticMegaArenaActive());
+    const LLVertexBuffer::eMegaArenaKind alpha_mega_kind = rigged ? LLVertexBuffer::MEGA_RIGGED : LLVertexBuffer::MEGA_STATIC;
+    AlphaPassState::mdiCmds().clear();
+    AlphaPassState::mdiData().clear();
+
+    LLCullResult::sg_iterator begin = rigged ? gPipeline.beginRiggedAlphaGroups() : gPipeline.beginAlphaGroups();
+    LLCullResult::sg_iterator end = rigged ? gPipeline.endRiggedAlphaGroups() : gPipeline.endAlphaGroups();
+
+    F32 water_height = LLEnvironment::instance().getWaterHeight();
     bool above_water = getType() == LLDrawPool::POOL_ALPHA_POST_WATER;
     if (LLPipeline::sUnderWaterRender)
     {
         above_water = !above_water;
     }
 
+    static std::vector<LLDrawInfo*> emissives;
+    static std::vector<LLDrawInfo*> rigged_emissives;
+    static std::vector<LLDrawInfo*> pbr_emissives;
+    static std::vector<LLDrawInfo*> pbr_rigged_emissives;
 
     for (LLCullResult::sg_iterator i = begin; i != end; ++i)
     {
@@ -719,574 +1065,194 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged)
         llassert(group);
         llassert(group->getSpatialPartition());
 
-        if (group->getSpatialPartition()->mRenderByGroup &&
-            !group->isDead())
+        if (!group->getSpatialPartition()->mRenderByGroup || group->isDead())
         {
+            continue;
+        }
 
-            LLSpatialBridge* bridge = group->getSpatialPartition()->asBridge();
-            const LLVector4a* ext = bridge ? bridge->getSpatialExtents() : group->getExtents();
-
-            if (!LLPipeline::sRenderingHUDs) // ignore above/below water for HUD render
-            {
-                if (above_water)
-                { // reject any spatial groups that have no part above water
-                    if (ext[1].getF32ptr()[2] < water_height)
-                    {
-                        continue;
-                    }
-                }
-                else
-                { // reject any spatial groups that he no part below water
-                    if (ext[0].getF32ptr()[2] > water_height)
-                    {
-                        continue;
-                    }
-                }
-            }
-
-            static std::vector<LLDrawInfo*> emissives;
-            static std::vector<LLDrawInfo*> rigged_emissives;
-            static std::vector<LLDrawInfo*> pbr_emissives;
-            static std::vector<LLDrawInfo*> pbr_rigged_emissives;
-
-            emissives.resize(0);
-            rigged_emissives.resize(0);
-            pbr_emissives.resize(0);
-            pbr_rigged_emissives.resize(0);
-
-            bool is_particle_or_hud_particle = group->getSpatialPartition()->mPartitionType == LLViewerRegion::PARTITION_PARTICLE
-                                                      || group->getSpatialPartition()->mPartitionType == LLViewerRegion::PARTITION_HUD_PARTICLE;
-
-            // <FS:LO> Dont suspend partical processing while particles are hidden, just skip over drawing them
-            if(!(gPipeline.sRenderParticles) && (
-                                                 group->getSpatialPartition()->mPartitionType == LLViewerRegion::PARTITION_PARTICLE ||
-                                                 group->getSpatialPartition()->mPartitionType == LLViewerRegion::PARTITION_HUD_PARTICLE))
+        LLSpatialBridge* bridge = group->getSpatialPartition()->asBridge();
+        const LLVector4a* ext = bridge ? bridge->getSpatialExtents() : group->getExtents();
+        if (!LLPipeline::sRenderingHUDs)
+        {
+            if (above_water ? (ext[1].getF32ptr()[2] < water_height) : (ext[0].getF32ptr()[2] > water_height))
             {
                 continue;
             }
-            // </FS:LO>
+        }
 
-            bool disable_cull = is_particle_or_hud_particle;
-            if (disable_cull && !sAlphaMdiCmds.empty())
-            {
-                flushAlphaMdi();
-            }
-            LLGLDisable cull(disable_cull ? GL_CULL_FACE : 0);
+        const bool is_particle_or_hud_particle =
+            group->getSpatialPartition()->mPartitionType == LLViewerRegion::PARTITION_PARTICLE ||
+            group->getSpatialPartition()->mPartitionType == LLViewerRegion::PARTITION_HUD_PARTICLE;
 
-            LLSpatialGroup::drawmap_elem_t& draw_info = rigged ? group->mDrawMap[LLRenderPass::PASS_ALPHA_RIGGED] : group->mDrawMap[LLRenderPass::PASS_ALPHA];
+        // <FS:LO> Dont suspend partical processing while particles are hidden, just skip over drawing them
+        if (!gPipeline.sRenderParticles && is_particle_or_hud_particle)
+        {
+            continue;
+        }
+        // </FS:LO>
 
-            bool cull_disabled_mat = false;
+        emissives.resize(0);
+        rigged_emissives.resize(0);
+        pbr_emissives.resize(0);
+        pbr_rigged_emissives.resize(0);
 
-            const auto k_end = draw_info.end();
-            for (LLSpatialGroup::drawmap_elem_t::iterator k = draw_info.begin(); k != k_end; ++k)
-            {
+        const bool disable_cull = is_particle_or_hud_particle;
+        if (disable_cull && !AlphaPassState::mdiCmds().empty())
+        {
+            flushAlphaMdi(state, rigged, alpha_mega_kind);
+        }
+        LLGLDisable cull(disable_cull ? GL_CULL_FACE : 0);
+
+        LLSpatialGroup::drawmap_elem_t& draw_info = rigged ? group->mDrawMap[LLRenderPass::PASS_ALPHA_RIGGED] : group->mDrawMap[LLRenderPass::PASS_ALPHA];
+        bool cull_disabled_mat = false;
+
+        const auto k_end = draw_info.end();
+        for (LLSpatialGroup::drawmap_elem_t::iterator k = draw_info.begin(); k != k_end; ++k)
+        {
 #if defined(_MSC_VER)
-                if (k + 2 < k_end)
+            if (k + 2 < k_end)
+            {
+                LLDrawInfo* pf = *(k + 2);
+                _mm_prefetch(reinterpret_cast<const char*>(pf), _MM_HINT_T0);
+                if (pf)
                 {
-                    LLDrawInfo* pf = *(k + 2);
-                    _mm_prefetch(reinterpret_cast<const char*>(pf), _MM_HINT_T0);
-                    if (pf)
-                    {
-                        _mm_prefetch(reinterpret_cast<const char*>(pf->mVertexBuffer.get()), _MM_HINT_T0);
-                    }
+                    _mm_prefetch(reinterpret_cast<const char*>(pf->mVertexBuffer.get()), _MM_HINT_T0);
                 }
+            }
 #endif
-                LLDrawInfo& params = **k;
-                if ((bool)params.mAvatar != rigged)
+            LLDrawInfo& params = **k;
+            if ((bool)params.mAvatar != rigged)
+            {
+                continue;
+            }
+
+            LL_PROFILE_ZONE_NAMED_CATEGORY_DRAWPOOL("ra - push batch");
+
+            LLMaterial* mat = nullptr;
+            LLGLTFMaterial* gltf_mat = params.mGLTFMaterial;
+
+            // Fast path: order-preserving Bindless MDI for non-GLTF Mega-Arena alpha faces
+            if (use_alpha_mdi && !disable_cull && gltf_mat == nullptr
+                && (!rigged || params.mModelMatrix == nullptr)
+                && params.mTextureMatrix == nullptr
+                && params.mTextureList.size() <= 1
+                && (!rigged || params.mSkinInfo != nullptr)
+                && (params.mBlendFuncSrc == LLRender::BF_SOURCE_ALPHA || params.mBlendFuncDst == LLRender::BF_SOURCE_ALPHA)
+                && tryAccumulateAlphaMdi(state, params, rigged, alpha_mega_kind, cull_disabled_mat, emissives, rigged_emissives))
+            {
+                continue;
+            }
+
+            if (!AlphaPassState::mdiCmds().empty())
+            {
+                flushAlphaMdi(state, rigged, alpha_mega_kind);
+            }
+
+            if (params.mModelMatrix != gGLLastMatrix)
+            {
+                LLRenderPass::applyModelMatrix(params);
+            }
+
+            const bool want_disable_cull = (gltf_mat && gltf_mat->mDoubleSided);
+            if (!disable_cull && want_disable_cull != cull_disabled_mat)
+            {
+                if (want_disable_cull) glDisable(GL_CULL_FACE);
+                else glEnable(GL_CULL_FACE);
+                cull_disabled_mat = want_disable_cull;
+            }
+
+            bindAlphaFaceShaderAndUniforms(state, params, mat, initialized_lighting, light_enabled);
+
+            if (params.mAvatar && !uploadMatrixPalette(params.mAvatar, params.mSkinInfo, state.lastAvatar, state.lastMeshId, state.lastAvatarShader, state.skipLastSkin))
+            {
+                continue;
+            }
+
+            if (!mat && !gltf_mat && (current_shader == simple_shader || current_shader == simple_shader->mRiggedVariant))
+            {
+                if (!state.flat_maps_bound)
                 {
-                    continue;
+                    current_shader->bindTexture(LLShaderMgr::BUMP_MAP, LLViewerFetchedTexture::sFlatNormalImagep);
+                    current_shader->bindTexture(LLShaderMgr::SPECULAR_MAP, LLViewerFetchedTexture::sWhiteImagep);
+                    state.flat_maps_bound = true;
                 }
+            }
+            else if (mat)
+            {
+                state.flat_maps_bound = false;
+            }
 
-                LL_PROFILE_ZONE_NAMED_CATEGORY_DRAWPOOL("ra - push batch");
+            bool tex_setup = TexSetup(&params, (mat != nullptr));
 
-                LLMaterial* mat = NULL;
-                LLGLTFMaterial *gltf_mat = params.mGLTFMaterial;
+            if (params.mBlendFuncSrc != state.last_blend_src || params.mBlendFuncDst != state.last_blend_dst)
+            {
+                gGL.blendFunc((LLRender::eBlendFactor)params.mBlendFuncSrc, (LLRender::eBlendFactor)params.mBlendFuncDst, mAlphaSFactor, mAlphaDFactor);
+                state.last_blend_src = params.mBlendFuncSrc;
+                state.last_blend_dst = params.mBlendFuncDst;
+            }
 
-                // Fast path: order-preserving Bindless MDI for non-GLTF Mega-Arena alpha faces
-                if (use_alpha_mdi && !disable_cull && gltf_mat == nullptr
-                    && (!rigged || params.mModelMatrix == nullptr)
-                    && params.mTextureMatrix == nullptr
-                    && params.mTextureList.size() <= 1
-                    && (!rigged || params.mSkinInfo != nullptr)
-                    && (params.mBlendFuncSrc == LLRender::BF_SOURCE_ALPHA || params.mBlendFuncDst == LLRender::BF_SOURCE_ALPHA))
+            bool reset_minimum_alpha = false;
+            if (!LLPipeline::sImpostorRender &&
+                params.mBlendFuncDst != LLRender::BF_SOURCE_ALPHA &&
+                params.mBlendFuncSrc != LLRender::BF_SOURCE_ALPHA)
+            {
+                current_shader->setMinimumAlpha(0.f);
+                reset_minimum_alpha = true;
+            }
+
+            LLVertexBuffer* vb = params.mVertexBuffer.get();
+            if (vb != state.last_vb)
+            {
+                vb->setBuffer();
+                state.last_vb = vb;
+            }
+            vb->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
+            stop_glerror();
+
+            if (reset_minimum_alpha)
+            {
+                current_shader->setMinimumAlpha(MINIMUM_ALPHA);
+            }
+
+            if (getType() != LLDrawPool::POOL_ALPHA_PRE_WATER &&
+                params.mVertexBuffer->hasDataType(LLVertexBuffer::TYPE_EMISSIVE))
+            {
+                if (params.mAvatar != nullptr)
                 {
-                    LLVertexBuffer* vb = params.mVertexBuffer.get();
-                    if (vb && (rigged ? vb->isMegaArena() : vb->isStaticMegaArena()))
-                    {
-                        mat = params.mMaterial;
-                        LLGLSLShader* mdi_target = nullptr;
-                        if (mat)
-                        {
-                            llassert(params.mShaderMask < LLMaterial::SHADER_COUNT);
-                            mdi_target = &(gDeferredMaterialProgram[params.mShaderMask]);
-                        }
-                        else if (!params.mFullbright)
-                        {
-                            mdi_target = simple_shader;
-                        }
-                        else
-                        {
-                            mdi_target = fullbright_shader;
-                        }
-                        if (rigged && mdi_target)
-                        {
-                            mdi_target = mdi_target->mRiggedVariant;
-                        }
-
-                        if (mdi_target && mdi_target->mHasRiggedBindless)
-                        {
-                            auto resolveBindless = [](LLTexture* t) -> U64 {
-                                if (!t) return 0ull;
-                                LLImageGL* gl_t = t->getGLTexture();
-                                if (gl_t && gl_t->getTexName() != 0 && gl_t->getTarget() == LLTexUnit::TT_TEXTURE)
-                                {
-                                    t->setActive();
-                                    const U32 prev_tex0 = gGL.getTexUnit(0)->getCurrTexture();
-                                    const U64 handle = gl_t->getBindlessHandle();
-                                    if (gGL.getTexUnit(0)->getCurrTexture() != prev_tex0)
-                                    {
-                                        // getBindlessHandle() bound unit 0 to flush dirty sampler params
-                                        sAlphaLastDiffuseShader = nullptr;
-                                    }
-                                    return handle;
-                                }
-                                return 0ull;
-                            };
-
-                            LLTexture* dtex = params.mTexture.get();
-                            if (!dtex) dtex = LLViewerFetchedTexture::sWhiteImagep.get();
-                            const U64 dh = resolveBindless(dtex);
-                            const U64 nh = (mat && params.mNormalMap) ? resolveBindless(params.mNormalMap.get()) : 0ull;
-                            const U64 sh = (mat && params.mSpecularMap) ? resolveBindless(params.mSpecularMap.get()) : 0ull;
-                            const bool handles_ok = (dh != 0ull)
-                                && (!mat || !params.mNormalMap || nh != 0ull)
-                                && (!mat || !params.mSpecularMap || sh != 0ull);
-
-                            if (handles_ok)
-                            {
-                                bool skin_ok = true;
-                                U32 base_inst = 0u;
-                                if (rigged)
-                                {
-                                    if (LLVertexBuffer::isRiggedPreSkinActive())
-                                    {
-                                        skin_ok = vb->isPreSkinnedThisFrame(gFrameCount);
-                                        base_inst = 0xFFFFFFFFu;
-                                    }
-                                    else
-                                    {
-                                        if (params.mAvatar != mdiLastAvatar || params.mSkinInfo->mHash != mdiLastMeshId)
-                                        {
-                                            const LLVOAvatar::MatrixPaletteCache& mpc = params.mAvatar->updateSkinInfoMatrixPalette(params.mSkinInfo);
-                                            mdiLastAvatar = params.mAvatar;
-                                            mdiLastMeshId = params.mSkinInfo->mHash;
-                                            mdiLastValid = (mpc.mJointCount > 0 && mpc.mUboOffset != 0xFFFFFFFFu);
-                                            mdiLastBaseInst = mdiLastValid ? LLVOAvatar::getBoneBaseInstance(mpc) : 0u;
-                                        }
-                                        skin_ok = mdiLastValid;
-                                        base_inst = mdiLastBaseInst;
-                                    }
-                                }
-                                if (skin_ok)
-                                {
-                                    if (cull_disabled_mat)
-                                    {
-                                        flushAlphaMdi();
-                                        glEnable(GL_CULL_FACE);
-                                        cull_disabled_mat = false;
-                                    }
-                                    const LLMatrix4* mdi_model_mat = rigged ? nullptr : params.mModelMatrix;
-                                    if (!sAlphaMdiCmds.empty()
-                                        && (mdi_target != alphaMdiShader
-                                            || mdi_model_mat != alphaMdiModelMat
-                                            || params.mBlendFuncSrc != alphaMdiBlendSrc
-                                            || params.mBlendFuncDst != alphaMdiBlendDst))
-                                    {
-                                        flushAlphaMdi();
-                                    }
-                                    if (sAlphaMdiCmds.empty())
-                                    {
-                                        alphaMdiShader = mdi_target;
-                                        alphaMdiModelMat = mdi_model_mat;
-                                        alphaMdiFullbright = (!mat && params.mFullbright);
-                                        alphaMdiBlendSrc = params.mBlendFuncSrc;
-                                        alphaMdiBlendDst = params.mBlendFuncDst;
-                                    }
-                                    if (vb->isMapped())
-                                    {
-                                        vb->unmapBuffer();
-                                    }
-                                    const U32 first_idx = vb->getMegaFirstIndex() + params.mOffset;
-                                    const S32 base_vert = vb->getMegaBaseVertex();
-                                    const U32 dlo = static_cast<U32>(dh & 0xFFFFFFFFull);
-                                    const U32 dhi = static_cast<U32>(dh >> 32);
-                                    const U32 nlo = static_cast<U32>(nh & 0xFFFFFFFFull);
-                                    const U32 nhi = static_cast<U32>(nh >> 32);
-                                    const U32 slo = static_cast<U32>(sh & 0xFFFFFFFFull);
-                                    const U32 shi = static_cast<U32>(sh >> 32);
-                                    const LLVector4 sc = mat ? params.mSpecColor : LLVector4(1.f, 1.f, 1.f, 1.f);
-                                    const F32 env_i = mat ? params.mEnvIntensity : 0.f;
-                                    const F32 bright = mat ? (params.mFullbright ? 1.f : 0.f) : 1.f;
-
-                                    bool merged = false;
-                                    if (!sAlphaMdiCmds.empty())
-                                    {
-                                        auto& pc = sAlphaMdiCmds.back();
-                                        const auto& pd = sAlphaMdiData.back();
-                                        if (pc.baseVertex == base_vert
-                                            && pc.baseInstance == base_inst
-                                            && pc.firstIndex + pc.count == first_idx
-                                            && pd.diffuseLo == dlo && pd.diffuseHi == dhi
-                                            && pd.normLo == nlo && pd.normHi == nhi
-                                            && pd.specLo == slo && pd.specHi == shi
-                                            && pd.specColor[0] == sc.mV[0] && pd.specColor[1] == sc.mV[1]
-                                            && pd.specColor[2] == sc.mV[2] && pd.specColor[3] == sc.mV[3]
-                                            && pd.params[1] == env_i && pd.params[2] == bright)
-                                        {
-                                            pc.count += params.mCount;
-                                            merged = true;
-                                        }
-                                    }
-                                    if (!merged)
-                                    {
-                                        sAlphaMdiCmds.push_back({ params.mCount, 1u, first_idx, base_vert, base_inst });
-                                        LLVertexBuffer::RiggedDrawData dd{};
-                                        dd.diffuseLo = dlo; dd.diffuseHi = dhi;
-                                        dd.normLo = nlo;    dd.normHi = nhi;
-                                        dd.specLo = slo;    dd.specHi = shi;
-                                        dd.specColor[0] = sc.mV[0];
-                                        dd.specColor[1] = sc.mV[1];
-                                        dd.specColor[2] = sc.mV[2];
-                                        dd.specColor[3] = sc.mV[3];
-                                        dd.params[0] = MINIMUM_ALPHA;
-                                        dd.params[1] = env_i;
-                                        dd.params[2] = bright;
-                                        sAlphaMdiData.push_back(dd);
-                                    }
-
-                                    if (getType() != LLDrawPool::POOL_ALPHA_PRE_WATER
-                                        && vb->hasDataType(LLVertexBuffer::TYPE_EMISSIVE))
-                                    {
-                                        if (rigged) rigged_emissives.push_back(&params);
-                                        else emissives.push_back(&params);
-                                    }
-                                    continue;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (!sAlphaMdiCmds.empty())
-                {
-                    flushAlphaMdi();
-                }
-
-                if (params.mModelMatrix != gGLLastMatrix)
-                {
-                    LLRenderPass::applyModelMatrix(params);
-                }
-
-                const bool want_disable_cull = (gltf_mat && gltf_mat->mDoubleSided);
-                if (!disable_cull && want_disable_cull != cull_disabled_mat)
-                {
-                    if (want_disable_cull) glDisable(GL_CULL_FACE);
-                    else glEnable(GL_CULL_FACE);
-                    cull_disabled_mat = want_disable_cull;
-                }
-
-                if (gltf_mat && gltf_mat->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_BLEND)
-                {
-                    target_shader = pbr_shader;
-                    if (params.mAvatar != nullptr)
-                    {
-                        target_shader = target_shader->mRiggedVariant;
-                    }
-
-                    // shader must be bound before LLGLTFMaterial::bind
-                    if (current_shader != target_shader)
-                    {
-                        gPipeline.bindDeferredShaderAlphaPass(*target_shader);
-                        last_uniform_shader = nullptr;
-                        flat_maps_bound = false;
-                        last_vb = nullptr;
-                    }
-
-                    params.mGLTFMaterial->bind(params.mTexture);
+                    (params.mGLTFMaterial.isNull() ? rigged_emissives : pbr_rigged_emissives).push_back(&params);
                 }
                 else
                 {
-                    mat = LLPipeline::sRenderingHUDs ? nullptr : params.mMaterial;
-
-                    if (params.mFullbright)
-                    {
-                        // Turn off lighting if it hasn't already been so.
-                        if (light_enabled || !initialized_lighting)
-                        {
-                            initialized_lighting = true;
-                            target_shader = fullbright_shader;
-
-                            light_enabled = false;
-                        }
-                    }
-                    // Turn on lighting if it isn't already.
-                    else if (!light_enabled || !initialized_lighting)
-                    {
-                        initialized_lighting = true;
-                        target_shader = simple_shader;
-                        light_enabled = true;
-                    }
-
-                    if (LLPipeline::sRenderingHUDs)
-                    {
-                        target_shader = fullbright_shader;
-                    }
-                    else if (mat)
-                    {
-                        U32 mask = params.mShaderMask;
-
-                        llassert(mask < LLMaterial::SHADER_COUNT);
-                        target_shader = &(gDeferredMaterialProgram[mask]);
-                    }
-                    else if (!params.mFullbright)
-                    {
-                        target_shader = simple_shader;
-                    }
-                    else
-                    {
-                        target_shader = fullbright_shader;
-                    }
-
-                    if (params.mAvatar != nullptr)
-                    {
-                        llassert(target_shader->mRiggedVariant != nullptr);
-                        target_shader = target_shader->mRiggedVariant;
-                    }
-
-                    if (current_shader != target_shader)
-                    {// If we need shaders, and we're not ALREADY using the proper shader, then bind it
-                    // (this way we won't rebind shaders unnecessarily).
-                        gPipeline.bindDeferredShaderAlphaPass(*target_shader);
-                        last_uniform_shader = nullptr;
-                        flat_maps_bound = false;
-                        last_vb = nullptr;
-
-                        if (params.mFullbright)
-                        { // make sure the bind the exposure map for fullbright shaders so they can cancel out exposure
-                            S32 channel = target_shader->enableTexture(LLShaderMgr::EXPOSURE_MAP);
-                            if (channel > -1 && gGL.getTexUnit(channel)->getCurrTexture() != gPipeline.mExposureMap.getTexture())
-                            {
-                                gGL.getTexUnit(channel)->bind(&gPipeline.mExposureMap);
-                            }
-                        }
-                    }
-
-                    LLVector4 spec_color(1, 1, 1, 1);
-                    F32 env_intensity = 0.0f;
-                    F32 brightness = 1.0f;
-
-                    // We have a material.  Supply the appropriate data here.
-                    if (mat)
-                    {
-                        spec_color = params.mSpecColor;
-                        env_intensity = params.mEnvIntensity;
-                        brightness = params.mFullbright ? 1.f : 0.f;
-                    }
-
-                    if (current_shader)
-                    {
-                        if (current_shader != last_uniform_shader)
-                        {
-                            current_shader->uniform4f(LLShaderMgr::SPECULAR_COLOR, spec_color.mV[VRED], spec_color.mV[VGREEN], spec_color.mV[VBLUE], spec_color.mV[VALPHA]);
-                            current_shader->uniform1f(LLShaderMgr::ENVIRONMENT_INTENSITY, env_intensity);
-                            current_shader->uniform1f(LLShaderMgr::EMISSIVE_BRIGHTNESS, brightness);
-                            last_uniform_shader = current_shader;
-                            last_spec_color = spec_color;
-                            last_env_intensity = env_intensity;
-                            last_brightness = brightness;
-                        }
-                        else
-                        {
-                            if (spec_color != last_spec_color)
-                            {
-                                current_shader->uniform4f(LLShaderMgr::SPECULAR_COLOR, spec_color.mV[VRED], spec_color.mV[VGREEN], spec_color.mV[VBLUE], spec_color.mV[VALPHA]);
-                                last_spec_color = spec_color;
-                            }
-                            if (env_intensity != last_env_intensity)
-                            {
-                                current_shader->uniform1f(LLShaderMgr::ENVIRONMENT_INTENSITY, env_intensity);
-                                last_env_intensity = env_intensity;
-                            }
-                            if (brightness != last_brightness)
-                            {
-                                current_shader->uniform1f(LLShaderMgr::EMISSIVE_BRIGHTNESS, brightness);
-                                last_brightness = brightness;
-                            }
-                        }
-                    }
-                }
-
-                if (params.mAvatar && !uploadMatrixPalette(params.mAvatar, params.mSkinInfo, lastAvatar, lastMeshId, lastAvatarShader, skipLastSkin))
-                {
-                    continue;
-                }
-
-                if (!mat && !gltf_mat && (current_shader == simple_shader || current_shader == simple_shader->mRiggedVariant))
-                {
-                    if (!flat_maps_bound)
-                    {
-                        current_shader->bindTexture(LLShaderMgr::BUMP_MAP, LLViewerFetchedTexture::sFlatNormalImagep);
-                        current_shader->bindTexture(LLShaderMgr::SPECULAR_MAP, LLViewerFetchedTexture::sWhiteImagep);
-                        flat_maps_bound = true;
-                    }
-                }
-                else if (mat)
-                {
-                    flat_maps_bound = false;
-                }
-
-                bool tex_setup = TexSetup(&params, (mat != nullptr));
-
-                {
-                    if (params.mBlendFuncSrc != last_blend_src || params.mBlendFuncDst != last_blend_dst)
-                    {
-                        gGL.blendFunc((LLRender::eBlendFactor) params.mBlendFuncSrc, (LLRender::eBlendFactor) params.mBlendFuncDst, mAlphaSFactor, mAlphaDFactor);
-                        last_blend_src = params.mBlendFuncSrc;
-                        last_blend_dst = params.mBlendFuncDst;
-                    }
-
-                    bool reset_minimum_alpha = false;
-                    if (!LLPipeline::sImpostorRender &&
-                        params.mBlendFuncDst != LLRender::BF_SOURCE_ALPHA &&
-                        params.mBlendFuncSrc != LLRender::BF_SOURCE_ALPHA)
-                    { // this draw call has a custom blend function that may require rendering of "invisible" fragments
-                        current_shader->setMinimumAlpha(0.f);
-                        reset_minimum_alpha = true;
-                    }
-
-                    LLVertexBuffer* vb = params.mVertexBuffer.get();
-                    if (vb != last_vb)
-                    {
-                        vb->setBuffer();
-                        last_vb = vb;
-                    }
-                    vb->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
-                    stop_glerror();
-
-                    if (reset_minimum_alpha)
-                    {
-                        current_shader->setMinimumAlpha(MINIMUM_ALPHA);
-                    }
-                }
-
-                // If this alpha mesh has glow, then draw it a second time to add the destination-alpha (=glow).  Interleaving these state-changing calls is expensive, but glow must be drawn Z-sorted with alpha.
-                if (getType() != LLDrawPool::POOL_ALPHA_PRE_WATER &&
-                    params.mVertexBuffer->hasDataType(LLVertexBuffer::TYPE_EMISSIVE))
-                {
-                    if (params.mAvatar != nullptr)
-                    {
-                        if (params.mGLTFMaterial.isNull())
-                        {
-                            rigged_emissives.push_back(&params);
-                        }
-                        else
-                        {
-                            pbr_rigged_emissives.push_back(&params);
-                        }
-                    }
-                    else
-                    {
-                        if (params.mGLTFMaterial.isNull())
-                        {
-                            emissives.push_back(&params);
-                        }
-                        else
-                        {
-                            pbr_emissives.push_back(&params);
-                        }
-                    }
-                }
-
-                if (tex_setup)
-                {
-                    gGL.getTexUnit(0)->activate();
-                    gGL.matrixMode(LLRender::MM_TEXTURE);
-                    gGL.loadIdentity();
-                    gGL.matrixMode(LLRender::MM_MODELVIEW);
+                    (params.mGLTFMaterial.isNull() ? emissives : pbr_emissives).push_back(&params);
                 }
             }
-            if (cull_disabled_mat)
+
+            if (tex_setup)
             {
-                glEnable(GL_CULL_FACE);
-                cull_disabled_mat = false;
+                gGL.getTexUnit(0)->activate();
+                gGL.matrixMode(LLRender::MM_TEXTURE);
+                gGL.loadIdentity();
+                gGL.matrixMode(LLRender::MM_MODELVIEW);
             }
+        }
 
-            // render emissive faces into alpha channel for bloom effects
-            if (!depth_only && (!emissives.empty() || !pbr_emissives.empty() || !rigged_emissives.empty() || !pbr_rigged_emissives.empty()))
-            {
-                if (!sAlphaMdiCmds.empty())
-                {
-                    flushAlphaMdi();
-                }
-                gPipeline.enableLightsDynamic();
+        if (cull_disabled_mat)
+        {
+            glEnable(GL_CULL_FACE);
+        }
 
-                // install glow-accumulating blend mode
-                // don't touch color, add to alpha (glow)
-                gGL.blendFunc(LLRender::BF_ZERO, LLRender::BF_ONE, LLRender::BF_ONE, LLRender::BF_ONE);
-
-                bool rebind = false;
-                LLGLSLShader* lastShader = current_shader;
-                if (!emissives.empty())
-                {
-                    light_enabled = true;
-                    renderEmissives(emissives);
-                    rebind = true;
-                }
-
-                if (!pbr_emissives.empty())
-                {
-                    light_enabled = true;
-                    renderPbrEmissives(pbr_emissives);
-                    rebind = true;
-                }
-
-                if (!rigged_emissives.empty())
-                {
-                    light_enabled = true;
-                    renderRiggedEmissives(rigged_emissives);
-                    rebind = true;
-                }
-
-                if (!pbr_rigged_emissives.empty())
-                {
-                    light_enabled = true;
-                    renderRiggedPbrEmissives(pbr_rigged_emissives);
-                    rebind = true;
-                }
-
-                // restore our alpha blend mode
-                gGL.blendFunc(mColorSFactor, mColorDFactor, mAlphaSFactor, mAlphaDFactor);
-
-                if (lastShader && rebind)
-                {
-                    lastShader->bind();
-                }
-                last_blend_src = 0xFFFFFFFF;
-                last_blend_dst = 0xFFFFFFFF;
-                last_uniform_shader = nullptr;
-                flat_maps_bound = false;
-                last_vb = nullptr;
-            }
+        if (!depth_only && (!emissives.empty() || !pbr_emissives.empty() || !rigged_emissives.empty() || !pbr_rigged_emissives.empty()))
+        {
+            renderAlphaGroupEmissives(state, rigged, alpha_mega_kind, emissives, rigged_emissives, pbr_emissives, pbr_rigged_emissives, light_enabled);
         }
     }
 
-    if (!sAlphaMdiCmds.empty())
+    if (!AlphaPassState::mdiCmds().empty())
     {
-        flushAlphaMdi();
+        flushAlphaMdi(state, rigged, alpha_mega_kind);
     }
 
     gGL.setSceneBlendType(LLRender::BT_ALPHA);
-
     LLVertexBuffer::unbind();
 
     if (!light_enabled)

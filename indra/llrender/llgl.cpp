@@ -954,6 +954,7 @@ PFNGLPOLYGONOFFSETCLAMPPROC              glPolygonOffsetClamp = nullptr;
 
 // GL_ARB_bindless_texture
 PFNGLGETTEXTUREHANDLEARBPROC             glGetTextureHandleARB = nullptr;
+PFNGLGETTEXTURESAMPLERHANDLEARBPROC      glGetTextureSamplerHandleARB = nullptr;
 PFNGLMAKETEXTUREHANDLERESIDENTARBPROC    glMakeTextureHandleResidentARB = nullptr;
 PFNGLMAKETEXTUREHANDLENONRESIDENTARBPROC glMakeTextureHandleNonResidentARB = nullptr;
 PFNGLISTEXTUREHANDLERESIDENTARBPROC      glIsTextureHandleResidentARB = nullptr;
@@ -1242,37 +1243,6 @@ bool LLGLManager::initGL()
     // if hardware detection has all failed the this will correct for that
     // U32 old_vram = mVRAM;
     // mVRAM = 0;
-
-#if 0 //LL_WINDOWS <FS:Ansariel> Special handling down below
-    if (mHasAMDAssociations)
-    {
-        GLuint gl_gpus_count = wglGetGPUIDsAMD(0, 0);
-        if (gl_gpus_count > 0)
-        {
-            GLuint* ids = new GLuint[gl_gpus_count];
-            wglGetGPUIDsAMD(gl_gpus_count, ids);
-
-            GLuint mem_mb = 0;
-            for (U32 i = 0; i < gl_gpus_count; i++)
-            {
-                wglGetGPUInfoAMD(ids[i],
-                    WGL_GPU_RAM_AMD,
-                    GL_UNSIGNED_INT,
-                    sizeof(GLuint),
-                    &mem_mb);
-                if (mVRAM < mem_mb)
-                {
-                    // basically pick the best AMD and trust driver/OS to know to switch
-                    mVRAM = mem_mb;
-                }
-            }
-        }
-        if (mVRAM != 0)
-        {
-            LL_INFOS("RenderInit") << "VRAM Detected (AMDAssociations):" << mVRAM << LL_ENDL;
-        }
-    } else
-#endif
 
 #if LL_LINUX && LL_X11 && !LL_MESA_HEADLESS
     if(mHasGLXMESAQueryRenderer && mVRAM == 0)
@@ -2358,6 +2328,7 @@ void LLGLManager::initExtensions()
     if (mGLExtensions.contains("GL_ARB_bindless_texture"))
     {
         glGetTextureHandleARB = (PFNGLGETTEXTUREHANDLEARBPROC)LL_GET_PROC_ADDRESS("glGetTextureHandleARB");
+        glGetTextureSamplerHandleARB = (PFNGLGETTEXTURESAMPLERHANDLEARBPROC)LL_GET_PROC_ADDRESS("glGetTextureSamplerHandleARB");
         glMakeTextureHandleResidentARB = (PFNGLMAKETEXTUREHANDLERESIDENTARBPROC)LL_GET_PROC_ADDRESS("glMakeTextureHandleResidentARB");
         glMakeTextureHandleNonResidentARB = (PFNGLMAKETEXTUREHANDLENONRESIDENTARBPROC)LL_GET_PROC_ADDRESS("glMakeTextureHandleNonResidentARB");
         glIsTextureHandleResidentARB = (PFNGLISTEXTUREHANDLERESIDENTARBPROC)LL_GET_PROC_ADDRESS("glIsTextureHandleResidentARB");

@@ -27,6 +27,7 @@
 #include "linden_common.h"
 #include "llshadermgr.h"
 #include "llrender.h"
+#include "llvertexbuffer.h"
 #include "llfile.h"
 #include "lldir.h"
 #include "llsdutil.h"
@@ -43,7 +44,7 @@ using std::pair;
 using std::make_pair;
 using std::string;
 
-LLShaderMgr * LLShaderMgr::sInstance = NULL;
+LLShaderMgr * LLShaderMgr::sInstance = nullptr;
 
 LLShaderMgr::LLShaderMgr()
 {
@@ -57,7 +58,7 @@ LLShaderMgr::~LLShaderMgr()
 // static
 LLShaderMgr * LLShaderMgr::instance()
 {
-    if(NULL == sInstance)
+    if(nullptr == sInstance)
     {
         LL_ERRS("Shaders") << "LLShaderMgr should already have been instantiated by the application!" << LL_ENDL;
     }
@@ -67,7 +68,7 @@ LLShaderMgr * LLShaderMgr::instance()
 
 bool LLShaderMgr::attachShaderFeatures(LLGLSLShader * shader)
 {
-    llassert_always(shader != NULL);
+    llassert_always(shader != nullptr);
     LLShaderFeatures *features = & shader->mFeatures;
 
     if (features->attachNothing)
@@ -486,31 +487,13 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
 
 
     //read in from file
-    LLFILE* file = NULL;
+    LLFILE* file = nullptr;
 
     S32 try_gpu_class = shader_level;
     S32 gpu_class;
 
     std::string open_file_name;
 
-#if 0  // WIP -- try to come up with a way to fallback to an error shader without needing debug stubs all over the place in the shader tree
-    if (shader_level == -1)
-    {
-        // use "error" fallback
-        if (type == GL_VERTEX_SHADER)
-        {
-            open_file_name = gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS, "shaders/errorV.glsl");
-        }
-        else
-        {
-            llassert(type == GL_FRAGMENT_SHADER);  // type must be vertex or fragment shader
-            open_file_name = gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS, "shaders/errorF.glsl");
-        }
-
-        file = LLFile::fopen(open_file_name, LLFILE_MODE("r"));
-    }
-    else
-#endif
     {
         //find the most relevant file
         for (gpu_class = try_gpu_class; gpu_class > 0; gpu_class--)
@@ -544,7 +527,7 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
         }
     }
 
-    if (file == NULL)
+    if (file == nullptr)
     {
         if (gDirUtilp->fileExists(open_file_name))
         {
@@ -561,7 +544,7 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
     //or any shaders longer than 4096 lines... deal - DaveP
     GLchar buff[1024];
     GLchar *extra_code_text[1024];
-    GLchar *shader_code_text[4096 + LL_ARRAY_SIZE(extra_code_text)] = { NULL };
+    GLchar *shader_code_text[4096 + LL_ARRAY_SIZE(extra_code_text)] = { nullptr };
     GLuint extra_code_count = 0, shader_code_count = 0;
     BOOST_STATIC_ASSERT(LL_ARRAY_SIZE(extra_code_text) < LL_ARRAY_SIZE(shader_code_text));
 
@@ -681,9 +664,9 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
                 // Linked programs attach multiple GL_FRAGMENT_SHADER objects (e.g. mirrorClipF, srgbF,
                 // main shader), so defining a function in every object causes duplicate-symbol link errors.
                 bool needs_bindless_helper = false;
-                while (NULL != fgets((char *)buff, sizeof(buff), file))
+                while (nullptr != fgets((char *)buff, sizeof(buff), file))
                 {
-                    if (NULL != strstr((const char*)buff, "sampleBindless2D"))
+                    if (nullptr != strstr((const char*)buff, "sampleBindless2D"))
                     {
                         needs_bindless_helper = true;
                         break;
@@ -693,6 +676,23 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
 
                 if (needs_bindless_helper)
                 {
+                    // Single source of truth for RiggedDrawData SSBO layout (must match LLVertexBuffer::RiggedDrawData).
+                    static_assert(sizeof(LLVertexBuffer::RiggedDrawData) == 64, "RiggedDrawData layout mismatch with GLSL");
+                    extra_code_text[extra_code_count++] = strdup(
+                        "struct RiggedDrawData\n"
+                        "{\n"
+                        "    uvec2 diffuseHandle;\n"
+                        "    uvec2 normHandle;\n"
+                        "    uvec2 specHandle;\n"
+                        "    uvec2 pad0;\n"
+                        "    vec4  specColor;\n"
+                        "    vec4  params;\n"
+                        "};\n"
+                        "layout(std430, binding = 1) readonly buffer RiggedDrawDataSSBO\n"
+                        "{\n"
+                        "    RiggedDrawData draw_data[];\n"
+                        "};\n");
+
                     if (gGLManager.mHasShaderBallot)
                     {
                         // Warp-safe bindless sampling for MDI draws where small adjacent triangles from
@@ -840,15 +840,15 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
     bool touched = false;
 #endif
 
-    while(NULL != fgets((char *)buff, 1024, file)
+    while(nullptr != fgets((char *)buff, 1024, file)
           && shader_code_count < (LL_ARRAY_SIZE(shader_code_text) - LL_ARRAY_SIZE(extra_code_text)))
     {
         file_lines_count++;
 
-        bool extra_block_area_found = NULL != strstr((const char*)buff, "[EXTRA_CODE_HERE]");
+        bool extra_block_area_found = nullptr != strstr((const char*)buff, "[EXTRA_CODE_HERE]");
 
 #if TOUCH_SHADERS
-        if (NULL != strstr((const char*)buff, marker))
+        if (nullptr != strstr((const char*)buff, marker))
         {
             touched = true;
         }
@@ -943,7 +943,7 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
     if (ret)
     {
         LL_DEBUGS("ShaderLoading") << "glCreateShader done" << LL_ENDL;
-        glShaderSource(ret, shader_code_count, (const GLchar**)shader_code_text, NULL);
+        glShaderSource(ret, shader_code_count, (const GLchar**)shader_code_text, nullptr);
 
         error = glGetError();
         if (error != GL_NO_ERROR)

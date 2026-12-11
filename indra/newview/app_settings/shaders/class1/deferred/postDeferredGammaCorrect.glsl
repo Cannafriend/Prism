@@ -34,14 +34,7 @@ uniform vec2 screen_res;
 in vec2 vary_fragcoord;
 
 vec3 linear_to_srgb(vec3 cl);
-
-vec3 legacyGamma(vec3 color)
-{
-    vec3 c = 1. - clamp(color, vec3(0.), vec3(1.));
-    c = 1. - pow(c, vec3(gamma)); // s/b inverted already CPU-side
-
-    return c;
-}
+vec3 legacyGamma(vec3 color, float gamma_val);
 
 void main()
 {
@@ -50,7 +43,7 @@ void main()
     diff.rgb = linear_to_srgb(diff.rgb);
 
 #ifdef LEGACY_GAMMA
-    diff.rgb = legacyGamma(diff.rgb);
+    diff.rgb = legacyGamma(diff.rgb, gamma);
 #endif
 
     diff.rgb = clamp(diff.rgb, vec3(0.0), vec3(1.0));
