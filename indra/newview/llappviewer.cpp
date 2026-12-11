@@ -177,6 +177,7 @@
 #include <boost/regex.hpp>
 #include <boost/throw_exception.hpp>
 #include <chrono>
+#include <optional>
 
 #if LL_WINDOWS
 #   include <share.h> // For _SH_DENYWR in processMarkerFiles
@@ -378,7 +379,7 @@ LLSD gDebugInfo;
 
 U32 gFrameCount = 0;
 U32 gForegroundFrameCount = 0; // number of frames that app window was in foreground
-LLPumpIO* gServicePump = NULL;
+LLPumpIO* gServicePump = nullptr;
 
 U64MicrosecondsImplicit gFrameTime = 0;
 F32SecondsImplicit gFrameTimeSeconds = 0.f;
@@ -742,7 +743,7 @@ public:
             {
                 if (cache_dir.ends_with("_old"))
                 {
-                    std::string cef_cache_path = mCefCachePath + "\\" + cache_dir;
+                    std::string cef_cache_path = mCefCachePath + gDirUtilp->getDirDelimiter() + cache_dir;
                     gDirUtilp->deleteDirAndContents(cef_cache_path);
                 }
             }
@@ -770,11 +771,11 @@ bool LLAppViewer::sendURLToOtherInstance(const std::string& url)
 
 // Static members.
 // The single viewer app.
-LLAppViewer* LLAppViewer::sInstance = NULL;
-LLTextureCache* LLAppViewer::sTextureCache = NULL;
-LLImageDecodeThread* LLAppViewer::sImageDecodeThread = NULL;
-LLTextureFetch* LLAppViewer::sTextureFetch = NULL;
-LLPurgeDiskCacheThread* LLAppViewer::sPurgeDiskCacheThread = NULL;
+LLAppViewer* LLAppViewer::sInstance = nullptr;
+LLTextureCache* LLAppViewer::sTextureCache = nullptr;
+LLImageDecodeThread* LLAppViewer::sImageDecodeThread = nullptr;
+LLTextureFetch* LLAppViewer::sTextureFetch = nullptr;
+LLPurgeDiskCacheThread* LLAppViewer::sPurgeDiskCacheThread = nullptr;
 
 std::string getRuntime()
 {
@@ -796,18 +797,18 @@ LLAppViewer::LLAppViewer()
     mQuitRequested(false),
     mClosingFloaters(false),
     mLogoutRequestSent(false),
-    mMainloopTimeout(NULL),
+    mMainloopTimeout(nullptr),
     mAgentRegionLastAlive(false),
     mRandomizeFramerate(LLCachedControl<bool>(gSavedSettings,"Randomize Framerate", false)),
     mPeriodicSlowFrame(LLCachedControl<bool>(gSavedSettings,"Periodic Slow Frame", false)),
-    mFastTimerLogThread(NULL),
-    mCefCachePurgeThread(NULL), // <FS:TJ/> For CEF cache purging in a background thread
-    mSettingsLocationList(NULL),
+    mFastTimerLogThread(nullptr),
+    mCefCachePurgeThread(nullptr), // <FS:TJ/> For CEF cache purging in a background thread
+    mSettingsLocationList(nullptr),
     mIsFirstRun(false),
     mSaveSettingsOnExit(true),      // <FS:Zi> Backup Settings
     mPurgeTextures(false) // <FS:Ansariel> FIRE-13066
 {
-    if(NULL != sInstance)
+    if(nullptr != sInstance)
     {
         LL_ERRS() << "Oh no! An instance of LLAppViewer already exists! LLAppViewer is sort of like a singleton." << LL_ENDL;
     }
@@ -870,6 +871,7 @@ LLAppViewer::LLAppViewer()
 LLAppViewer::~LLAppViewer()
 {
     delete mSettingsLocationList;
+    mSettingsLocationList = nullptr;
 
     destroyMainloopTimeout();
 
@@ -886,73 +888,60 @@ public:
     }
 };
 
-
-bool LLAppViewer::init()
+namespace
 {
-    LL_PROFILE_ZONE_SCOPED;
-
-    setupErrorHandling(mSecondInstance);
-
-    nd::octree::debug::setOctreeLogFilename( gDirUtilp->getExpandedFilename(LL_PATH_LOGS, "octree.log" ) ); // <FS:ND/> Filename to log octree options to.
-    nd::etw::init(); // <FS:ND/> Init event tracing.
-
-
-    //
-    // Start of the application
-    //
-
-    // <FS:Ansariel> Move further down after translation system has been initialized
-    //LLTranslationBridge::ptr_t trans = std::make_shared<LLUITranslationBridge>();
-    //LLSettingsType::initClass(trans);
-    // </FS:Ansariel>
-
-    // initialize SSE options
-    LLVector4a::initClass();
-
-    //initialize particle index pool
-    LLVOPartGroup::initClass();
-
-
-
-    // set skin search path to default, will be overridden later
-    // this allows simple skinned file lookups to work
-// [SL:KB] - Patch: Viewer-Skins | Checked: 2012-12-26 (Catznip-3.4)
-    gDirUtilp->setSkinFolder("default", "", "en");
-// [/SL:KB]
-//  gDirUtilp->setSkinFolder("default", "en");
-
-//  initLoggingAndGetLastDuration();
-
-    //
-    // OK to write stuff to logs now, we've now crash reported if necessary
-    //
-
-// <FS>
-    // SJ/AO:  Reset Configuration here, if our marker file exists. Configuration needs to be reset before settings files
-    // are read in to avoid file locks.
-
-    mPurgeSettings = false;
-    const std::string clear_settings_filename = gDirUtilp->getExpandedFilename(LL_PATH_LOGS,"CLEAR");
-    if (LLFile::isfile(clear_settings_filename))
+    struct ScopedGLActive
     {
-        mPurgeSettings = true;
+        bool mPrevious;
+
+        ScopedGLActive() : mPrevious(gGLActive) { gGLActive = true; }
+        ~ScopedGLActive() { gGLActive = mPrevious; }
+
+        ScopedGLActive(const ScopedGLActive&) = delete;
+        ScopedGLActive& operator=(const ScopedGLActive&) = delete;
+    };
+
+    void cleanupOnEarlyAbort(LLAppViewer& app,
+                             SettingsFiles*& settings_location_list,
+                             bool remove_markers)
+    {
+        LLGridManager::deleteSingleton();
+        LLSingletonBase::deleteAll();
+        delete settings_location_list;
+        settings_location_list = nullptr;
+        if (remove_markers && !app.isSecondInstance())
+        {
+            // Stats and markers from previous session will likely be lost,
+            // since they were already processed during startup.
+            app.removeMarkerFiles();
+        }
+    }
+
+    void purgeSettingsIfRequested(bool& purge_settings)
+    {
+        // Reset configuration before settings files are read in to avoid file locks.
+        purge_settings = false;
+        const std::string clear_settings_filename = gDirUtilp->getExpandedFilename(LL_PATH_LOGS, "CLEAR");
+        if (!LLFile::isfile(clear_settings_filename))
+        {
+            return;
+        }
+
+        purge_settings = true;
         LL_INFOS() << "Purging configuration..." << LL_ENDL;
-        std::string delem = gDirUtilp->getDirDelimiter();
+        const std::string delem = gDirUtilp->getDirDelimiter();
 
-        LLFile::remove(gDirUtilp->getExpandedFilename(LL_PATH_LOGS,"CLEAR"));
+        LLFile::remove(clear_settings_filename);
 
-        //[ADD - Clear Usersettings : SJ] - Delete directories beams, beamsColors, windlight in usersettings
-        LLFile::remove(gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, "beams") );
-        LLFile::remove(gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, "beamsColors") );
-        LLFile::remove(gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, "windlight" + delem + "water") );
-        LLFile::remove(gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, "windlight" + delem + "days") );
-        LLFile::remove(gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, "windlight" + delem + "skies") );
-        LLFile::remove(gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, "windlight") );
+        // Delete directories beams, beamsColors, windlight in user settings
+        LLFile::remove(gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, "beams"));
+        LLFile::remove(gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, "beamsColors"));
+        LLFile::remove(gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, "windlight" + delem + "water"));
+        LLFile::remove(gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, "windlight" + delem + "days"));
+        LLFile::remove(gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, "windlight" + delem + "skies"));
+        LLFile::remove(gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, "windlight"));
 
-        // We don't delete the entire folder to avoid data loss of config files unrelated to the current binary. -AO
-        //gDirUtilp->deleteFilesInDir(user_dir, "*.*");
-
-        // Alphabetised
+        // Delete specific user settings files to avoid removing unrelated config files.
         LLFile::remove(gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, "account_settings_phoenix.xml"));
         LLFile::remove(gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, "agents.xml"));
         LLFile::remove(gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, "bin_conf.dat"));
@@ -966,334 +955,202 @@ bool LLAppViewer::init()
         LLFile::remove(gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, "releases.xml"));
         LLFile::remove(gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, CRASH_SETTINGS_FILE));
 
-        std::string user_dir = gDirUtilp->getExpandedFilename( LL_PATH_USER_SETTINGS , "", "");
+        const std::string user_dir = gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, "", "");
         gDirUtilp->deleteFilesInDir(user_dir, "feature*.txt");
         gDirUtilp->deleteFilesInDir(user_dir, "gpu*.txt");
         gDirUtilp->deleteFilesInDir(user_dir, "settings_*.xml");
 
         // Remove misc OS user app dirs
-        std::string base_dir = gDirUtilp->getOSUserAppDir() + delem;
+        const std::string base_dir = gDirUtilp->getOSUserAppDir();
+        const std::string base_dir_prefix = base_dir.ends_with(delem) ? base_dir : (base_dir + delem);
 
-        LLFile::remove(base_dir + "browser_profile");
-        LLFile::remove(base_dir + "data");
+        LLFile::remove(base_dir_prefix + "browser_profile");
+        LLFile::remove(base_dir_prefix + "data");
 
         // Delete per-user files below
         LLDirIterator dir_it(base_dir, "*");
         std::string dir_name;
         while (dir_it.next(dir_name))
         {
-            if (LLFile::isdir(base_dir + delem + dir_name))
+            if (dir_name == "." || dir_name == "..")
             {
-                std::string per_user_dir_glob = base_dir + delem + dir_name + delem;
+                continue;
+            }
 
-                LLFile::remove(per_user_dir_glob + "filters.xml");
-                LLFile::remove(per_user_dir_glob + "medialist.xml");
-                LLFile::remove(per_user_dir_glob + "plugin_cookies.xml");
-                LLFile::remove(per_user_dir_glob + "screen_last*.*");
-                LLFile::remove(per_user_dir_glob + "search_history.xml");
-                LLFile::remove(per_user_dir_glob + "settings_friends_groups.xml");
-                LLFile::remove(per_user_dir_glob + "settings_per_account.xml");
-                LLFile::remove(per_user_dir_glob + "teleport_history.xml");
-                LLFile::remove(per_user_dir_glob + "texture_list_last.xml");
-                LLFile::remove(per_user_dir_glob + "toolbars.xml");
-                LLFile::remove(per_user_dir_glob + "typed_locations.xml");
-                LLFile::remove(per_user_dir_glob + "url_history.xml");
-                LLFile::remove(per_user_dir_glob + "volume_settings.xml");
-                LLFile::remove(per_user_dir_glob + "browser_profile");
+            const std::string per_user_dir = base_dir_prefix + dir_name;
+            if (LLFile::isdir(per_user_dir))
+            {
+                const std::string per_user_dir_prefix = per_user_dir + delem;
+
+                LLFile::remove(per_user_dir_prefix + "filters.xml");
+                LLFile::remove(per_user_dir_prefix + "medialist.xml");
+                LLFile::remove(per_user_dir_prefix + "plugin_cookies.xml");
+                gDirUtilp->deleteFilesInDir(per_user_dir, "screen_last*.*");
+                LLFile::remove(per_user_dir_prefix + "search_history.xml");
+                LLFile::remove(per_user_dir_prefix + "settings_friends_groups.xml");
+                LLFile::remove(per_user_dir_prefix + "settings_per_account.xml");
+                LLFile::remove(per_user_dir_prefix + "teleport_history.xml");
+                LLFile::remove(per_user_dir_prefix + "texture_list_last.xml");
+                LLFile::remove(per_user_dir_prefix + "toolbars.xml");
+                LLFile::remove(per_user_dir_prefix + "typed_locations.xml");
+                LLFile::remove(per_user_dir_prefix + "url_history.xml");
+                LLFile::remove(per_user_dir_prefix + "volume_settings.xml");
+                LLFile::remove(per_user_dir_prefix + "browser_profile");
             }
         }
     }
-// </FS>
-    init_default_trans_args();
 
-    // inits from settings.xml and from strings.xml
-    if (!initConfiguration())
+    void initCoreServiceSettings(LLAppViewer& app)
     {
-        LL_WARNS("InitInfo") << "initConfiguration() failed." << LL_ENDL;
-        // quit immediately
-        return false;
-    }
+        LLCoros::instance().setStackSize(gSavedSettings.getS32("CoroutineStackSize"));
 
-    LL_INFOS("InitInfo") << "Configuration initialized." << LL_ENDL ;
-    //set the max heap size.
-    initMaxHeapSize() ;
-    LLCoros::instance().setStackSize(gSavedSettings.getS32("CoroutineStackSize"));
-
-    // Although initLoggingAndGetLastDuration() is the right place to mess with
-    // setFatalFunction(), we can't query gSavedSettings until after
-    // initConfiguration().
-    S32 rc(gSavedSettings.getS32("QAModeTermCode"));
-    if (rc >= 0)
-    {
-        // QAModeTermCode set, terminate with that rc on LL_ERRS. Use
-        // _exit() rather than exit() because normal cleanup depends too
-        // much on successful startup!
-        LLError::setFatalFunction([rc](const std::string&){ _exit(rc); });
-    }
-
-    // Initialize the non-LLCurl libcurl library.  Should be called
-    // before consumers (LLTextureFetch).
-    mAppCoreHttp.init();
-
-    LL_INFOS("InitInfo") << "LLCore::Http initialized." << LL_ENDL ;
-
-    LLMachineID::init();
-
-    if (gSavedSettings.getBOOL("QAModeMetrics"))
-    {
-        app_metrics_qa_mode = true;
-        app_metrics_interval = METRICS_INTERVAL_QA;
-    }
-    LLViewerAssetStatsFF::init();
-
-    initThreads();
-    LL_INFOS("InitInfo") << "Threads initialized." << LL_ENDL ;
-
-    // Initialize settings early so that the defaults for ignorable dialogs are
-    // picked up and then correctly re-saved after launching the updater (STORM-1268).
-    LLUI::settings_map_t settings_map;
-    settings_map["config"] = &gSavedSettings;
-    settings_map["ignores"] = &gWarningSettings;
-    settings_map["floater"] = &gSavedSettings; // *TODO: New settings file
-    settings_map["account"] = &gSavedPerAccountSettings;
-
-    // <FS:Ansariel> Optional legacy notification well
-    gSavedSettings.setBOOL("FSInternalLegacyNotificationWell", gSavedSettings.getBOOL("FSLegacyNotificationWell"));
-
-    LLUI::createInstance(settings_map,
-        LLUIImageList::getInstance(),
-        ui_audio_callback,
-        deferred_ui_audio_callback);
-
-    if (gSavedSettings.getBOOL("SpellCheck"))
-    {
-        std::list<std::string> dict_list;
-        std::string dict_setting = gSavedSettings.getString("SpellCheckDictionary");
-        boost::split(dict_list, dict_setting, boost::is_any_of(std::string(",")));
-        if (!dict_list.empty())
+        // Although initLoggingAndGetLastDuration() is the right place to mess with
+        // setFatalFunction(), we can't query gSavedSettings until after
+        // initConfiguration().
+        S32 rc(gSavedSettings.getS32("QAModeTermCode"));
+        if (rc >= 0)
         {
-            LLSpellChecker::setUseSpellCheck(dict_list.front());
-            dict_list.pop_front();
-            LLSpellChecker::instance().setSecondaryDictionaries(dict_list);
+            // QAModeTermCode set, terminate with that rc on LL_ERRS. Use
+            // _exit() rather than exit() because normal cleanup depends too
+            // much on successful startup!
+            LLError::setFatalFunction([rc](const std::string&) { _exit(rc); });
         }
+
+        // Initialize the non-LLCurl libcurl library. Should be called
+        // before consumers (LLTextureFetch).
+        app.getAppCoreHttp().init();
+
+        LL_INFOS("InitInfo") << "LLCore::Http initialized." << LL_ENDL;
+
+        LLMachineID::init();
+
+        if (gSavedSettings.getBOOL("QAModeMetrics"))
+        {
+            app_metrics_qa_mode = true;
+            app_metrics_interval = METRICS_INTERVAL_QA;
+        }
+        LLViewerAssetStatsFF::init();
     }
 
-    LL_INFOS("InitInfo") << "UI initialized." << LL_ENDL ;
+    void initUIAndSpellCheck()
+    {
+        // Initialize settings early so that the defaults for ignorable dialogs are
+        // picked up and then correctly re-saved after launching the updater (STORM-1268).
+        LLUI::settings_map_t settings_map;
+        settings_map["config"] = &gSavedSettings;
+        settings_map["ignores"] = &gWarningSettings;
+        settings_map["floater"] = &gSavedSettings; // *TODO: New settings file
+        settings_map["account"] = &gSavedPerAccountSettings;
 
-    // NOW LLUI::getLanguage() should work. gDirUtilp must know the language
-    // for this session ASAP so all the file-loading commands that follow,
-    // that use findSkinnedFilenames(), will include the localized files.
-// [SL:KB] - Patch: Viewer-Skins | Checked: 2012-12-26 (Catznip-3.4)
-    gDirUtilp->setSkinFolder(gDirUtilp->getSkinFolder(), gDirUtilp->getSkinThemeFolder(),LLUI::getLanguage());
-// [/SL:KB]
-//  gDirUtilp->setSkinFolder(gDirUtilp->getSkinFolder(), LLUI::getLanguage());
+        // <FS:Ansariel> Optional legacy notification well
+        gSavedSettings.setBOOL("FSInternalLegacyNotificationWell", gSavedSettings.getBOOL("FSLegacyNotificationWell"));
 
-    loadLocalizedSettingsComments();
+        LLUI::createInstance(settings_map,
+            LLUIImageList::getInstance(),
+            ui_audio_callback,
+            deferred_ui_audio_callback);
 
-    // Setup LLTrans after LLUI::initClass has been called.
-    initStrings();
+        if (gSavedSettings.getBOOL("SpellCheck"))
+        {
+            std::list<std::string> dict_list;
+            std::string dict_setting = gSavedSettings.getString("SpellCheckDictionary");
+            boost::split(dict_list, dict_setting, boost::is_any_of(std::string(",")));
+            if (!dict_list.empty())
+            {
+                LLSpellChecker::setUseSpellCheck(dict_list.front());
+                dict_list.pop_front();
+                LLSpellChecker::instance().setSecondaryDictionaries(dict_list);
+            }
+        }
 
-    // <FS:Ansariel> Moved down here translation system has been initialized
-    // initialize LLWearableType translation bridge.
-    // Will immediately use LLTranslationBridge to init LLWearableDictionary
-    LLTranslationBridge::ptr_t trans = std::make_shared<LLUITranslationBridge>();
-    LLWearableType::initParamSingleton(trans);
-    LLSettingsType::initParamSingleton(trans);
-    // </FS:Ansariel>
+        LL_INFOS("InitInfo") << "UI initialized." << LL_ENDL;
 
-    // Setup notifications after LLUI::initClass() has been called.
-    LLNotifications::instance();
-    LL_INFOS("InitInfo") << "Notifications initialized." << LL_ENDL ;
+        // NOW LLUI::getLanguage() should work. gDirUtilp must know the language
+        // for this session ASAP so all the file-loading commands that follow,
+        // that use findSkinnedFilenames(), will include the localized files.
+        gDirUtilp->setSkinFolder(gDirUtilp->getSkinFolder(), gDirUtilp->getSkinThemeFolder(), LLUI::getLanguage());
+    }
 
-    //////////////////////////////////////////////////////////////////////////////
-    //////////////////////////////////////////////////////////////////////////////
-    //////////////////////////////////////////////////////////////////////////////
-    //////////////////////////////////////////////////////////////////////////////
-    // *FIX: The following code isn't grouped into functions yet.
+    void initLocalizationAndUIHandlers(S32& num_sessions)
+    {
+        // Initialize LLWearableType and LLSettingsType translation bridges now
+        // that the translation system is ready.
+        LLTranslationBridge::ptr_t trans = std::make_shared<LLUITranslationBridge>();
+        LLWearableType::initParamSingleton(trans);
+        LLSettingsType::initParamSingleton(trans);
 
-    //
-    // Various introspection concerning the libs we're using - particularly
-    // the libs involved in getting to a full login screen.
-    //
-    LL_INFOS("InitInfo") << "J2C Engine is: " << LLImageJ2C::getEngineInfo() << LL_ENDL;
-    LL_INFOS("InitInfo") << "libcurl version is: " << LLCore::LLHttp::getCURLVersion() << LL_ENDL;
+        // Setup notifications after LLUI::initClass() has been called.
+        LLNotifications::instance();
+        LL_INFOS("InitInfo") << "Notifications initialized." << LL_ENDL;
 
-    /////////////////////////////////////////////////
-    // OS-specific login dialogs
-    /////////////////////////////////////////////////
+        // Introspection concerning the libs involved in getting to a full login screen.
+        LL_INFOS("InitInfo") << "J2C Engine is: " << LLImageJ2C::getEngineInfo() << LL_ENDL;
+        LL_INFOS("InitInfo") << "libcurl version is: " << LLCore::LLHttp::getCURLVersion() << LL_ENDL;
 
-    //test_cached_control();
+        // track number of times that app has run
+        num_sessions = gSavedSettings.getS32("NumSessions");
+        num_sessions++;
+        gSavedSettings.setS32("NumSessions", num_sessions);
 
-    // track number of times that app has run
-    mNumSessions = gSavedSettings.getS32("NumSessions");
-    mNumSessions++;
-    gSavedSettings.setS32("NumSessions", mNumSessions);
+        // LLKeyboard relies on LLUI to know what some accelerator keys are called.
+        LLKeyboard::setStringTranslatorFunc(LLTrans::getKeyboardString);
 
-    // LLKeyboard relies on LLUI to know what some accelerator keys are called.
-    LLKeyboard::setStringTranslatorFunc( LLTrans::getKeyboardString );
+        // Provide the text fields with callbacks for opening Urls
+        LLUrlAction::setOpenURLCallback(boost::bind(&LLWeb::loadURL, _1, LLStringUtil::null, LLStringUtil::null));
+        LLUrlAction::setOpenURLInternalCallback(boost::bind(&LLWeb::loadURLInternal, _1, LLStringUtil::null, LLStringUtil::null, false));
+        LLUrlAction::setOpenURLExternalCallback(boost::bind(&LLWeb::loadURLExternal, _1, true, LLStringUtil::null));
+        LLUrlAction::setExecuteSLURLCallback(&LLURLDispatcher::dispatchFromTextEditor);
 
-    // Provide the text fields with callbacks for opening Urls
-    LLUrlAction::setOpenURLCallback(boost::bind(&LLWeb::loadURL, _1, LLStringUtil::null, LLStringUtil::null));
-    LLUrlAction::setOpenURLInternalCallback(boost::bind(&LLWeb::loadURLInternal, _1, LLStringUtil::null, LLStringUtil::null, false));
-    LLUrlAction::setOpenURLExternalCallback(boost::bind(&LLWeb::loadURLExternal, _1, true, LLStringUtil::null));
-    LLUrlAction::setExecuteSLURLCallback(&LLURLDispatcher::dispatchFromTextEditor);
+        // Let code in llui access the viewer help floater
+        LLUI::getInstance()->mHelpImpl = LLViewerHelp::getInstance();
 
-    // Let code in llui access the viewer help floater
-    LLUI::getInstance()->mHelpImpl = LLViewerHelp::getInstance();
+        LL_INFOS("InitInfo") << "UI initialization is done." << LL_ENDL;
 
-    LL_INFOS("InitInfo") << "UI initialization is done." << LL_ENDL ;
+        // Load translations for tooltips
+        LLFloater::initClass();
+        LLUrlFloaterDispatchHandler::registerInDispatcher();
 
-    // Load translations for tooltips
-    LLFloater::initClass();
-    LLUrlFloaterDispatchHandler::registerInDispatcher();
+        LLToolMgr::getInstance(); // Initialize tool manager if not already instantiated
 
-    /////////////////////////////////////////////////
+        // Construct singleton early to avoid deadlock when texture decode thread triggers creation.
+        FSAssetBlacklist::getInstance();
 
-    LLToolMgr::getInstance(); // Initialize tool manager if not already instantiated
+        LLViewerFloaterReg::registerFloaters();
+    }
 
-    // <FS:ND/> Contruct singleton early.
-    // Otherwise it will get constructed inside the texture decode thread and this will lead to deadlocks:
-    // - Let "Thread I" be the image decode threat that causes the creation of FSAssetBlack.
-    // - Thread I holds a lock to a mutex the mainthread is sleeping on.
-    // - Thread I will defer the singleton creation to the mainthread, which will cause Thread I to sleep on a mutex till the mainthread is done creating the object.
-    // - The mainthread can never wake up and create the object due do it sleeping on something Tread I must release.
-    // - Thread I can never wake up and release the mutex as the mainthread can never wake up and wake thread I again.
-    FSAssetBlacklist::getInstance();
+    void initPlatformSettingsAndMimeTypes()
+    {
+        LLGroupMgr::parseRoleActions("role_actions.xml");
 
-    LLViewerFloaterReg::registerFloaters();
+        LLAgent::parseTeleportMessages("teleport_strings.xml");
 
-    /////////////////////////////////////////////////
-    //
-    // Load settings files
-    //
-    //
-    LLGroupMgr::parseRoleActions("role_actions.xml");
-
-    LLAgent::parseTeleportMessages("teleport_strings.xml");
-
-    // load MIME type -> media impl mappings
-    std::string mime_types_name;
+        // load MIME type -> media impl mappings
+        std::string mime_types_name;
 #if LL_DARWIN
-    mime_types_name = "mime_types_mac.xml";
+        mime_types_name = "mime_types_mac.xml";
 #elif LL_LINUX
-    mime_types_name = "mime_types_linux.xml";
+        mime_types_name = "mime_types_linux.xml";
 #else
-    mime_types_name = "mime_types.xml";
+        mime_types_name = "mime_types.xml";
 #endif
-    LLMIMETypes::parseMIMETypes( mime_types_name );
+        LLMIMETypes::parseMIMETypes(mime_types_name);
 
-    // Copy settings to globals. *TODO: Remove or move to appropriage class initializers
-    settings_to_globals();
-    // Setup settings listeners
-    settings_setup_listeners();
-    // Modify settings based on system configuration and compile options
-    settings_modify();
+        // Copy settings to globals. *TODO: Remove or move to appropriate class initializers
+        settings_to_globals();
+        // Setup settings listeners
+        settings_setup_listeners();
+        // Modify settings based on system configuration and compile options
+        settings_modify();
+    }
 
-    // Find partition serial number (Windows) or hardware serial (Mac)
-    mSerialNumber = generateSerialNumber();
-
-    // do any necessary set-up for accepting incoming SLURLs from apps
-    initSLURLHandler();
-
-    if (!initHardwareTest())
+    void checkLegacyUnsupportedHardware()
     {
-        // Early out from user choice.
-        LL_WARNS("InitInfo") << "initHardwareTest() failed." << LL_ENDL;
-        // quit immediately
-        LL_PROFILER_FRAME_END;
-        LLSingletonBase::deleteAll();
-        cleanupConsole();
-        delete mSettingsLocationList;
-        if (!mSecondInstance)
+        if (!gSavedSettings.getBOOL("FSUseLegacyUnsupportedHardwareChecks")
+            || gSavedSettings.getBOOL("AlertedUnsupportedHardware"))
         {
-            // Stats from previous session will likely be lost, but this should
-            // be fine as this is likely first run for this version.
-            // Todo: Might be smarter to have an exit code for a cleaner shutdown
-            removeMarkerFiles();
+            return;
         }
-        return false;
-    }
-    LL_INFOS("InitInfo") << "Hardware test initialization done." << LL_ENDL ;
 
-    // Prepare for out-of-memory situations, during which we will crash on
-    // purpose and save a dump.
-#if LL_WINDOWS && LL_RELEASE_FOR_DOWNLOAD && LL_USE_SMARTHEAP
-    MemSetErrorHandler(first_mem_error_handler);
-#endif // LL_WINDOWS && LL_RELEASE_FOR_DOWNLOAD && LL_USE_SMARTHEAP
-
-    // *Note: this is where gViewerStats used to be created.
-
-    if (!initCache())
-    {
-        std::string msg = LLTrans::getString("MBUnableToAccessFile");
-        OSMessageBox(msg.c_str(), LLStringUtil::null, OSMB_OK);
-        LL_WARNS("InitInfo") << "Failed to init cache" << LL_ENDL;
-        // quit immediately
-        LL_PROFILER_FRAME_END;
-        return false;
-    }
-    LL_INFOS("InitInfo") << "Cache initialization is done." << LL_ENDL ;
-
-    // Initialize event recorder
-    LLViewerEventRecorder::createInstance();
-    LLWatchdog::createInstance();
-
-    //
-    // Initialize the window
-    //
-    gGLActive = true;
-    initWindow();
-    LL_INFOS("InitInfo") << "Window is initialized." << LL_ENDL ;
-    // <FS:Beq> allow detected hardware to be overridden.
-    gGLManager.mVRAMDetected = gGLManager.mVRAM;
-    LL_INFOS("AppInit") << "VRAM detected: " << gGLManager.mVRAMDetected << LL_ENDL;
-    overrideDetectedHardware(); 
-    // </FS:Beq> 
-
-
-    // writeSystemInfo can be called after window is initialized (gViewerWindow non-null)
-    writeSystemInfo();
-
-    // initWindow also initializes the Feature List, so now we can initialize this global.
-    LLCubeMap::sUseCubeMaps = LLFeatureManager::getInstance()->isFeatureAvailable("RenderCubeMap");
-
-    // call all self-registered classes
-    LLInitClassList::instance().fireCallbacks();
-
-    LLFolderViewItem::initClass(); // SJB: Needs to happen after initWindow(), not sure why but related to fonts
-
-    gGLManager.getGLInfo(gDebugInfo);
-    gGLManager.printGLInfoString();
-
-    // If we don't have the right GL requirements, exit.
-    // ? AG: It seems we never set mHasRequirements to false
-    if (!gGLManager.mHasRequirements)
-    {
-        // Already handled with a MBVideoDrvErr
-        LL_WARNS("InitInfo") << "gGLManager.mHasRequirements is false." << LL_ENDL;
-        // quit immediately
-        LL_PROFILER_FRAME_END;
-        return false;
-    }
-
-#if defined(LL_X86) || defined(LL_X86_64)
-    // Without SSE2 support we will crash almost immediately, warn here.
-    if (!gSysCPU.hasSSE2())
-    {
-        // can't use an alert here since we're exiting and
-        // all hell breaks lose.
-        std::string msg = LLNotifications::instance().getGlobalString("UnsupportedCPUSSE2");
-        OSMessageBox(msg.c_str(), LLStringUtil::null, OSMB_OK);
-        LL_WARNS("InitInfo") << "SSE2 is not supported" << LL_ENDL;
-        // quit immediately
-        LL_PROFILER_FRAME_END;
-        return false;
-    }
-#endif
-
-    // alert the user if they are using unsupported hardware
-    if (gSavedSettings.getBOOL("FSUseLegacyUnsupportedHardwareChecks") && !gSavedSettings.getBOOL("AlertedUnsupportedHardware"))
-    {
         bool unsupported = false;
         LLSD args;
         std::string minSpecs;
@@ -1340,211 +1197,307 @@ bool LLAppViewer::init()
                 || gSavedSettings.getBOOL("WarnUnsupportedHardware"))
             {
                 args["MINSPECS"] = minSpecs;
-                LLNotificationsUtil::add("UnsupportedHardware", args );
+                LLNotificationsUtil::add("UnsupportedHardware", args);
             }
         }
     }
 
-    // Obsolete? mExpectedGLVersion is always zero
-#if LL_WINDOWS
-    if (gGLManager.mGLVersion < LLFeatureManager::getInstance()->getExpectedGLVersion())
+    bool finalizeGraphicsAndValidateHardware()
     {
-        std::string url;
-        if (gGLManager.mIsIntel)
+        // initWindow also initializes the Feature List, so now we can initialize this global.
+        LLCubeMap::sUseCubeMaps = LLFeatureManager::getInstance()->isFeatureAvailable("RenderCubeMap");
+
+        // call all self-registered classes
+        LLInitClassList::instance().fireCallbacks();
+
+        LLFolderViewItem::initClass(); // SJB: Needs to happen after initWindow(), not sure why but related to fonts
+
+        gGLManager.getGLInfo(gDebugInfo);
+        gGLManager.printGLInfoString();
+
+        // If we don't have the right GL requirements, exit.
+        if (!gGLManager.mHasRequirements)
         {
-            url = LLTrans::getString("IntelDriverPage");
-        }
-        else if (gGLManager.mIsNVIDIA)
-        {
-            url = LLTrans::getString("NvidiaDriverPage");
-        }
-        else if (gGLManager.mIsAMD)
-        {
-            url = LLTrans::getString("AMDDriverPage");
+            // Already handled with a MBVideoDrvErr
+            LL_WARNS("InitInfo") << "gGLManager.mHasRequirements is false." << LL_ENDL;
+            return false;
         }
 
-        if (!url.empty())
+#if defined(LL_X86) || defined(LL_X86_64)
+        // Without SSE2 support we will crash almost immediately, warn here.
+        if (!gSysCPU.hasSSE2())
         {
-            LLNotificationsUtil::add("OldGPUDriver", LLSD().with("URL", url));
+            // can't use an alert here since we're exiting and
+            // all hell breaks lose.
+            std::string msg = LLNotifications::instance().getGlobalString("UnsupportedCPUSSE2");
+            OSMessageBox(msg.c_str(), LLStringUtil::null, OSMB_OK);
+            LL_WARNS("InitInfo") << "SSE2 is not supported" << LL_ENDL;
+            return false;
         }
-    }
 #endif
 
+        checkLegacyUnsupportedHardware();
 
-    // save the graphics card
-    gDebugInfo["GraphicsCard"] = LLFeatureManager::getInstance()->getGPUString();
-
-    // Save the current version to the prefs file
-    gSavedSettings.setString("LastRunVersion",
-                             LLVersionInfo::instance().getChannelAndVersion());
-
-    gSimLastTime = gRenderStartTime.getElapsedTimeF32();
-    gSimFrames = (F32)gFrameCount;
-
-    if (gSavedSettings.getBOOL("JoystickEnabled"))
-    {
-        LLViewerJoystick::getInstance()->init(false);
+        // save the graphics card
+        gDebugInfo["GraphicsCard"] = LLFeatureManager::getInstance()->getGPUString();
+        return true;
     }
 
-    LLGameControl::init(gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS, "gamecontrollerdb.txt"),
-        [](const std::vector<std::string>& keys) -> LLSD
-        {
-            LLSD result = LLSD::emptyMap();
-            for (const std::string& key : keys)
-            {
-                if (gSavedSettings.controlExists(key))
-                {
-                    result[key] = gSavedSettings.getLLSD(key);
-                }
-            }
-            return result;
-        },
-        [](const LLSD& key_values)
-        {
-            for (auto it = key_values.beginMap(); it != key_values.endMap(); ++it)
-            {
-                if (gSavedSettings.controlExists(it->first))
-                {
-                    gSavedSettings.setLLSD(it->first, it->second);
-                }
-            }
-        },
-        []() { LLPanelPreferenceGameControl::updateDeviceList(); });
-
-    try
+    void initLeapPlugins()
     {
-        initializeSecHandler();
-    }
-    catch (LLProtectedDataException& ex)
-    {
-        // <FS:Ansariel> Write exception message to log
-        LL_WARNS() << "Error initializing SecHandlers: " << ex.what() << LL_ENDL;
-        LLNotificationsUtil::add("CorruptedProtectedDataStore");
-    }
-
-    gGLActive = false;
-
-    // <FS:Ansariel> Disable updater
-//#if !LL_LINUX
-//    // Launch VVM update check (Linux updater is future work: Velopack port)
-//    if (!gSavedSettings.getBOOL("CmdLineSkipUpdater") && !gNonInteractive)
-//    {
-//        initVVMUpdateCheck();
-//    }
-//    else
-//#endif
-//    {
-//        LL_WARNS("InitInfo") << "Skipping updater check." << LL_ENDL;
-//    }
-    // </FS:Ansariel>
-
-    {
-        // Iterate over --leap command-line options. But this is a bit tricky: if
-        // there's only one, it won't be an array at all.
-        LLSD LeapCommand(gSavedSettings.getLLSD("LeapCommand"));
-        LL_DEBUGS("InitInfo") << "LeapCommand: " << LeapCommand << LL_ENDL;
-        if (LeapCommand.isDefined() && !LeapCommand.isArray())
+        // Iterate over --leap command-line options. If there's only one, it won't be an array.
+        LLSD leap_command(gSavedSettings.getLLSD("LeapCommand"));
+        LL_DEBUGS("InitInfo") << "LeapCommand: " << leap_command << LL_ENDL;
+        if (leap_command.isDefined() && !leap_command.isArray())
         {
-            // If LeapCommand is actually a scalar value, make an array of it.
-            // Have to do it in two steps because LeapCommand.append(LeapCommand)
-            // trashes content! :-P
-            LLSD item(LeapCommand);
-            LeapCommand.append(item);
+            // Convert scalar value to a single-element array in two steps so append does not trash content.
+            LLSD item(leap_command);
+            leap_command.append(item);
         }
-        for (const auto& leap : llsd::inArray(LeapCommand))
+        for (const auto& leap : llsd::inArray(leap_command))
         {
             LL_INFOS("InitInfo") << "processing --leap \"" << leap << '"' << LL_ENDL;
-            // We don't have any better description of this plugin than the
-            // user-specified command line. Passing "" causes LLLeap to derive a
-            // description from the command line itself.
-            // Suppress LLLeap::Error exception: trust LLLeap's own logging. We
-            // don't consider any one --leap command mission-critical, so if one
-            // fails, log it, shrug and carry on.
             LLLeap::create("", leap, false); // exception=false
         }
     }
 
-    if (gSavedSettings.getBOOL("QAMode") && gSavedSettings.getS32("QAModeEventHostPort") > 0)
+    void initLocaleDateStrings()
     {
-        LL_WARNS("InitInfo") << "QAModeEventHostPort DEPRECATED: "
-                             << "lleventhost no longer supported as a dynamic library"
-                             << LL_ENDL;
+        // On Windows for Japanese locale standard datetime formatting functions don't support some
+        // parameters such as "weekday"; localized names are also used for Polish locale.
+        const std::string language = gSavedSettings.getString("Language");
+        if (language == "ja" || language == "pl")
+        {
+            LLStringOps::setupWeekDaysNames(LLTrans::getString("dateTimeWeekdaysNames"));
+            LLStringOps::setupWeekDaysShortNames(LLTrans::getString("dateTimeWeekdaysShortNames"));
+            LLStringOps::setupMonthNames(LLTrans::getString("dateTimeMonthNames"));
+            LLStringOps::setupMonthShortNames(LLTrans::getString("dateTimeMonthShortNames"));
+            LLStringOps::setupDayFormat(LLTrans::getString("dateTimeDayFormat"));
+
+            LLStringOps::sAM = LLTrans::getString("dateTimeAM");
+            LLStringOps::sPM = LLTrans::getString("dateTimePM");
+        }
     }
 
-    LLTextUtil::TextHelpers::iconCallbackCreationFunction = create_text_segment_icon_from_url_match;
-
-    //EXT-7013 - On windows for some locale (Japanese) standard
-    //datetime formatting functions didn't support some parameters such as "weekday".
-    //Names for days and months localized in xml are also useful for Polish locale(STORM-107).
-    std::string language = gSavedSettings.getString("Language");
-    if (language == "ja" || language == "pl")
+    void initInputAndWorldSingletons(LLAppViewer& app,
+                                     LLWatchdogTimeout*& mainloop_timeout,
+                                     LLViewerJoystick*& joystick)
     {
-        LLStringOps::setupWeekDaysNames(LLTrans::getString("dateTimeWeekdaysNames"));
-        LLStringOps::setupWeekDaysShortNames(LLTrans::getString("dateTimeWeekdaysShortNames"));
-        LLStringOps::setupMonthNames(LLTrans::getString("dateTimeMonthNames"));
-        LLStringOps::setupMonthShortNames(LLTrans::getString("dateTimeMonthShortNames"));
-        LLStringOps::setupDayFormat(LLTrans::getString("dateTimeDayFormat"));
+        // Save the current version to the prefs file
+        gSavedSettings.setString("LastRunVersion",
+                                 LLVersionInfo::instance().getChannelAndVersion());
 
-        LLStringOps::sAM = LLTrans::getString("dateTimeAM");
-        LLStringOps::sPM = LLTrans::getString("dateTimePM");
-    }
+        gSimLastTime = gRenderStartTime.getElapsedTimeF32();
+        gSimFrames = (F32)gFrameCount;
 
-    LLAgentLanguage::init();
+        if (gSavedSettings.getBOOL("JoystickEnabled"))
+        {
+            LLViewerJoystick::getInstance()->init(false);
+        }
 
-    /// Tell the Coprocedure manager how to discover and store the pool sizes
-    // what I wanted
-    LLCoprocedureManager::getInstance()->setPropertyMethods(
-        std::bind(&LLControlGroup::getU32, std::ref(gSavedSettings), std::placeholders::_1),
-        std::bind(&LLControlGroup::declareU32, std::ref(gSavedSettings), std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, LLControlVariable::PERSIST_ALWAYS));
+        LLGameControl::init(gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS, "gamecontrollerdb.txt"),
+            [](const std::vector<std::string>& keys) -> LLSD
+            {
+                LLSD result = LLSD::emptyMap();
+                for (const std::string& key : keys)
+                {
+                    if (gSavedSettings.controlExists(key))
+                    {
+                        result[key] = gSavedSettings.getLLSD(key);
+                    }
+                }
+                return result;
+            },
+            [](const LLSD& key_values)
+            {
+                for (auto it = key_values.beginMap(); it != key_values.endMap(); ++it)
+                {
+                    if (gSavedSettings.controlExists(it->first))
+                    {
+                        gSavedSettings.setLLSD(it->first, it->second);
+                    }
+                }
+            },
+            []() { LLPanelPreferenceGameControl::updateDeviceList(); });
 
-    // initializing the settings sanity checker
-    SanityCheck::instance().init();
+        try
+        {
+            initializeSecHandler();
+        }
+        catch (LLProtectedDataException& ex)
+        {
+            LL_WARNS() << "Error initializing SecHandlers: " << ex.what() << LL_ENDL;
+            LLNotificationsUtil::add("CorruptedProtectedDataStore");
+        }
 
-    // <FS:Ansariel> Init debug rects
-    LLView::sDebugRects = gSavedSettings.getBOOL("DebugViews");
+        gGLActive = false;
 
-    // TODO: consider moving proxy initialization here or LLCopocedureManager after proxy initialization, may be implement
-    // some other protection to make sure we don't use network before initializng proxy
+        initLeapPlugins();
 
-    /*----------------------------------------------------------------------*/
-    // nat 2016-06-29 moved the following here from the former mainLoop().
-    mMainloopTimeout = new LLWatchdogTimeout("mainloop");
+        if (gSavedSettings.getBOOL("QAMode") && gSavedSettings.getS32("QAModeEventHostPort") > 0)
+        {
+            LL_WARNS("InitInfo") << "QAModeEventHostPort DEPRECATED: "
+                                 << "lleventhost no longer supported as a dynamic library"
+                                 << LL_ENDL;
+        }
 
-    // Create IO Pump to use for HTTP Requests.
-    gServicePump = new LLPumpIO(gAPRPoolp);
+        LLTextUtil::TextHelpers::iconCallbackCreationFunction = create_text_segment_icon_from_url_match;
 
-    // Note: this is where gLocalSpeakerMgr and gActiveSpeakerMgr used to be instantiated.
+        initLocaleDateStrings();
 
-    LLVoiceChannel::initClass();
-    LLVoiceClient::initParamSingleton(gServicePump);
-    // <FS:Ansariel> [FS communication UI]
-    // LLVoiceChannel::setCurrentVoiceChannelChangedCallback(boost::bind(&LLFloaterIMContainer::onCurrentChannelChanged, _1), true);
-    LLVoiceChannel::setCurrentVoiceChannelChangedCallback( boost::bind( &FSFloaterVoiceControls::sOnCurrentChannelChanged, _1 ), true );
-    // </FS:Ansariel> [FS communication UI]
+        LLAgentLanguage::init();
 
-    joystick = LLViewerJoystick::getInstance();
-    joystick->setNeedsReset(true);
-    /*----------------------------------------------------------------------*/
-    // Load User's bindings
-    loadKeyBindings();
+        // Tell the Coprocedure manager how to discover and store the pool sizes
+        LLCoprocedureManager::getInstance()->setPropertyMethods(
+            std::bind(&LLControlGroup::getU32, std::ref(gSavedSettings), std::placeholders::_1),
+            std::bind(&LLControlGroup::declareU32, std::ref(gSavedSettings), std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, LLControlVariable::PERSIST_ALWAYS));
 
-    //LLSimpleton creations
-    LLEnvironment::createInstance();
-    LLWorld::createInstance();
-    LLViewerStatsRecorder::createInstance();
-    LLSelectMgr::createInstance();
-    LLToolCamera::createInstance();
-    LLViewerCamera::createInstance();
-    LL::GLTFSceneManager::createInstance();
+        // initializing the settings sanity checker
+        SanityCheck::instance().init();
 
-    gSavedSettings.setU32("DebugQualityPerformance", gSavedSettings.getU32("RenderQualityPerformance"));
+        LLView::sDebugRects = gSavedSettings.getBOOL("DebugViews");
+
+        mainloop_timeout = new LLWatchdogTimeout("mainloop");
+
+        // Create IO Pump to use for HTTP Requests.
+        gServicePump = new LLPumpIO(gAPRPoolp);
+
+        LLVoiceChannel::initClass();
+        LLVoiceClient::initParamSingleton(gServicePump);
+        LLVoiceChannel::setCurrentVoiceChannelChangedCallback(boost::bind(&FSFloaterVoiceControls::sOnCurrentChannelChanged, _1), true);
+
+        joystick = LLViewerJoystick::getInstance();
+        joystick->setNeedsReset(true);
+
+        // Load User's bindings
+        app.loadKeyBindings();
+
+        // LLSimpleton creations
+        LLEnvironment::createInstance();
+        LLWorld::createInstance();
+        LLViewerStatsRecorder::createInstance();
+        LLSelectMgr::createInstance();
+        LLToolCamera::createInstance();
+        LLViewerCamera::createInstance();
+        LL::GLTFSceneManager::createInstance();
+
+        gSavedSettings.setU32("DebugQualityPerformance", gSavedSettings.getU32("RenderQualityPerformance"));
 
 #if LL_WINDOWS
-    if (!mSecondInstance)
-    {
-        gDirUtilp->deleteDirAndContents(gDirUtilp->getDumpLogsDirPath());
-    }
+        if (!app.isSecondInstance())
+        {
+            gDirUtilp->deleteDirAndContents(gDirUtilp->getDumpLogsDirPath());
+        }
 #endif
+    }
+} // anonymous namespace
+
+
+bool LLAppViewer::init()
+{
+    LL_PROFILE_ZONE_SCOPED;
+
+    setupErrorHandling(mSecondInstance);
+
+    nd::octree::debug::setOctreeLogFilename(gDirUtilp->getExpandedFilename(LL_PATH_LOGS, "octree.log")); // <FS:ND/> Filename to log octree options to.
+    nd::etw::init(); // <FS:ND/> Init event tracing.
+
+    // initialize SSE options
+    LLVector4a::initClass();
+
+    // initialize particle index pool
+    LLVOPartGroup::initClass();
+
+    // set skin search path to default, will be overridden later
+    // this allows simple skinned file lookups to work
+    gDirUtilp->setSkinFolder("default", "", "en");
+
+    purgeSettingsIfRequested(mPurgeSettings);
+
+    init_default_trans_args();
+
+    // inits from settings.xml and from strings.xml
+    if (!initConfiguration())
+    {
+        LL_WARNS("InitInfo") << "initConfiguration() failed." << LL_ENDL;
+        // quit immediately
+        return false;
+    }
+
+    LL_INFOS("InitInfo") << "Configuration initialized." << LL_ENDL;
+    initMaxHeapSize();
+    initCoreServiceSettings(*this);
+
+    initThreads();
+    LL_INFOS("InitInfo") << "Threads initialized." << LL_ENDL;
+
+    initUIAndSpellCheck();
+    loadLocalizedSettingsComments();
+
+    // Setup LLTrans after LLUI::initClass has been called.
+    initStrings();
+    initLocalizationAndUIHandlers(mNumSessions);
+
+    initPlatformSettingsAndMimeTypes();
+
+    // Find partition serial number (Windows) or hardware serial (Mac)
+    mSerialNumber = generateSerialNumber();
+
+    // do any necessary set-up for accepting incoming SLURLs from apps
+    initSLURLHandler();
+
+    if (!initHardwareTest())
+    {
+        // Early out from user choice.
+        LL_WARNS("InitInfo") << "initHardwareTest() failed." << LL_ENDL;
+        LL_PROFILER_FRAME_END;
+        cleanupOnEarlyAbort(*this, mSettingsLocationList, /*remove_markers=*/true);
+        cleanupConsole();
+        return false;
+    }
+    LL_INFOS("InitInfo") << "Hardware test initialization done." << LL_ENDL;
+
+    // Prepare for out-of-memory situations, during which we will crash on
+    // purpose and save a dump.
+#if LL_WINDOWS && LL_RELEASE_FOR_DOWNLOAD && LL_USE_SMARTHEAP
+    MemSetErrorHandler(first_mem_error_handler);
+#endif // LL_WINDOWS && LL_RELEASE_FOR_DOWNLOAD && LL_USE_SMARTHEAP
+
+    if (!initCache())
+    {
+        std::string msg = LLTrans::getString("MBUnableToAccessFile");
+        OSMessageBox(msg.c_str(), LLStringUtil::null, OSMB_OK);
+        LL_WARNS("InitInfo") << "Failed to init cache" << LL_ENDL;
+        // quit immediately
+        LL_PROFILER_FRAME_END;
+        return false;
+    }
+    LL_INFOS("InitInfo") << "Cache initialization is done." << LL_ENDL;
+
+    // Initialize event recorder
+    LLViewerEventRecorder::createInstance();
+    LLWatchdog::createInstance();
+
+    // Initialize the window
+    gGLActive = true;
+    initWindow();
+    LL_INFOS("InitInfo") << "Window is initialized." << LL_ENDL;
+    gGLManager.mVRAMDetected = gGLManager.mVRAM;
+    LL_INFOS("AppInit") << "VRAM detected: " << gGLManager.mVRAMDetected << LL_ENDL;
+    overrideDetectedHardware();
+
+    // writeSystemInfo can be called after window is initialized (gViewerWindow non-null)
+    writeSystemInfo();
+
+    if (!finalizeGraphicsAndValidateHardware())
+    {
+        gGLActive = false;
+        LL_PROFILER_FRAME_END;
+        return false;
+    }
+
+    initInputAndWorldSingletons(*this, mMainloopTimeout, joystick);
+
     LL_PROFILER_FRAME_END;
     return true;
 }
@@ -1695,70 +1648,86 @@ void sendGameControlData()
     LLPanelPreferenceGameControl::updateDataOutput();
 }
 
-bool LLAppViewer::doFrame()
+namespace
 {
-    resumeMainloopTimeout("Main:doFrameStart");
-#ifdef LL_DISCORD
+    struct ScopedPerfStatsFrame
     {
-        LL_PROFILE_ZONE_NAMED("discord_callbacks");
-        discordpp::RunCallbacks();
-    }
-#endif
+        std::optional<LLPerfStats::RecordSceneTime> mFrameTime;
+        bool mEnded = false;
 
-    LL_RECORD_BLOCK_TIME(FTM_FRAME);
-    LL_PROFILE_GPU_ZONE("Frame");
-    {
-    // and now adjust the visuals from previous frame.
-    if(LLPerfStats::tunables.userAutoTuneEnabled && LLPerfStats::tunables.tuningFlag != LLPerfStats::Tunables::Nothing)
-    {
-        LLPerfStats::tunables.applyUpdates();
-    }
-
-    LLPerfStats::RecordSceneTime T (LLPerfStats::StatType_t::RENDER_FRAME);
-    if (!LLWorld::instanceExists())
-    {
-        LLWorld::createInstance();
-    }
-
-    LLEventPump& mainloop(LLEventPumps::instance().obtain("mainloop"));
-    LLSD newFrame;
-    LLTimer frameTimer; // <FS:Beq/> relocated - <FS:Ansariel> FIRE-22297: FPS limiter not working properly on Mac/Linux
-    {
-        LLPerfStats::RecordSceneTime T (LLPerfStats::StatType_t::RENDER_IDLE); // perf stats
-// <FS:Beq> profiling enablement.
-// This ifdef is optional but better to avoid even low overhead code in main loop where not needed.
-#ifdef TRACY_ENABLE
-        static bool one_time{false};
-        static LLCachedControl<bool> defer_profiling(gSavedSettings, "DeferProfilingUntilConnected");
-        if( !one_time && (gFrameCount % 10 == 0) )
+        ScopedPerfStatsFrame()
         {
+            mFrameTime.emplace(LLPerfStats::StatType_t::RENDER_FRAME);
+        }
 
-            // LL_INFOS() << "Profiler active: " <<  (LLProfiler::active?"True":"False") << LL_ENDL;
-            // LL_INFOS() << "deferred_profiling: " <<  (defer_profiling?"True":"False") << LL_ENDL;
-            // LL_INFOS() << "connected: " <<  (LL_PROFILE_IS_CONNECTED?"True":"False") << LL_ENDL;
+        void finish()
+        {
+            if (!mEnded)
+            {
+                mFrameTime.reset();
+                LLPerfStats::StatsRecorder::endFrame();
+                mEnded = true;
+            }
+        }
 
-            if( ( !LLProfiler::active ) && ( defer_profiling && LL_PROFILE_IS_CONNECTED ) )
+        ~ScopedPerfStatsFrame()
+        {
+            finish();
+        }
+
+        ScopedPerfStatsFrame(const ScopedPerfStatsFrame&) = delete;
+        ScopedPerfStatsFrame& operator=(const ScopedPerfStatsFrame&) = delete;
+    };
+
+    void beginFrameWatchdogAndDiscord(LLAppViewer& app)
+    {
+        app.resumeMainloopTimeout("Main:doFrameStart");
+#ifdef LL_DISCORD
+        {
+            LL_PROFILE_ZONE_NAMED("discord_callbacks");
+            discordpp::RunCallbacks();
+        }
+#endif
+    }
+
+    void applyAutoTuneUpdates()
+    {
+        // Adjust visuals from previous frame.
+        if (LLPerfStats::tunables.userAutoTuneEnabled
+            && LLPerfStats::tunables.tuningFlag != LLPerfStats::Tunables::Nothing)
+        {
+            LLPerfStats::tunables.applyUpdates();
+        }
+    }
+
+    void beginFrameDiagnostics()
+    {
+        if (!LLWorld::instanceExists())
+        {
+            LLWorld::createInstance();
+        }
+
+        LLPerfStats::RecordSceneTime T(LLPerfStats::StatType_t::RENDER_IDLE); // perf stats
+#ifdef TRACY_ENABLE
+        static bool one_time{ false };
+        static LLCachedControl<bool> defer_profiling(gSavedSettings, "DeferProfilingUntilConnected");
+        if (!one_time && (gFrameCount % 10 == 0))
+        {
+            if ((!LLProfiler::active) && (defer_profiling && LL_PROFILE_IS_CONNECTED))
             {
                 LLProfiler::active = true;
-                gSavedSettings.setBOOL( "ProfilingActive", LLProfiler::active );
-                one_time=true; // prevent reset race if we disable manually.
+                gSavedSettings.setBOOL("ProfilingActive", LLProfiler::active);
+                one_time = true; // prevent reset race if we disable manually.
                 LL_INFOS() << "Profiler or collector connected" << LL_ENDL;
             }
-            if( !defer_profiling )
+            if (!defer_profiling)
             {
-                // no point in checking if we are not waiting.
-                // TODO(Beq): At the moment we have only two options
-                // 1) start capturing immediately
-                // 2) start capturing only when a profiler is connected
-                // Ideally we could have another flag to control profiling at start
-                // this would then allow a fully manual enablement.
                 one_time = true;
                 LL_INFOS() << "Manual profiling control selected" << LL_ENDL;
             }
         }
 #endif
-// </FS:Beq>
-        nd::etw::logFrame(); // <FS:ND> Write the start of each frame. Even if our Provider (Firestorm) would be enabled, this has only light impact. Does nothing on OSX and Linux.
+        nd::etw::logFrame();
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df LLTrace");
             if (LLFloaterReg::instanceVisible("block_timers"))
@@ -1775,315 +1744,358 @@ bool LLAppViewer::doFrame()
             LLTrace::get_thread_recorder()->pullFromChildren();
         }
 
-        //clear call stack records
+        // clear call stack records
         LL_CLEAR_CALLSTACKS();
     }
+
+    void pumpEventsAndCoroutines(LLAppViewer& app)
+    {
+        LLEventPump& mainloop(LLEventPumps::instance().obtain("mainloop"));
+        LLSD newFrame;
+
+        LLPerfStats::RecordSceneTime T(LLPerfStats::StatType_t::RENDER_IDLE); // ensure we have the entire top scope of frame covered (input event and coro)
+        LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df processMiscNativeEvents");
+        app.pingMainloopTimeout("Main:MiscNativeWindowEvents");
+
+        if (gViewerWindow)
+        {
+            LL_PROFILE_ZONE_NAMED_CATEGORY_APP("System Messages");
+            gViewerWindow->getWindow()->processMiscNativeEvents();
+        }
+
+        {
+            LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df gatherInput");
+            app.pingMainloopTimeout("Main:GatherInput");
+        }
+
+        if (gViewerWindow)
+        {
+            LL_PROFILE_ZONE_NAMED_CATEGORY_APP("System Messages");
+            if (!app.restoreErrorTrap())
+            {
+                LL_WARNS() << " Someone took over my signal/exception handler (post messagehandling)!" << LL_ENDL;
+            }
+
+            gViewerWindow->getWindow()->gatherInput(gFocusMgr.getAppHasFocus());
+        }
+
+        // memory leaking simulation
+        if (gSimulateMemLeak)
+        {
+            LLFloaterMemLeak* mem_leak_instance =
+                LLFloaterReg::findTypedInstance<LLFloaterMemLeak>("mem_leaking");
+            if (mem_leak_instance)
+            {
+                mem_leak_instance->idle();
+            }
+        }
+
+        {
+            LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df mainloop");
+            app.pingMainloopTimeout("df mainloop");
+            // canonical per-frame event
+            mainloop.post(newFrame);
+        }
+        {
+            LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df suspend");
+            app.pingMainloopTimeout("df suspend");
+            // give listeners a chance to run
+            llcoro::suspend();
+            // if one of our coroutines threw an uncaught exception, rethrow it now
+            LLCoros::instance().rethrow();
+        }
+    }
+
+    void scanInputDevices(LLAppViewer& app, LLViewerJoystick* joystick)
+    {
+        LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df MainLoop");
+        app.pingMainloopTimeout("Main:JoystickKeyboard");
+
+        // Scan keyboard for movement keys. Command keys and typing
+        // are handled by windows callbacks. Don't do this until we're
+        // done initializing. JC
+        if (gViewerWindow
+            && (gHeadlessClient || gViewerWindow->getWindow()->getVisible())
+            && gViewerWindow->getActive()
+            && !gViewerWindow->getWindow()->getMinimized()
+            && LLStartUp::getStartupState() == STATE_STARTED
+            && (gHeadlessClient || !gViewerWindow->getShowProgress())
+            && !gFocusMgr.focusLocked())
+        {
+            LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df JoystickKeyboard");
+            LLPerfStats::RecordSceneTime T(LLPerfStats::StatType_t::RENDER_IDLE);
+            joystick->scanJoystick();
+            gKeyboard->scanKeyboard();
+            gViewerInput.scanMouse();
+
+            if (gAgent.isCrouching())
+            {
+                gAgent.moveUp(-1);
+            }
+        }
+    }
+
+    void prepareDisconnectOnFrame(LLAppViewer& app)
+    {
+        app.pauseMainloopTimeout();
+        app.saveFinalSnapshot();
+
+        if (LLVoiceClient::instanceExists())
+        {
+            LLVoiceClient::getInstance()->terminate();
+        }
+    }
+
+    void renderSceneAndSnapshots(LLAppViewer& app)
+    {
+        // Render scene.
+        // *TODO: Should we run display() even during gHeadlessClient? DK 2011-02-18
+        if (LLApp::isExiting() || gHeadlessClient || !gViewerWindow)
+        {
+            return;
+        }
+
+        LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df Display");
+        app.pingMainloopTimeout("Main:Display");
+
+        {
+            ScopedGLActive gl_active;
+
+            display();
+
+            if (LLStartUp::getStartupState() == STATE_STARTED) // <FS:Beq/> FIRE-34590 - Bugsplat caused by updating maps before world is loaded.
+            {
+                LLPerfStats::RecordSceneTime T(LLPerfStats::StatType_t::RENDER_IDLE);
+                LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df Snapshot");
+                app.pingMainloopTimeout("Main:Snapshot");
+                gPipeline.mReflectionMapManager.update();
+                LLFloaterSnapshot::update(); // take snapshots
+                LLFloaterSimpleSnapshot::update();
+                LLFloaterFlickr::update(); // <FS:Beq/> FIRE-35002 - Flickr preview not updating whne opened directly from tool tray icon
+                FSFloaterPrimfeed::update(); // <FS:Beq/> Primfeed support
+            }
+        }
+
+        if (LLViewerStatsRecorder::instanceExists())
+        {
+            LLViewerStatsRecorder::instance().idle();
+        }
+    }
+
+    void applyFrameYieldAndThrottle(LLAppViewer& app)
+    {
+        // yield some time to the os based on command line option
+        static LLCachedControl<S32> yield_time(gSavedSettings, "YieldTime", -1);
+        if (yield_time >= 0)
+        {
+            LL_PROFILE_ZONE_NAMED_CATEGORY_APP("Yield");
+            LL_PROFILE_ZONE_NUM(yield_time);
+            ms_sleep(yield_time);
+        }
+
+        if (gNonInteractive)
+        {
+            S32 non_interactive_ms_sleep_time = 100;
+            LLAppViewer::getTextureCache()->pause();
+            ms_sleep(non_interactive_ms_sleep_time);
+        }
+
+        // yield cooperatively when not running as foreground window
+        // and when not quitting (causes trouble at mac's cleanup stage)
+        if (!LLApp::isExiting()
+            && ((gViewerWindow && !gViewerWindow->getWindow()->getVisible())
+                || !gFocusMgr.getAppHasFocus()))
+        {
+            // Sleep if we're not rendering, or the window is minimized.
+            static LLCachedControl<S32> s_background_yield_time(gSavedSettings, "BackgroundYieldTime", 40);
+            S32 milliseconds_to_sleep = llclamp((S32)s_background_yield_time, (gViewerWindow && gViewerWindow->getWindow()->getMinimized()) ? 1 : 0, 1000);
+            // don't sleep when BackgroundYieldTime set to 0, since this will still yield to other threads
+            // of equal priority on Windows
+            if (milliseconds_to_sleep > 0)
+            {
+                LLPerfStats::RecordSceneTime T(LLPerfStats::StatType_t::RENDER_SLEEP);
+                ms_sleep(milliseconds_to_sleep);
+                // also pause worker threads during this wait period
+                LLAppViewer::getTextureCache()->pause();
+            }
+        }
+
+        if (app.mRandomizeFramerate)
+        {
+            ms_sleep(ll_rand(200));
+        }
+
+        if (app.mPeriodicSlowFrame && (gFrameCount % 10 == 0))
+        {
+            LL_INFOS() << "Periodic slow frame - sleeping 500 ms" << LL_ENDL;
+            ms_sleep(500);
+        }
+    }
+
+    void paceThreadsAndFrameRate(LLAppViewer& app, LLTimer& frame_timer)
     {
         {
-            LLPerfStats::RecordSceneTime T(LLPerfStats::StatType_t::RENDER_IDLE); // ensure we have the entire top scope of frame covered (input event and coro)
-            LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df processMiscNativeEvents");
-            pingMainloopTimeout("Main:MiscNativeWindowEvents");
-
-            if (gViewerWindow)
-            {
-                LL_PROFILE_ZONE_NAMED_CATEGORY_APP("System Messages");
-                gViewerWindow->getWindow()->processMiscNativeEvents();
-            }
-
-            {
-                LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df gatherInput")
-                pingMainloopTimeout("Main:GatherInput");
-            }
-
-            if (gViewerWindow)
-            {
-                LL_PROFILE_ZONE_NAMED_CATEGORY_APP("System Messages");
-                if (!restoreErrorTrap())
-                {
-                    LL_WARNS() << " Someone took over my signal/exception handler (post messagehandling)!" << LL_ENDL;
-                }
-
-                gViewerWindow->getWindow()->gatherInput(gFocusMgr.getAppHasFocus());
-            }
-
-            //memory leaking simulation
-            if (gSimulateMemLeak)
-            {
-                LLFloaterMemLeak* mem_leak_instance =
-                    LLFloaterReg::findTypedInstance<LLFloaterMemLeak>("mem_leaking");
-                if (mem_leak_instance)
-                {
-                    mem_leak_instance->idle();
-                }
-            }
-
-            {
-                LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df mainloop");
-                pingMainloopTimeout("df mainloop");
-                // canonical per-frame event
-                mainloop.post(newFrame);
-            }
-            {
-                LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df suspend");
-                pingMainloopTimeout("df suspend");
-                // give listeners a chance to run
-                llcoro::suspend();
-                // if one of our coroutines threw an uncaught exception, rethrow it now
-                LLCoros::instance().rethrow();
-            }
-        }
-
-        if (!LLApp::isExiting())
-        {
-            {
-                LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df MainLoop"); // <FS:Beq/> More appropriate name
-                pingMainloopTimeout("Main:JoystickKeyboard");
-
-                // Scan keyboard for movement keys.  Command keys and typing
-                // are handled by windows callbacks.  Don't do this until we're
-                // done initializing.  JC
-                if (gViewerWindow
-                    && (gHeadlessClient || gViewerWindow->getWindow()->getVisible())
-                    && gViewerWindow->getActive()
-                    && !gViewerWindow->getWindow()->getMinimized()
-                    && LLStartUp::getStartupState() == STATE_STARTED
-                    && (gHeadlessClient || !gViewerWindow->getShowProgress())
-                    && !gFocusMgr.focusLocked())
-                {
-                    LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df JoystickKeyboard"); // <FS:Beq/> Move this to the right place
-                    LLPerfStats::RecordSceneTime T(LLPerfStats::StatType_t::RENDER_IDLE);
-                    joystick->scanJoystick();
-                    gKeyboard->scanKeyboard();
-                    gViewerInput.scanMouse();
-
-                    if (gAgent.isCrouching())
-                    {
-                        gAgent.moveUp(-1);
-                    }
-                }
-            }
-
-            // Update state based on messages, user input, object idle.
-            {
-                {
-                    LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df pauseMainloopTimeout");
-                    pingMainloopTimeout("df idle"); // So that it will be aware of last state.
-                    pauseMainloopTimeout(); // *TODO: Remove. Messages shouldn't be stalling for 20+ seconds!
-                }
-
-                {
-                    LLPerfStats::RecordSceneTime T (LLPerfStats::StatType_t::RENDER_IDLE);
-                    LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df idle");
-                    idle();
-                }
-
-                {
-                    LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df resumeMainloopTimeout");
-                    resumeMainloopTimeout("df idle");
-                }
-            }
-
-            if (gDoDisconnect && (LLStartUp::getStartupState() == STATE_STARTED))
-            {
-                LL_PROFILE_ZONE_NAMED_CATEGORY_APP("Shutdown:SaveSnapshot");
-                pauseMainloopTimeout();
-                saveFinalSnapshot();
-
-                if (LLVoiceClient::instanceExists())
-                {
-                    LLVoiceClient::getInstance()->terminate();
-                }
-
-                disconnectViewer();
-                resumeMainloopTimeout("df snapshot n disconnect");
-            }
-
-            // Render scene.
-            // *TODO: Should we run display() even during gHeadlessClient?  DK 2011-02-18
-            if (!LLApp::isExiting() && !gHeadlessClient && gViewerWindow)
-            {
-                LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df Display");
-                pingMainloopTimeout("Main:Display");
-                gGLActive = true;
-
-                display();
-
-                if (LLStartUp::getStartupState() == STATE_STARTED) // <FS:Beq/> FIRE-34590 - Bugsplat caused by updating maps before world is loaded.
-                {
-                    LLPerfStats::RecordSceneTime T(LLPerfStats::StatType_t::RENDER_IDLE);
-                    LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df Snapshot");
-                    pingMainloopTimeout("Main:Snapshot");
-                    gPipeline.mReflectionMapManager.update();
-                    LLFloaterSnapshot::update(); // take snapshots
-                    LLFloaterSimpleSnapshot::update();
-                    LLFloaterFlickr::update(); // <FS:Beq/> FIRE-35002 - Flickr preview not updating whne opened directly from tool tray icon
-                    FSFloaterPrimfeed::update(); // <FS:Beq/> Primfeed support
-                    gGLActive = false;
-                }
-
-                if (LLViewerStatsRecorder::instanceExists())
-                {
-                    LLViewerStatsRecorder::instance().idle();
-                }
-            }
-        }
-
-        {
-            LL_PROFILE_ZONE_NAMED_CATEGORY_APP( "df pauseMainloopTimeout2" );
-            pingMainloopTimeout("Main:Sleep");
-
-            pauseMainloopTimeout();
+            LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df pauseMainloopTimeout2");
+            app.pingMainloopTimeout("Main:Sleep");
+            app.pauseMainloopTimeout();
         }
 
         // Sleep and run background threads
+        LL_PROFILE_ZONE_WARN("Sleep2");
+
+        applyFrameYieldAndThrottle(app);
+
+        S32 total_work_pending = 0;
+        S32 total_io_pending = 0;
         {
-            //LL_RECORD_BLOCK_TIME(SLEEP2);
-            LL_PROFILE_ZONE_WARN("Sleep2");
-
-            // yield some time to the os based on command line option
-            static LLCachedControl<S32> yield_time(gSavedSettings, "YieldTime", -1);
-            if(yield_time >= 0)
+            S32 work_pending = 0;
+            S32 io_pending = 0;
+            F32 max_time = llmin(gFrameIntervalSeconds.value() * 10.f, 1.f);
             {
-                LL_PROFILE_ZONE_NAMED_CATEGORY_APP("Yield");
-                LL_PROFILE_ZONE_NUM(yield_time);
-                ms_sleep(yield_time);
-            }
-
-            if (gNonInteractive)
-            {
-                S32 non_interactive_ms_sleep_time = 100;
-                LLAppViewer::getTextureCache()->pause();
-                ms_sleep(non_interactive_ms_sleep_time);
-            }
-
-            // yield cooperatively when not running as foreground window
-            // and when not quiting (causes trouble at mac's cleanup stage)
-            if (!LLApp::isExiting()
-                && ((gViewerWindow && !gViewerWindow->getWindow()->getVisible())
-                    || !gFocusMgr.getAppHasFocus()))
-            {
-                // Sleep if we're not rendering, or the window is minimized.
-                static LLCachedControl<S32> s_background_yield_time(gSavedSettings, "BackgroundYieldTime", 40);
-                // <FS:Ansariel> FIRE-32722: Make sure to idle if actually minimized
-                //S32 milliseconds_to_sleep = llclamp((S32)s_background_yield_time, 0, 1000);
-                S32 milliseconds_to_sleep = llclamp((S32)s_background_yield_time, (gViewerWindow && gViewerWindow->getWindow()->getMinimized()) ? 1 : 0, 1000);
-                // </FS:Ansariel>
-                // don't sleep when BackgroundYieldTime set to 0, since this will still yield to other threads
-                // of equal priority on Windows
-                if (milliseconds_to_sleep > 0)
-                {
-                    LLPerfStats::RecordSceneTime T ( LLPerfStats::StatType_t::RENDER_SLEEP );
-                    ms_sleep(milliseconds_to_sleep);
-                    // also pause worker threads during this wait period
-                    LLAppViewer::getTextureCache()->pause();
-                }
-            }
-
-            if (mRandomizeFramerate)
-            {
-                ms_sleep(rand() % 200);
-            }
-
-            if (mPeriodicSlowFrame
-                && (gFrameCount % 10 == 0))
-            {
-                LL_INFOS() << "Periodic slow frame - sleeping 500 ms" << LL_ENDL;
-                ms_sleep(500);
-            }
-
-            S32 total_work_pending = 0;
-            S32 total_io_pending = 0;
-            {
-                S32 work_pending = 0;
-                S32 io_pending = 0;
-                F32 max_time = llmin(gFrameIntervalSeconds.value() *10.f, 1.f);
-                // <FS:Beq> instrument image decodes
-                {
-                    LL_PROFILE_ZONE_NAMED_CATEGORY_APP("updateTextureThreads");
-                work_pending += updateTextureThreads(max_time);
-                }   // <FS:Beq/> instrument image decodes
-
-                {
-                    LL_PROFILE_ZONE_NAMED_CATEGORY_APP("LFS Thread");
-                    io_pending += LLLFSThread::updateClass(1);
-                }
-
-                if (io_pending > 1000)
-                {
-                    ms_sleep(llmin(io_pending/100,100)); // give the lfs some time to catch up
-                }
-
-                total_work_pending += work_pending ;
-                total_io_pending += io_pending ;
-
+                LL_PROFILE_ZONE_NAMED_CATEGORY_APP("updateTextureThreads");
+                work_pending += app.updateTextureThreads(max_time);
             }
 
             {
-                LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df gMeshRepo");
-                gMeshRepo.update() ;
+                LL_PROFILE_ZONE_NAMED_CATEGORY_APP("LFS Thread");
+                io_pending += LLLFSThread::updateClass(1);
             }
 
-            if(!total_work_pending) //pause texture fetching threads if nothing to process.
+            if (io_pending > 1000)
             {
-                LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df getTextureCache");
-                LLAppViewer::getTextureCache()->pause();
-                LLAppViewer::getTextureFetch()->pause();
-            }
-            if(!total_io_pending) //pause file threads if nothing to process.
-            {
-                LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df LLVFSThread");
-                LLLFSThread::sLocal->pause();
+                ms_sleep(llmin(io_pending / 100, 100)); // give the lfs some time to catch up
             }
 
-            // <FS:Ansariel> FIRE-22297: FPS limiter not working properly on Mac/Linux
-            static LLCachedControl<U32> max_fps(gSavedSettings, "FramePerSecondLimit");
-            static LLCachedControl<bool> fsLimitFramerate(gSavedSettings, "FSLimitFramerate");
-            if (fsLimitFramerate && LLStartUp::getStartupState() == STATE_STARTED && !gTeleportDisplay && !logoutRequestSent() && max_fps > F_APPROXIMATELY_ZERO)
-            {
-                // Sleep a while to limit frame rate.
-                LLPerfStats::RecordSceneTime T ( LLPerfStats::StatType_t::RENDER_FPSLIMIT );
-                F32 min_frame_time = 1.f / (F32)max_fps;
-                S32 milliseconds_to_sleep = llclamp((S32)((min_frame_time - frameTimer.getElapsedTimeF64()) * 1000.f), 0, 1000);
-                if (milliseconds_to_sleep > 0)
-                {
-                    LL_PROFILE_ZONE_NAMED_CATEGORY_APP("sleep2");
-                    ms_sleep(milliseconds_to_sleep);
-                }
-            }
-            frameTimer.reset();
-            // </FS:Ansariel>
-            {
-                LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df resumeMainloopTimeout");
-                resumeMainloopTimeout();
-            }
-            pingMainloopTimeout("Main:End");
+            total_work_pending += work_pending;
+            total_io_pending += io_pending;
         }
+
+        {
+            LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df gMeshRepo");
+            gMeshRepo.update();
+        }
+
+        if (!total_work_pending) // pause texture fetching threads if nothing to process.
+        {
+            LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df getTextureCache");
+            LLAppViewer::getTextureCache()->pause();
+            LLAppViewer::getTextureFetch()->pause();
+        }
+        if (!total_io_pending) // pause file threads if nothing to process.
+        {
+            LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df LLVFSThread");
+            LLLFSThread::sLocal->pause();
+        }
+
+        // <FS:Ansariel> FIRE-22297: FPS limiter not working properly on Mac/Linux
+        static LLCachedControl<U32> max_fps(gSavedSettings, "FramePerSecondLimit");
+        static LLCachedControl<bool> fsLimitFramerate(gSavedSettings, "FSLimitFramerate");
+        if (fsLimitFramerate && LLStartUp::getStartupState() == STATE_STARTED && !gTeleportDisplay && !app.logoutRequestSent() && max_fps > F_APPROXIMATELY_ZERO)
+        {
+            // Sleep a while to limit frame rate.
+            LLPerfStats::RecordSceneTime T(LLPerfStats::StatType_t::RENDER_FPSLIMIT);
+            F32 min_frame_time = 1.f / (F32)max_fps;
+            S32 milliseconds_to_sleep = llclamp((S32)((min_frame_time - frame_timer.getElapsedTimeF64()) * 1000.f), 0, 1000);
+            if (milliseconds_to_sleep > 0)
+            {
+                LL_PROFILE_ZONE_NAMED_CATEGORY_APP("sleep2");
+                ms_sleep(milliseconds_to_sleep);
+            }
+        }
+        frame_timer.reset();
+        // </FS:Ansariel>
+
+        {
+            LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df resumeMainloopTimeout");
+            app.resumeMainloopTimeout();
+        }
+        app.pingMainloopTimeout("Main:End");
     }
 
-    if (LLApp::isExiting())
+    void finalizeOnExit(LLAppViewer& app)
     {
-        pingMainloopTimeout("Main:qSnapshot");
+        if (!LLApp::isExiting())
+        {
+            return;
+        }
+
+        app.pingMainloopTimeout("Main:qSnapshot");
         // Save snapshot for next time, if we made it through initialization
         if (STATE_STARTED == LLStartUp::getStartupState())
         {
-            saveFinalSnapshot();
+            app.saveFinalSnapshot();
         }
 
-        pingMainloopTimeout("Main:TerminateVoice");
+        app.pingMainloopTimeout("Main:TerminateVoice");
         if (LLVoiceClient::instanceExists())
         {
             LLVoiceClient::getInstance()->terminate();
         }
 
-        pingMainloopTimeout("Main:TerminatePump");
+        app.pingMainloopTimeout("Main:TerminatePump");
         delete gServicePump;
-        gServicePump = NULL;
+        gServicePump = nullptr;
 
-        destroyMainloopTimeout();
+        app.destroyMainloopTimeout();
 
         LL_INFOS() << "Exiting main_loop" << LL_ENDL;
     }
-    }LLPerfStats::StatsRecorder::endFrame();
+} // anonymous namespace
+
+bool LLAppViewer::doFrame()
+{
+    beginFrameWatchdogAndDiscord(*this);
+
+    LL_RECORD_BLOCK_TIME(FTM_FRAME);
+    LL_PROFILE_GPU_ZONE("Frame");
+
+    applyAutoTuneUpdates();
+
+    ScopedPerfStatsFrame perf_frame;
+    LLTimer frameTimer; // <FS:Beq/> relocated - <FS:Ansariel> FIRE-22297: FPS limiter not working properly on Mac/Linux
+
+    beginFrameDiagnostics();
+    pumpEventsAndCoroutines(*this);
+
+    if (!LLApp::isExiting())
+    {
+        scanInputDevices(*this, joystick);
+
+        // Update state based on messages, user input, object idle.
+        {
+            {
+                LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df pauseMainloopTimeout");
+                pingMainloopTimeout("df idle"); // So that it will be aware of last state.
+                pauseMainloopTimeout(); // *TODO: Remove. Messages shouldn't be stalling for 20+ seconds!
+            }
+
+            {
+                LLPerfStats::RecordSceneTime T(LLPerfStats::StatType_t::RENDER_IDLE);
+                LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df idle");
+                idle();
+            }
+
+            {
+                LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df resumeMainloopTimeout");
+                resumeMainloopTimeout("df idle");
+            }
+        }
+
+        if (gDoDisconnect && (LLStartUp::getStartupState() == STATE_STARTED))
+        {
+            LL_PROFILE_ZONE_NAMED_CATEGORY_APP("Shutdown:SaveSnapshot");
+            prepareDisconnectOnFrame(*this);
+            disconnectViewer();
+            resumeMainloopTimeout("df snapshot n disconnect");
+        }
+
+        renderSceneAndSnapshots(*this);
+    }
+
+    paceThreadsAndFrameRate(*this, frameTimer);
+    finalizeOnExit(*this);
+
+    perf_frame.finish();
 
     // Not viewer's fault if something outside frame
     // pauses viewer (ex: macOS doesn't call oneFrame),
@@ -2091,7 +2103,7 @@ bool LLAppViewer::doFrame()
     pauseMainloopTimeout();
     LL_PROFILER_FRAME_END;
 
-    return ! LLApp::isRunning();
+    return !LLApp::isRunning();
 }
 
 S32 LLAppViewer::updateTextureThreads(F32 max_time)
@@ -2143,7 +2155,7 @@ bool LLAppViewer::cleanup()
 #endif
 
     //ditch LLVOAvatarSelf instance
-    gAgentAvatarp = NULL;
+    gAgentAvatarp = nullptr;
 
     LLNotifications::instance().clear();
 
@@ -2211,7 +2223,7 @@ bool LLAppViewer::cleanup()
 
     release_start_screen(); // just in case
 
-    LLError::logToFixedBuffer(NULL); // stop the fixed buffer recorder
+    LLError::logToFixedBuffer(nullptr); // stop the fixed buffer recorder
 
     LL_INFOS() << "Cleaning Up" << LL_ENDL;
 
@@ -2244,11 +2256,6 @@ bool LLAppViewer::cleanup()
 
     LLKeyframeDataCache::clear();
 
-    // End TransferManager before deleting systems it depends on (Audio, AssetStorage)
-#if 0 // this seems to get us stuck in an infinite loop...
-    gTransferManager.cleanup();
-#endif
-
     // Note: this is where gWorldMap used to be deleted.
 
     // Note: this is where gHUDManager used to be deleted.
@@ -2258,7 +2265,7 @@ bool LLAppViewer::cleanup()
     }
 
     delete gAssetStorage;
-    gAssetStorage = NULL;
+    gAssetStorage = nullptr;
 
     LLPolyMesh::freeAllMeshes();
 
@@ -2291,7 +2298,7 @@ bool LLAppViewer::cleanup()
         gAudiop->shutdown();
 
         delete gAudiop;
-        gAudiop = NULL;
+        gAudiop = nullptr;
     }
 
     // Note: this is where LLFeatureManager::getInstance()-> used to be deleted.
@@ -2373,7 +2380,6 @@ bool LLAppViewer::cleanup()
 
     //end_messaging_system();
 
-    LLPrimitive::cleanupVolumeManager();
     SUBSYSTEM_CLEANUP(LLWorldMapView);
     SUBSYSTEM_CLEANUP(LLFolderViewItem);
 
@@ -2552,7 +2558,7 @@ bool LLAppViewer::cleanup()
         // This may generate window reshape and activation events.
         // Therefore must do this before destroying the message system.
         delete gViewerWindow;
-        gViewerWindow = NULL;
+        gViewerWindow = nullptr;
         LL_INFOS() << "ViewerWindow deleted" << LL_ENDL;
     }
 
@@ -2563,7 +2569,7 @@ bool LLAppViewer::cleanup()
 
     // viewer UI relies on keyboard so keep it aound until viewer UI isa gone
     delete gKeyboard;
-    gKeyboard = NULL;
+    gKeyboard = nullptr;
 
     if (LLViewerJoystick::instanceExists())
     {
@@ -2584,25 +2590,25 @@ bool LLAppViewer::cleanup()
 
     //MUST happen AFTER SUBSYSTEM_CLEANUP(LLCurl)
     delete sTextureCache;
-    sTextureCache = NULL;
+    sTextureCache = nullptr;
     if (sTextureFetch)
     {
         sTextureFetch->shutdown();
         sTextureFetch->waitOnPending(10.f);
         delete sTextureFetch;
-        sTextureFetch = NULL;
+        sTextureFetch = nullptr;
     }
     delete sImageDecodeThread;
-    sImageDecodeThread = NULL;
+    sImageDecodeThread = nullptr;
     delete mFastTimerLogThread;
-    mFastTimerLogThread = NULL;
+    mFastTimerLogThread = nullptr;
     delete sPurgeDiskCacheThread;
-    sPurgeDiskCacheThread = NULL;
+    sPurgeDiskCacheThread = nullptr;
     delete mGeneralThreadPool;
-    mGeneralThreadPool = NULL;
+    mGeneralThreadPool = nullptr;
     // <FS:TJ> For CEF cache purging in a background thread
     delete mCefCachePurgeThread;
-    mCefCachePurgeThread = NULL;
+    mCefCachePurgeThread = nullptr;
     // </FS:TJ>
 
     if (LLFastTimerView::sAnalyzePerformance)
@@ -2651,7 +2657,7 @@ bool LLAppViewer::cleanup()
         LL_INFOS() << "Launch file on quit." << LL_ENDL;
 #if LL_WINDOWS
         // Indicate an application is starting.
-        SetCursor(LoadCursor(NULL, IDC_WAIT));
+        SetCursor(LoadCursor(nullptr, IDC_WAIT));
 #endif
 
         // HACK: Attempt to wait until the screen res. switch is complete.
@@ -3089,6 +3095,11 @@ bool LLAppViewer::loadSettingsFromDirectory(const std::string& location_key,
 std::string LLAppViewer::getSettingsFilename(const std::string& location_key,
                                              const std::string& file)
 {
+    if (!mSettingsLocationList)
+    {
+        return std::string();
+    }
+
     for (const SettingsGroup& group : mSettingsLocationList->groups)
     {
         if (group.name() == location_key)
@@ -3201,7 +3212,7 @@ bool tempSetControl(const std::string& name, const std::string& value)
 {
     std::string name_part;
     std::string group_part;
-    LLControlVariable* control = NULL;
+    LLControlVariable* control = nullptr;
 
     // Name can be further split into ControlGroup.Name, with the default control group being Global
     size_t pos = name.find('.');
@@ -3227,127 +3238,502 @@ bool tempSetControl(const std::string& name, const std::string& value)
     return false;
 }
 
-bool LLAppViewer::initConfiguration()
+namespace
 {
-    // Load settings files list
-    std::string settings_file_list = gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS, "settings_files.xml");
-    LLXMLNodePtr root;
-    bool success = LLXMLNode::parseFile(settings_file_list, root, NULL);
-    if (!success)
+    bool loadSettingsManifestAndDefaults(LLAppViewer& app, SettingsFiles*& settings_location_list)
     {
-        std::string parse_error = LLXMLNode::getLastFileError();
-        const std::string& run_context = gDirUtilp->getRunContextDescription();
-
-        LL_WARNS() << "Cannot load default configuration file " << settings_file_list
-            << (parse_error.empty() ? "" : (" - " + parse_error)) << LL_ENDL;
-        LLError::LLUserWarningMsg::showMissingFiles();
-        if (gDirUtilp->fileExists(settings_file_list))
+        // Load settings files list
+        const std::string settings_file_list = gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS, "settings_files.xml");
+        LLXMLNodePtr root;
+        const bool success = LLXMLNode::parseFile(settings_file_list, root, nullptr);
+        if (!success)
         {
-            LL_ERRS() << "Cannot load default configuration file settings_files.xml. "
-                << "Please reinstall viewer from https://www.firestormviewer.org/choose-your-platform/ "
-                << "and contact https://www.firestormviewer.org/support if issue persists after reinstall. "
-                << "Reason: " << (parse_error.empty() ? "unknown (file is present but could not be parsed)" : parse_error)
-                << ". Install type: " << run_context
-                << LL_ENDL;
+            const std::string parse_error = LLXMLNode::getLastFileError();
+            const std::string& run_context = gDirUtilp->getRunContextDescription();
+
+            LL_WARNS() << "Cannot load default configuration file " << settings_file_list
+                << (parse_error.empty() ? "" : (" - " + parse_error)) << LL_ENDL;
+            LLError::LLUserWarningMsg::showMissingFiles();
+            if (gDirUtilp->fileExists(settings_file_list))
+            {
+                LL_ERRS() << "Cannot load default configuration file settings_files.xml. "
+                    << "Please reinstall viewer from https://www.firestormviewer.org/choose-your-platform/ "
+                    << "and contact https://www.firestormviewer.org/support if issue persists after reinstall. "
+                    << "Reason: " << (parse_error.empty() ? "unknown (file is present but could not be parsed)" : parse_error)
+                    << ". Install type: " << run_context
+                    << LL_ENDL;
+            }
+            else
+            {
+                LL_ERRS() << "Default configuration file settings_files.xml not found. "
+                    << "Please reinstall viewer from https://www.firestormviewer.org/choose-your-platform/ "
+                    << "and contact https://www.firestormviewer.org/support if issue persists after reinstall. "
+                    << "Install type: " << run_context << LL_ENDL;
+            }
+        }
+
+        delete settings_location_list;
+        settings_location_list = new SettingsFiles();
+
+        LLXUIParser parser;
+        parser.readXUI(root, *settings_location_list, settings_file_list);
+
+        if (!settings_location_list->validateBlock())
+        {
+            LLError::LLUserWarningMsg::showMissingFiles();
+            LL_ERRS() << "Invalid settings file list " << settings_file_list << LL_ENDL;
+        }
+
+        // - load defaults
+        const bool set_defaults = true;
+        if (!app.loadSettingsFromDirectory("Default", set_defaults))
+        {
+            OSMessageBox(
+                "Unable to load default settings file. The installation may be corrupted.",
+                LLStringUtil::null, OSMB_OK);
+            app.createErrorMarker(LAST_EXEC_MISSING_FILES);
+            return false;
+        }
+
+        // Load defaults override from user_settings (different path than settings_files.xml).
+        const std::string fsdata_defaults = gDirUtilp->getExpandedFilename(
+            LL_PATH_USER_SETTINGS,
+            llformat("fsdata_defaults.%s.xml", LLVersionInfo::getInstance()->getShortVersion().c_str()));
+        const std::string fsdata_global = "Global";
+        std::shared_ptr<LLControlGroup> settings_group = LLControlGroup::getInstance(fsdata_global);
+        if (settings_group && settings_group->loadFromFile(fsdata_defaults, set_defaults))
+        {
+            LL_INFOS() << "Loaded settings file " << fsdata_defaults << LL_ENDL;
+        }
+
+        return true;
+    }
+
+    void applyProceduralDefaultSettings(LLAppViewer& app)
+    {
+        // Note: can't use LL_PATH_PER_SL_ACCOUNT for any of these since we haven't logged in yet
+        gSavedSettings.setString("ClientSettingsFile", gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, app.getSettingsFilename("User", "Global")));
+        gSavedSettings.setString("CrashSettingsFile", gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, app.getSettingsFilename("User", "CrashSettings")));
+
+#ifndef LL_RELEASE_FOR_DOWNLOAD
+        // provide developer build only overrides for these control variables that are not
+        // persisted to settings.xml
+        if (LLControlVariable* c = gSavedSettings.getControl("AllowMultipleViewers"))
+        {
+            c->setValue(true, false);
+        }
+
+        gSavedSettings.setBOOL("QAMode", true);
+        gSavedSettings.setS32("WatchdogEnabled", 0);
+#endif
+    }
+
+    bool loadUserAndSessionSettings(LLAppViewer& app,
+                                    LLControlGroupCLP& clp,
+                                    bool purge_settings,
+                                    bool& is_first_run)
+    {
+        // If the user has specified an alternate settings file name,
+        // apply it before loading user_settings/settings.xml
+        if (clp.hasOption("settings"))
+        {
+            std::string user_settings_filename =
+                gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS,
+                                               clp.getOption("settings")[0]);
+            gSavedSettings.setString("ClientSettingsFile", user_settings_filename);
+            if (purge_settings)
+            {
+                LLFile::remove(user_settings_filename);
+            }
+
+            LL_INFOS("Settings") << "Using command line specified settings filename: "
+                << user_settings_filename << LL_ENDL;
+        }
+        else if (purge_settings)
+        {
+            LLFile::remove(gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, app.getSettingsFilename("User", "Global")));
+        }
+
+        // - load overrides from user_settings
+        app.loadSettingsFromDirectory("User");
+
+        if (gSavedSettings.getBOOL("FirstRunThisInstall"))
+        {
+            // Set firstrun flag to indicate that some further init actions should be taken
+            // like determining screen DPI value and so on
+            is_first_run = true;
+
+            if (gSavedSettings.getString("SessionSettingsFile").empty())
+            {
+                gSavedSettings.setString("SessionSettingsFile", "settings_firestorm.xml");
+            }
+
+            gSavedSettings.setBOOL("FirstRunThisInstall", false);
+        }
+
+#if OPENSIM && !SINGLEGRID
+        if (!gSavedSettings.getBOOL("ForceShowGrid") && gSavedSettings.getBOOL("FSOpenSimAlwaysForceShowGrid"))
+        {
+            gSavedSettings.setBOOL("ForceShowGrid", true);
+        }
+#endif
+
+        // Set UserSessionSettingsFile to account_<SessionSettingsFile> so per-account settings can be per session.
+        if (!gSavedSettings.getString("SessionSettingsFile").empty())
+        {
+            if (gSavedSettings.getString("UserSessionSettingsFile").empty())
+            {
+                gSavedSettings.setString("UserSessionSettingsFile", "account_" + gSavedSettings.getString("SessionSettingsFile"));
+            }
         }
         else
         {
-            LL_ERRS() << "Default configuration file settings_files.xml not found. "
-                << "Please reinstall viewer from https://www.firestormviewer.org/choose-your-platform/ "
-                << "and contact https://www.firestormviewer.org/support if issue persists after reinstall. "
-                << "Install type: " << run_context                << LL_ENDL;
+            gSavedSettings.setString("UserSessionSettingsFile", "");
+        }
+
+        if (clp.hasOption("sessionsettings"))
+        {
+            std::string session_settings_filename = clp.getOption("sessionsettings")[0];
+            gSavedSettings.setString("SessionSettingsFile", session_settings_filename);
+            LL_INFOS("Settings") << "Using session settings filename: "
+                << session_settings_filename << LL_ENDL;
+        }
+        app.loadSettingsFromDirectory("Session", true); // The session file turns into the new defaults
+
+        if (clp.hasOption("usersessionsettings"))
+        {
+            std::string user_session_settings_filename = clp.getOption("usersessionsettings")[0];
+            gSavedSettings.setString("UserSessionSettingsFile", user_session_settings_filename);
+            LL_INFOS("Settings") << "Using user session settings filename: "
+                << user_session_settings_filename << LL_ENDL;
+        }
+
+        app.loadSettingsFromDirectory("UserSession");
+
+        // Re-read user settings so user settings override session modes
+        app.loadSettingsFromDirectory("User");
+
+        nd::logging::setThrottleEnabled(gSavedSettings.getBOOL("FSEnableLogThrottle"));
+
+        // - apply command line settings
+        if (!clp.notify())
+        {
+            handleCommandLineError(clp);
+            return false;
+        }
+
+        // Register the core crash option as soon as we can
+        if (gSavedSettings.getBOOL("DisableCrashLogger"))
+        {
+            LL_WARNS() << "Crashes will be handled by system, stack trace logs and crash logger are both disabled" << LL_ENDL;
+            app.disableCrashlogger();
+        }
+
+        gNonInteractive = gSavedSettings.getBOOL("NonInteractive");
+        return true;
+    }
+
+    bool applyCommandLineOptions(const LLControlGroupCLP& clp, boost::optional<U32>& force_graphics_level)
+    {
+        if (clp.hasOption("help"))
+        {
+            std::ostringstream msg;
+            msg << LLTrans::getString("MBCmdLineUsg") << "\n" << clp;
+            LL_INFOS() << msg.str() << LL_ENDL;
+
+            OSMessageBox(
+                msg.str(),
+                LLStringUtil::null,
+                OSMB_OK);
+
+            return false;
+        }
+
+        if (clp.hasOption("set"))
+        {
+            const LLCommandLineParser::token_vector_t& set_values = clp.getOption("set");
+            if (0x1 & set_values.size())
+            {
+                LL_WARNS() << "Invalid '--set' parameter count." << LL_ENDL;
+            }
+            else
+            {
+                LLCommandLineParser::token_vector_t::const_iterator itr = set_values.begin();
+                for (; itr != set_values.end(); ++itr)
+                {
+                    const std::string& name = *itr;
+                    const std::string& value = *(++itr);
+                    if (!tempSetControl(name, value))
+                    {
+                        LL_WARNS() << "Failed --set " << name << ": setting name unknown." << LL_ENDL;
+                    }
+                }
+            }
+        }
+
+        if (clp.hasOption("logevents"))
+        {
+            LLViewerEventRecorder::instance().setEventLoggingOn();
+        }
+
+        std::string CmdLineChannel(gSavedSettings.getString("CmdLineChannel"));
+        if (!CmdLineChannel.empty())
+        {
+            LLVersionInfo::instance().resetChannel(CmdLineChannel);
+        }
+
+        // If we have specified crash on startup, set the global so we'll trigger the crash at the right time
+        gCrashOnStartup = gSavedSettings.getBOOL("CrashOnStartup");
+
+        if (gSavedSettings.getBOOL("LogPerformance"))
+        {
+            LLTrace::BlockTimer::sLog = true;
+            LLTrace::BlockTimer::sLogName = std::string("performance");
+        }
+
+        std::string test_name(gSavedSettings.getString("LogMetrics"));
+        if (!test_name.empty())
+        {
+            LLTrace::BlockTimer::sMetricLog = true;
+            // '--logmetrics' is specified with a named test metric argument so the data gathering is done only on that test
+            LL_INFOS() << "'--logmetrics' argument : " << test_name << LL_ENDL;
+            LLTrace::BlockTimer::sLogName = test_name;
+        }
+
+        if (clp.hasOption("graphicslevel"))
+        {
+            // Capture the requested value separately because first-run recommended settings
+            // in LLViewerWindow's constructor will overwrite RenderQualityPerformance.
+            force_graphics_level = gSavedSettings.getU32("RenderQualityPerformance");
+        }
+
+        // <FS:Beq> Start profiling immediately unless deferred.
+#ifdef TRACE_ENABLE
+        if (!gSavedSettings.getBOOL("DeferProfilingUntilConnected"))
+        {
+            gSavedSettings.setBOOL("ProfilingActive", true);
+            LLProfiling::active = true;
+        }
+#endif
+        // </FS:Beq>
+
+        LLFastTimerView::sAnalyzePerformance = gSavedSettings.getBOOL("AnalyzePerformance");
+        gAgentPilot.setReplaySession(gSavedSettings.getBOOL("ReplaySession"));
+
+        if (gSavedSettings.getBOOL("DebugSession"))
+        {
+            gDebugSession = true;
+            gDebugGL = true;
+
+            ll_init_fail_log(gDirUtilp->getExpandedFilename(LL_PATH_LOGS, "test_failures.log"));
+        }
+
+        if (gSavedSettings.getBOOL("RenderDebugGLSession"))
+        {
+            gDebugGLSession = true;
+            gDebugGL = true;
+            // gDebugGL can cause excessive logging so it's limited to a single session
+            gSavedSettings.setBOOL("RenderDebugGLSession", false);
+        }
+
+        return true;
+    }
+
+    void configureSkinAndNonInteractive(LLAppViewer& app,
+                                        std::string& current_skin,
+                                        std::string& current_skin_theme)
+    {
+        current_skin = gSavedSettings.getString("SkinCurrent");
+        current_skin_theme = gSavedSettings.getString("SkinCurrentTheme");
+
+        const LLControlVariable* skinfolder = gSavedSettings.getControl("SkinCurrent");
+        if (skinfolder && LLStringUtil::null != skinfolder->getValue().asString())
+        {
+            // Examining "Language" may not suffice -- see LLUI::getLanguage()
+            // logic. Unfortunately LLUI::getLanguage() doesn't yet do us much
+            // good because we haven't yet called LLUI::initClass().
+            gDirUtilp->setSkinFolder(skinfolder->getValue().asString(),
+                                     gSavedSettings.getString("SkinCurrentTheme"),
+                                     gSavedSettings.getString("Language"));
+            app.loadSettingsFromDirectory("CurrentSkin");
+        }
+
+        if (gNonInteractive)
+        {
+            tempSetControl("AllowMultipleViewers", "true");
+            tempSetControl("SLURLPassToOtherInstance", "false");
+            tempSetControl("RenderWater", "false");
+            tempSetControl("FlyingAtExit", "false");
+            tempSetControl("WindowWidth", "1024");
+            tempSetControl("WindowHeight", "200");
+            LLError::setEnabledLogTypesMask(0);
+            llassert_always(!gSavedSettings.getBOOL("SLURLPassToOtherInstance"));
         }
     }
 
-    mSettingsLocationList = new SettingsFiles();
-
-    LLXUIParser parser;
-    parser.readXUI(root, *mSettingsLocationList, settings_file_list);
-
-    if (!mSettingsLocationList->validateBlock())
+    bool resolveStartupSlurl(const LLControlGroupCLP& clp, std::string& handoff_url)
     {
-        LLError::LLUserWarningMsg::showMissingFiles();
-        LL_ERRS() << "Invalid settings file list " << settings_file_list << LL_ENDL;
-    }
+        // Initial-SLURL logic up through sendURLToOtherInstance() must precede
+        // LLSplashScreen::show() so URL handoff takes a fast exit.
+        std::string starting_location;
 
-    // The settings and command line parsing have a fragile
-    // order-of-operation:
-    // - load defaults from app_settings
-    // - set procedural settings values
-    // - read command line settings
-    // - selectively apply settings needed to load user settings.
-    // - load overrides from user_settings
-    // - apply command line settings (to override the overrides)
-    // - load per account settings (happens in llstartup
+        const std::string cmd_line_login_location(gSavedSettings.getString("CmdLineLoginLocation"));
+        if (!cmd_line_login_location.empty())
+        {
+            starting_location = cmd_line_login_location;
+        }
+        else
+        {
+            const std::string default_login_location(gSavedSettings.getString("DefaultLoginLocation"));
+            if (!default_login_location.empty())
+            {
+                starting_location = default_login_location;
+            }
+        }
 
-    // - load defaults
-    bool set_defaults = true;
-    if (!loadSettingsFromDirectory("Default", set_defaults))
-    {
-        OSMessageBox(
-            "Unable to load default settings file. The installation may be corrupted.",
-            LLStringUtil::null,OSMB_OK);
-        LLAppViewer::instance()->createErrorMarker(LAST_EXEC_MISSING_FILES);
+        LLGridManager::createInstance();
+
+        // Grid manager does not have grids yet; store the raw start SLURL string until STATE_AUDIO_INIT.
+        LLSLURL start_slurl;
+        if (!starting_location.empty())
+        {
+            start_slurl = starting_location;
+            LLStartUp::setStartSLURLString(starting_location);
+        }
+
+        // NextLoginLocation is set as a side effect of LLStartUp::setStartSLURL()
+        const std::string nextLoginLocation = gSavedSettings.getString("NextLoginLocation");
+        if (!nextLoginLocation.empty())
+        {
+            LL_DEBUGS("AppInit") << "set start from NextLoginLocation: " << nextLoginLocation << LL_ENDL;
+            LLStartUp::setStartSLURL(LLSLURL(nextLoginLocation));
+        }
+        else if ((clp.hasOption("login") || clp.hasOption("autologin"))
+                 && gSavedSettings.getString("CmdLineLoginLocation").empty())
+        {
+            // Automatic login from command line with --login switch
+            const std::string start_slurl_setting = gSavedSettings.getString("LoginLocation");
+            LL_DEBUGS("AppInit") << "start slurl setting '" << start_slurl_setting << "'" << LL_ENDL;
+            LLStartUp::setStartSLURLString(start_slurl_setting);
+        }
+
+        if (clp.hasOption("logindontsavepassword") && clp.hasOption("login"))
+        {
+            gSavedSettings.setBOOL("FSLoginDontSavePassword", true);
+        }
+
+        if (start_slurl.isValid() && gSavedSettings.getBOOL("SLURLPassToOtherInstance"))
+        {
+            handoff_url = starting_location;
+            return true;
+        }
+
         return false;
     }
 
-    //<FS:Techwolf Lupindo>
-    // load defaults overide here. Can not use settings_files.xml as path is different then above loading of defaults.
-    std::string fsdata_defaults = gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, llformat("fsdata_defaults.%s.xml", LLVersionInfo::getInstance()->getShortVersion().c_str()));
-    std::string fsdata_global = "Global";
-    std::shared_ptr<LLControlGroup> settings_group = LLControlGroup::getInstance(fsdata_global);
-    if(settings_group && settings_group->loadFromFile(fsdata_defaults, set_defaults))
+    void initSplashAndWindowTitle()
     {
-        LL_INFOS() << "Loaded settings file " << fsdata_defaults << LL_ENDL;
+        // Display splash screen. Must be after check for previous crash / URL handoff.
+        if (!gGPUBenchmarkMode)
+        {
+            LLStringUtil::format_map_t args;
+            args["[APP_NAME]"] = LLTrans::getString("APP_NAME");
+            const std::string splash_msg = LLTrans::getString("StartupLoading", args);
+            LLSplashScreen::show();
+            LLSplashScreen::update(splash_msg);
+        }
+
+        LLVolumeMgr* volume_manager = new LLVolumeMgr();
+        volume_manager->useMutex(); // LLApp and LLMutex magic must be manually enabled
+        LLPrimitive::setVolumeManager(volume_manager);
+
+        gStartTime = totalTime();
+
+        // Set the name of the window
+        gWindowTitle = LLVersionInfo::getInstance()->getChannelAndVersion();
+        if (gWindowTitle.rfind("Firestorm", 0) == 0)
+        {
+            gWindowTitle.erase(0, 9);
+            LLStringUtil::trimHead(gWindowTitle);
+        }
+#if LL_DEBUG
+        gWindowTitle += std::string(" [DEBUG]");
+#endif
+        if (!gArgs.empty())
+        {
+            gWindowTitle += std::string(" ") + gArgs;
+        }
+        LLStringUtil::truncate(gWindowTitle, 255);
     }
-    //</FS:Techwolf Lupindo>
+
+    bool shouldAbortForSecondInstance(bool is_second_instance)
+    {
+        if (is_second_instance
+            && !gGPUBenchmarkMode
+            && !gSavedSettings.getBOOL("AllowMultipleViewers"))
+        {
+            OSMessageBox(
+                LLTrans::getString("MBAlreadyRunning"),
+                LLStringUtil::null,
+                OSMB_OK);
+            return true;
+        }
+        return false;
+    }
+
+    void finalizeConfiguration(LLAppViewer& app)
+    {
+        gLastRunVersion = gSavedSettings.getString("LastRunVersion");
+
+        app.loadColorSettings();
+
+        // Let anyone else who cares know that we've populated our settings variables.
+        for (const auto& key : LLControlGroup::key_snapshot())
+        {
+            LLEventPumps::instance().obtain("LLControlGroup").post(LLSDMap("init", key));
+        }
+
+        LLError::LLUserWarningMsg::setOutOfMemoryStrings(LLTrans::getString("MBOutOfMemoryTitle"), LLTrans::getString("MBOutOfMemoryErr"));
+
+        // [RLVa:KB] - Patch: RLVa-2.1.0
+        if (LLControlVariable* pControl = gSavedSettings.getControl(RlvSettingNames::Main))
+        {
+            if (pControl->getValue().asBoolean() && pControl->hasUnsavedValue())
+            {
+                pControl->resetToDefault();
+                pControl->setValue(false);
+
+                std::ostringstream msg;
+                msg << LLTrans::getString("RLVaToggleMessageLogin", LLSD().with("[STATE]", LLTrans::getString("RLVaToggleDisabled")));
+                OSMessageBox(msg.str(), LLStringUtil::null, OSMB_OK);
+            }
+        }
+        // [/RLVa:KB]
+    }
+} // anonymous namespace
+
+bool LLAppViewer::initConfiguration()
+{
+    // The settings and command line parsing have a fragile order-of-operation:
+    // - load defaults from app_settings
+    // - set procedural settings values
+    // - read command line settings
+    // - selectively apply settings needed to load user settings
+    // - load overrides from user_settings
+    // - apply command line settings (to override the overrides)
+    // - load per account settings (happens in llstartup)
+
+    if (!loadSettingsManifestAndDefaults(*this, mSettingsLocationList))
+    {
+        return false;
+    }
 
     initStrings(); // setup paths for LLTrans based on settings files only
-    // - set procedural settings
-    // Note: can't use LL_PATH_PER_SL_ACCOUNT for any of these since we haven't logged in yet
-        //gSavedSettings.setString("ClientSettingsFile", gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, getSettingsFilename("Default", "Global")));
-        gSavedSettings.setString("ClientSettingsFile", gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, getSettingsFilename("User", "Global")));
-        gSavedSettings.setString("CrashSettingsFile", gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, getSettingsFilename("User", "CrashSettings")));
-
-#ifndef LL_RELEASE_FOR_DOWNLOAD
-    // provide developer build only overrides for these control variables that are not
-    // persisted to settings.xml
-    if (LLControlVariable* c = gSavedSettings.getControl("AllowMultipleViewers"))
-    {
-        c->setValue(true, false);
-    }
-
-    gSavedSettings.setBOOL("QAMode", true);
-    gSavedSettings.setS32("WatchdogEnabled", 0);
-#endif
-
-    // These are warnings that appear on the first experience of that condition.
-    // They are already set in the settings_default.xml file, but still need to be added to LLFirstUse
-    // for disable/reset ability
-//  LLFirstUse::addConfigVariable("FirstBalanceIncrease");
-//  LLFirstUse::addConfigVariable("FirstBalanceDecrease");
-//  LLFirstUse::addConfigVariable("FirstSit");
-//  LLFirstUse::addConfigVariable("FirstMap");
-//  LLFirstUse::addConfigVariable("FirstGoTo");
-//  LLFirstUse::addConfigVariable("FirstBuild");
-//  LLFirstUse::addConfigVariable("FirstLeftClickNoHit");
-//  LLFirstUse::addConfigVariable("FirstTeleport");
-//  LLFirstUse::addConfigVariable("FirstOverrideKeys");
-//  LLFirstUse::addConfigVariable("FirstAttach");
-//  LLFirstUse::addConfigVariable("FirstAppearance");
-//  LLFirstUse::addConfigVariable("FirstInventory");
-//  LLFirstUse::addConfigVariable("FirstSandbox");
-//  LLFirstUse::addConfigVariable("FirstFlexible");
-//  LLFirstUse::addConfigVariable("FirstDebugMenus");
-//  LLFirstUse::addConfigVariable("FirstSculptedPrim");
-//  LLFirstUse::addConfigVariable("FirstVoice");
-//  LLFirstUse::addConfigVariable("FirstMedia");
+    applyProceduralDefaultSettings(*this);
 
     // - read command line settings.
     LLControlGroupCLP clp;
-    std::string cmd_line_config = gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS,
-                                                          "cmd_line.xml");
-
+    const std::string cmd_line_config = gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS, "cmd_line.xml");
     clp.configure(cmd_line_config, &gSavedSettings);
 
     if (!initParseCommandLine(clp))
@@ -3356,521 +3742,46 @@ bool LLAppViewer::initConfiguration()
         return false;
     }
 
-    // - selectively apply settings
-
-    // If the user has specified a alternate settings file name.
-    // Load it now before loading the user_settings/settings.xml
-    if (clp.hasOption("settings"))
+    if (!loadUserAndSessionSettings(*this, clp, mPurgeSettings, mIsFirstRun))
     {
-        std::string user_settings_filename =
-            gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS,
-                                           clp.getOption("settings")[0]);
-        gSavedSettings.setString("ClientSettingsFile", user_settings_filename);
-        // SJ: if asked to purge configuration, remove custom user-settings file before it will be read
-        if (mPurgeSettings)
-        {
-            LLFile::remove(user_settings_filename);
-        }
-
-        LL_INFOS("Settings")    << "Using command line specified settings filename: "
-            << user_settings_filename << LL_ENDL;
-    }
-    else
-    {
-        // SJ: if asked to purge configuration, remove default user-settings file before it will be read
-        if (mPurgeSettings)
-        {
-            LLFile::remove(gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS, getSettingsFilename("User", "Global")));
-        }
-
-    }
-
-
-    // - load overrides from user_settings
-    loadSettingsFromDirectory("User");
-
-    if (gSavedSettings.getBOOL("FirstRunThisInstall"))
-    {
-        // Set firstrun flag to indicate that some further init actiona should be taken
-        // like determining screen DPI value and so on
-        mIsFirstRun = true;
-
-        // <FS>
-        if (gSavedSettings.getString("SessionSettingsFile").empty())
-        {
-            gSavedSettings.setString("SessionSettingsFile", "settings_firestorm.xml");
-        }
-        // </FS>
-
-
-        gSavedSettings.setBOOL("FirstRunThisInstall", false);
-    }
-
-// <FS:Beq> FIRE-29819 Set ForceShowGrid to true always, unless expressly disabled
-// FSOpenSimAlwaysForcesShowGrid is added to allow closed grids to soft disable the default behaviour
-#if OPENSIM && !SINGLEGRID
-    if (!gSavedSettings.getBOOL("ForceShowGrid") && gSavedSettings.getBOOL("FSOpenSimAlwaysForceShowGrid"))
-    {
-        gSavedSettings.setBOOL("ForceShowGrid", true);
-    }
-#endif
-// </FS:Beq>
-    // <FS:CR> Compatibility with old backups
-    // Put gSavedSettings here, gSavedPerAccountSettings in llstartup.cpp
-    // *TODO: Should we keep these around forever or just three release cycles?
-    if (gSavedSettings.getBOOL("FSFirstRunAfterSettingsRestore"))
-    {
-        // Nothing happened...
-    }
-    // </FS:CR>
-
-    //WS: Set the usersessionsettingsfile to the account_SessionSettingsFile file. This allows settings_per_accounts to be per session.
-    if(!gSavedSettings.getString("SessionSettingsFile").empty())
-    {
-        if(gSavedSettings.getString("UserSessionSettingsFile").empty())
-            gSavedSettings.setString("UserSessionSettingsFile","account_" + gSavedSettings.getString("SessionSettingsFile"));
-    }
-    else
-    {
-        gSavedSettings.setString("UserSessionSettingsFile","");
-    }
-
-    if (clp.hasOption("sessionsettings"))
-    {
-        std::string session_settings_filename = clp.getOption("sessionsettings")[0];
-        gSavedSettings.setString("SessionSettingsFile", session_settings_filename);
-        LL_INFOS("Settings")    << "Using session settings filename: "
-            << session_settings_filename << LL_ENDL;
-    }
-    loadSettingsFromDirectory("Session",true); // AO The session file turns into the new defaults
-
-    if (clp.hasOption("usersessionsettings"))
-    {
-        std::string user_session_settings_filename = clp.getOption("usersessionsettings")[0];
-        gSavedSettings.setString("UserSessionSettingsFile", user_session_settings_filename);
-        LL_INFOS("Settings") << "Using user session settings filename: "
-            << user_session_settings_filename << LL_ENDL;
-
-    }
-
-
-    loadSettingsFromDirectory("UserSession");
-
-    // <FS:AO> Re-read user settings again. This is a Firestorm hack to get user settings to override modes
-    //Todo, find a cleaner way of doing this via the various set_default arguments.
-    loadSettingsFromDirectory("User");
-
-    // <FS:Ansariel> Debug setting to disable log throttle
-    nd::logging::setThrottleEnabled(gSavedSettings.getBOOL("FSEnableLogThrottle"));
-
-    // - apply command line settings
-    if (!clp.notify())
-    {
-        handleCommandLineError(clp);
         return false;
     }
 
-    // Register the core crash option as soon as we can
-    // if we want gdb post-mortem on cores we need to be up and running
-    // ASAP or we might miss init issue etc.
-    if (gSavedSettings.getBOOL("DisableCrashLogger"))
-    {
-        LL_WARNS() << "Crashes will be handled by system, stack trace logs and crash logger are both disabled" << LL_ENDL;
-        disableCrashlogger();
-    }
-
-    gNonInteractive = gSavedSettings.getBOOL("NonInteractive");
-    // Handle initialization from settings.
     // Start up the debugging console before handling other options.
     if (gSavedSettings.getBOOL("ShowConsoleWindow") && !gNonInteractive)
     {
         initConsole();
     }
 
-    if (clp.hasOption("help"))
+    if (!applyCommandLineOptions(clp, mForceGraphicsLevel))
     {
-        std::ostringstream msg;
-        msg << LLTrans::getString("MBCmdLineUsg") << "\n" << clp;
-        LL_INFOS()  << msg.str() << LL_ENDL;
-
-        OSMessageBox(
-            msg.str(),
-            LLStringUtil::null,
-            OSMB_OK);
-
         return false;
     }
 
-    if (clp.hasOption("set"))
+    configureSkinAndNonInteractive(*this, mCurrentSkin, mCurrentSkinTheme);
+
+    std::string handoff_url;
+    if (resolveStartupSlurl(clp, handoff_url) && sendURLToOtherInstance(handoff_url))
     {
-        const LLCommandLineParser::token_vector_t& set_values = clp.getOption("set");
-        if (0x1 & set_values.size())
-        {
-            LL_WARNS() << "Invalid '--set' parameter count." << LL_ENDL;
-        }
-        else
-        {
-            LLCommandLineParser::token_vector_t::const_iterator itr = set_values.begin();
-            for (; itr != set_values.end(); ++itr)
-            {
-                const std::string& name = *itr;
-                const std::string& value = *(++itr);
-                if (!tempSetControl(name,value))
-                {
-                    LL_WARNS() << "Failed --set " << name << ": setting name unknown." << LL_ENDL;
-                }
-            }
-        }
+        // Successfully handed off URL to existing instance.
+        cleanupOnEarlyAbort(*this, mSettingsLocationList, /*remove_markers=*/true);
+        cleanupConsole();
+        // <FS:PP> FIRE-36191: Mark this helper process for clean shutdown so platform startup code can exit without treating this path as a launch failure
+        forceQuit();
+        return false;
     }
 
-    if (clp.hasOption("logevents"))
+    initSplashAndWindowTitle();
+
+    // Check for another instance of the app running (after LLSplashScreen::show()).
+    if (shouldAbortForSecondInstance(mSecondInstance))
     {
-        LLViewerEventRecorder::instance().setEventLoggingOn();
-    }
-
-    std::string CmdLineChannel(gSavedSettings.getString("CmdLineChannel"));
-    if (!CmdLineChannel.empty())
-    {
-        LLVersionInfo::instance().resetChannel(CmdLineChannel);
-    }
-
-    // If we have specified crash on startup, set the global so we'll trigger the crash at the right time
-    gCrashOnStartup = gSavedSettings.getBOOL("CrashOnStartup");
-
-    if (gSavedSettings.getBOOL("LogPerformance"))
-    {
-        LLTrace::BlockTimer::sLog = true;
-        LLTrace::BlockTimer::sLogName = std::string("performance");
-    }
-
-    std::string test_name(gSavedSettings.getString("LogMetrics"));
-    if (!test_name.empty())
-    {
-        LLTrace::BlockTimer::sMetricLog = true;
-        // '--logmetrics' is specified with a named test metric argument so the data gathering is done only on that test
-        // In the absence of argument, every metric would be gathered (makes for a rather slow run and hard to decipher report...)
-        LL_INFOS() << "'--logmetrics' argument : " << test_name << LL_ENDL;
-        LLTrace::BlockTimer::sLogName = test_name;
-    }
-
-    if (clp.hasOption("graphicslevel"))
-    {
-        // User explicitly requested --graphicslevel on the command line. We
-        // expect this switch has already set RenderQualityPerformance. Check
-        // that value for validity later.
-        // Capture the requested value separately from the settings variable
-        // because, if this is the first run, LLViewerWindow's constructor
-        // will call LLFeatureManager::applyRecommendedSettings(), which
-        // overwrites this settings variable!
-        mForceGraphicsLevel = gSavedSettings.getU32("RenderQualityPerformance");
-    }
-
-    // <FS:Beq> Start profiling immediately unless deferred.
-#ifdef TRACE_ENABLE
-    if(!gSavedSettings.getBOOL("DeferProfilingUntilConnected"))
-    {
-        gSavedSettings.setBOOL( "ProfilingActive", true );
-        LLProfiling::active = true;
-    }
-#endif
-    // </FS:Beq>
-
-    LLFastTimerView::sAnalyzePerformance = gSavedSettings.getBOOL("AnalyzePerformance");
-    gAgentPilot.setReplaySession(gSavedSettings.getBOOL("ReplaySession"));
-
-    if (gSavedSettings.getBOOL("DebugSession"))
-    {
-        gDebugSession = true;
-        gDebugGL = true;
-
-        ll_init_fail_log(gDirUtilp->getExpandedFilename(LL_PATH_LOGS, "test_failures.log"));
-    }
-
-    if (gSavedSettings.getBOOL("RenderDebugGLSession"))
-    {
-        gDebugGLSession = true;
-        gDebugGL = true;
-        // gDebugGL can cause excessive logging
-        // so it's limited to a single session
-        gSavedSettings.setBOOL("RenderDebugGLSession", false);
-    }
-
-    // <FS:TT> Hacking to save the skin and theme for future use.
-    mCurrentSkin = gSavedSettings.getString("SkinCurrent");
-    mCurrentSkinTheme = gSavedSettings.getString("SkinCurrentTheme");
-    // </FS:TT>
-
-    const LLControlVariable* skinfolder = gSavedSettings.getControl("SkinCurrent");
-    if (skinfolder && LLStringUtil::null != skinfolder->getValue().asString())
-    {
-        // Examining "Language" may not suffice -- see LLUI::getLanguage()
-        // logic. Unfortunately LLUI::getLanguage() doesn't yet do us much
-        // good because we haven't yet called LLUI::initClass().
-// [SL:KB] - Patch: Viewer-Skins | Checked: 2012-12-26 (Catznip-3.4)
-        gDirUtilp->setSkinFolder(skinfolder->getValue().asString(),
-                                 gSavedSettings.getString("SkinCurrentTheme"),
-                                 gSavedSettings.getString("Language"));
-        loadSettingsFromDirectory("CurrentSkin");
-// [/SL:KB]
-//      gDirUtilp->setSkinFolder(skinfolder->getValue().asString(),
-//                               gSavedSettings.getString("Language"));
-    }
-
-    if (gNonInteractive)
-    {
-        tempSetControl("AllowMultipleViewers", "true");
-        tempSetControl("SLURLPassToOtherInstance", "false");
-        tempSetControl("RenderWater", "false");
-        tempSetControl("FlyingAtExit", "false");
-        tempSetControl("WindowWidth", "1024");
-        tempSetControl("WindowHeight", "200");
-        LLError::setEnabledLogTypesMask(0);
-        llassert_always(!gSavedSettings.getBOOL("SLURLPassToOtherInstance"));
-    }
-
-    // Handle slurl use. NOTE: Don't let SL-55321 reappear.
-    // This initial-SLURL logic, up through the call to
-    // sendURLToOtherInstance(), must precede LLSplashScreen::show() --
-    // because if sendURLToOtherInstance() succeeds, we take a fast exit,
-    // SKIPPING the splash screen and everything else.
-
-    // *FIX: This init code should be made more robust to prevent
-    // the issue SL-55321 from returning. One thought is to allow
-    // only select options to be set from command line when a slurl
-    // is specified. More work on the settings system is needed to
-    // achieve this. For now...
-
-    // *NOTE:Mani The command line parser parses tokens and is
-    // setup to bail after parsing the '--url' option or the
-    // first option specified without a '--option' flag (or
-    // any other option that uses the 'last_option' setting -
-    // see LLControlGroupCLP::configure())
-
-    // What can happen is that someone can use IE (or potentially
-    // other browsers) and do the rough equivalent of command
-    // injection and steal passwords. Phoenix. SL-55321
-
-    std::string starting_location;
-
-    std::string cmd_line_login_location(gSavedSettings.getString("CmdLineLoginLocation"));
-    if (!cmd_line_login_location.empty())
-    {
-        starting_location = cmd_line_login_location;
-    }
-    else
-    {
-        std::string default_login_location(gSavedSettings.getString("DefaultLoginLocation"));
-        if (!default_login_location.empty())
-        {
-            starting_location = default_login_location;
-        }
-    }
-
-    LLGridManager::createInstance();
-
-    // <FS>The gridmanager doesn't know the grids yet, only prepare
-    // parsing the slurls, actually done when the grids are fetched
-    // (currently at the top of startup STATE_AUDIO_INIT,
-    // but rather it belongs into the gridmanager)
-    LLSLURL start_slurl;
-    if (!starting_location.empty())
-    {
-        start_slurl = starting_location;
-        // <FS:Ansariel> FIRE-11586: Restore grid manager workaround (grid is still empty here!)
-        //LLStartUp::setStartSLURL(start_slurl);
-        //if(start_slurl.getType() == LLSLURL::LOCATION)
-        //{
-        //  LLGridManager::getInstance()->setGridChoice(start_slurl.getGrid());
-        //}
-        LLStartUp::setStartSLURLString(starting_location);
-        // </FS:Ansariel>
-
-    }
-
-    // NextLoginLocation is set as a side effect of LLStartUp::setStartSLURL()
-    std::string nextLoginLocation = gSavedSettings.getString( "NextLoginLocation" );
-    if (!nextLoginLocation.empty())
-    {
-        LL_DEBUGS("AppInit")<<"set start from NextLoginLocation: "<<nextLoginLocation<<LL_ENDL;
-        LLStartUp::setStartSLURL(LLSLURL(nextLoginLocation));
-    }
-    else if ((clp.hasOption("login") || clp.hasOption("autologin"))
-             && gSavedSettings.getString("CmdLineLoginLocation").empty())
-    {
-        // If automatic login from command line with --login switch
-        // init StartSLURL location.
-        std::string start_slurl_setting = gSavedSettings.getString("LoginLocation");
-        LL_DEBUGS("AppInit") << "start slurl setting '" << start_slurl_setting << "'" << LL_ENDL;
-        // <FS:AW crash on startup>
-        // also here LLSLURLs are not available at this point of startup
-        //LLStartUp::setStartSLURL(LLSLURL(start_slurl_setting));
-        LLStartUp::setStartSLURLString(start_slurl_setting);
-        // </FS:AW crash on startup>
-    }
-    else
-    {
-        // the login location will be set by the login panel (see LLPanelLogin)
-    }
-
-    // <FS:Ansariel> Option to not save password if using login cmdline switch
-    if (clp.hasOption("logindontsavepassword") && clp.hasOption("login"))
-    {
-        gSavedSettings.setBOOL("FSLoginDontSavePassword", true);
-    }
-    // </FS:Ansariel>
-
-    //RN: if we received a URL, hand it off to the existing instance.
-    // don't call anotherInstanceRunning() when doing URL handoff, as
-    // it relies on checking a marker file which will not work when running
-    // out of different directories
-
-    if (start_slurl.isValid() &&
-        (gSavedSettings.getBOOL("SLURLPassToOtherInstance")))
-    {
-        // <FS:Ansariel> FIRE-11586: Temporary fix until grid manager has been reworked
-        //if (sendURLToOtherInstance(start_slurl.getSLURLString()))
-        if (sendURLToOtherInstance(starting_location))
-        // </FS:Ansariel>
-        {
-            // Successfully handed off URL to existing instance.
-            // Returning 'false' gets treated as a failure to init,
-            // without cleanup, so instead clear markers and app here.
-            // Do not save settings.
-            // Might be smarter to have an exit code for a more reliable
-            // "early exit, needs cleanup" case.
-            LLGridManager::deleteSingleton();
-            LLSingletonBase::deleteAll();
-            cleanupConsole();
-            delete mSettingsLocationList;
-            if (!mSecondInstance)
-            {
-                // Todo: Unfortunately, if we are doing this, stats and
-                // markers from previous session were already processed,
-                // cleared yet haven't been reported and will be lost.
-                // Consider a way to save those.
-                removeMarkerFiles();
-            }
-            // <FS:PP> FIRE-36191: Mark this helper process for clean shutdown so platform startup code can exit without treating this path as a launch failure
-            forceQuit();
-            // </FS:PP>
-            return false;
-        }
-    }
-
-    // Display splash screen.  Must be after above check for previous
-    // crash as this dialog is always frontmost.
-    if (!gGPUBenchmarkMode)
-    {
-        std::string splash_msg;
-        LLStringUtil::format_map_t args;
-        //<FS:AW> set the APP_NAME to Firestorm instead of the grid connected to
-        // args["[APP_NAME]"] = LLTrans::getString("SECOND_LIFE");
-        args["[APP_NAME]"] = LLTrans::getString("APP_NAME");
-        //<FS:AW> set the APP_NAME to Firestorm instead of the grid connected to
-        splash_msg = LLTrans::getString("StartupLoading", args);
-        LLSplashScreen::show();
-        LLSplashScreen::update(splash_msg);
-    }
-
-    //LLVolumeMgr::initClass();
-    LLVolumeMgr* volume_manager = new LLVolumeMgr();
-    volume_manager->useMutex(); // LLApp and LLMutex magic must be manually enabled
-    LLPrimitive::setVolumeManager(volume_manager);
-
-    // Note: this is where we used to initialize gFeatureManagerp.
-
-    gStartTime = totalTime();
-
-    //
-    // Set the name of the window
-    //
-    gWindowTitle = LLVersionInfo::getInstance()->getChannelAndVersion();    // <FS:CR>
-    if (gWindowTitle.rfind("Firestorm", 0) == 0)
-    {
-        gWindowTitle.erase(0, 9);
-        LLStringUtil::trimHead(gWindowTitle);
-    }
-#if LL_DEBUG
-    gWindowTitle += std::string(" [DEBUG]");
-#endif
-    if (!gArgs.empty())
-    {
-        gWindowTitle += std::string(" ") + gArgs;
-    }
-    LLStringUtil::truncate(gWindowTitle, 255);
-
-    //
-    // Check for another instance of the app running
-    // This happens AFTER LLSplashScreen::show(). That may or may not be
-    // important.
-    //
-    if (mSecondInstance
-        && !gGPUBenchmarkMode
-        && !gSavedSettings.getBOOL("AllowMultipleViewers"))
-    {
-        OSMessageBox(
-            LLTrans::getString("MBAlreadyRunning"),
-            LLStringUtil::null,
-            OSMB_OK);
-
-        // Since returning 'false' is basically an error without cleanup,
-        // do cleanup here. No need to worry about marker files here.
-        LLGridManager::deleteSingleton();
-        LLSingletonBase::deleteAll();
+        cleanupOnEarlyAbort(*this, mSettingsLocationList, /*remove_markers=*/false);
         cleanupConsole();
         return false;
     }
 
-    // <FS:Ansariel> Voice in multiple instances
-    //if (mSecondInstance)
-    //{
-    //    // This is the second concurrent instance of SL.
-    //    // Disable voice for this session only, user should
-    //    // be able to enable voice manually, after that it
-    //    // works the same way as on primary instance.
-    //    LLControlVariable* enable_voice = gSavedSettings.getControl("EnableVoiceChat");
-    //    if (enable_voice && enable_voice->getValue().asBoolean())
-    //    {
-    //        LL_DEBUGS("AppInit") << "Disabling voice for this session only" << LL_ENDL;
-    //        // Will be saved as mValues[2] which does not get written to the file.
-    //        // This feels like a hack, but otherwise way too many controls have to
-    //        // be tracked manually instead of using xmls' control_name.
-    //        const bool DO_NOT_PERSIST = false;
-    //        LLSD::Boolean new_value = false;
-    //        enable_voice->setValue(new_value, DO_NOT_PERSIST);
-    //    }
-    //}
-    // </FS:Ansariel>
-
-    gLastRunVersion = gSavedSettings.getString("LastRunVersion");
-
-    loadColorSettings();
-
-    // Let anyone else who cares know that we've populated our settings
-    // variables.
-    for (const auto& key : LLControlGroup::key_snapshot())
-    {
-        // For each named instance of LLControlGroup, send an event saying
-        // we've initialized an LLControlGroup instance by that name.
-        LLEventPumps::instance().obtain("LLControlGroup").post(LLSDMap("init", key));
-    }
-
-    LLError::LLUserWarningMsg::setOutOfMemoryStrings(LLTrans::getString("MBOutOfMemoryTitle"), LLTrans::getString("MBOutOfMemoryErr"));
-
-// [RLVa:KB] - Patch: RLVa-2.1.0
-    if (LLControlVariable* pControl = gSavedSettings.getControl(RlvSettingNames::Main))
-    {
-        if ( (pControl->getValue().asBoolean()) && (pControl->hasUnsavedValue()) )
-        {
-            pControl->resetToDefault();
-            pControl->setValue(false);
-
-            std::ostringstream msg;
-            msg << LLTrans::getString("RLVaToggleMessageLogin", LLSD().with("[STATE]", LLTrans::getString("RLVaToggleDisabled")));
-            OSMessageBox(msg.str(), LLStringUtil::null, OSMB_OK);
-        }
-    }
-// [/RLVa:KB]
+    finalizeConfiguration(*this);
 
     return true; // Config was successful.
 }
@@ -4455,16 +4366,6 @@ LLSD LLAppViewer::getViewerInfo() const
     }
     // </FS:Beq>
 
-    // <FS> Custom sysinfo
-    //info["FONT_SIZE_ADJUSTMENT"] = gSavedSettings.getF32("FontScreenDPI");
-    //info["UI_SCALE"] = gSavedSettings.getF32("UIScaleFactor");
-    //info["DRAW_DISTANCE"] = gSavedSettings.getF32("RenderFarClip");
-    //info["NET_BANDWITH"] = LLViewerThrottle::getMaxBandwidthKbps();
-    //info["LOD_FACTOR"] = gSavedSettings.getF32("RenderVolumeLODFactor");
-    //info["RENDER_QUALITY"] = (F32)gSavedSettings.getU32("RenderQualityPerformance");
-    //info["TEXTURE_MEMORY"] = gGLManager.mVRAM;
-    // </FS>
-
 #if LL_DARWIN || LL_SDL_WINDOW
     info["HIDPI"] = gHiDPISupport;
 #endif
@@ -4477,10 +4378,8 @@ LLSD LLAppViewer::getViewerInfo() const
     if(LLStartUp::getStartupState() == STATE_STARTED && LLVoiceClient::getInstance()->voiceEnabled()) // <FS:Beq/> Calling this too earli leads to a nasty crash loop
     {
         LLVoiceVersionInfo version = LLVoiceClient::getInstance()->getVersion();
-        const std::string build_version = version.mBuildVersion;
         std::ostringstream version_string;
-        if (std::equal(version.mBuildVersion.begin(), version.mBuildVersion.begin() + version.serverVersion.size(),
-                       version.serverVersion.begin()))
+        if (version.mBuildVersion.starts_with(version.serverVersion))
         {  // Normal case: Show type and build version.
             version_string << version.voiceServerType << " " << version.mBuildVersion << std::endl;
         }
@@ -4716,7 +4615,7 @@ std::string LLAppViewer::getViewerInfoString(bool default_string) const
 
     // SLT timestamp
     LLSD substitution;
-    substitution["datetime"] = (S32)time(NULL);//(S32)time_corrected();
+    substitution["datetime"] = (S32)time(nullptr);//(S32)time_corrected();
     support << "\n" << LLTrans::getString("AboutTime", substitution, default_string);
 
     return support.str();
@@ -4739,7 +4638,7 @@ void LLAppViewer::cleanupSavedSettings()
 
     // save window position if not maximized
     // as we don't track it in callbacks
-    if(NULL != gViewerWindow)
+    if(nullptr != gViewerWindow)
     {
         bool maximized = gViewerWindow->getWindow()->getMaximized();
         if (!maximized)
@@ -4773,20 +4672,6 @@ void LLAppViewer::writeSystemInfo()
 
     if (! gDebugInfo.has("Dynamic") )
         gDebugInfo["Dynamic"] = LLSD::emptyMap();
-
-    // <FS:ND> we don't want this (otherwise set filename to Firestorm.old/log)
-//#if LL_DARWIN
-//    // crash processing in CrashMetadataSingleton reads SLLog
-//    gDebugInfo["SLLog"] = gDirUtilp->getExpandedFilename(LL_PATH_LOGS,"SecondLife.crash");
-//#elif LL_WINDOWS && !LL_BUGSPLAT
-//    gDebugInfo["SLLog"] = gDirUtilp->getExpandedFilename(LL_PATH_DUMP,"SecondLife.log");
-//#else
-//    // Far from ideal, especially when multiple instances get involved.
-//    // Note that attachmentsForBugSplat expects .old extendion.
-//    // Todo: improve.
-//    gDebugInfo["SLLog"] = gDirUtilp->getExpandedFilename(LL_PATH_LOGS,"SecondLife.old");  //LLError::logFileName();
-//#endif
-    // </FS:ND>
 
     gDebugInfo["ClientInfo"]["Name"] = LLVersionInfo::instance().getChannel();
 // [SL:KB] - Patch: Viewer-CrashReporting | Checked: 2011-05-08 (Catznip-2.6.0a) | Added: Catznip-2.6.0a
@@ -4866,8 +4751,11 @@ void LLAppViewer::writeSystemInfo()
     time_t now;
     time(&now);
     char tbuffer[256];      /* Flawfinder: ignore */
-    strftime(tbuffer, 256, "%Y-%m-%dT%H:%M:%S %Z", localtime(&now));
-    LL_INFOS("SystemInfo") << "Local time: " << tbuffer << LL_ENDL;
+    if (const struct tm* local_tm = localtime(&now);
+        local_tm && strftime(tbuffer, sizeof(tbuffer), "%Y-%m-%dT%H:%M:%S %Z", local_tm) > 0)
+    {
+        LL_INFOS("SystemInfo") << "Local time: " << tbuffer << LL_ENDL;
+    }
 
     // query some system information
     LL_INFOS("SystemInfo") << "CPU info:\n" << gSysCPU << LL_ENDL;
@@ -4938,54 +4826,65 @@ void getFileList()
 }
 #endif
 
+namespace
+{
+    void writeMarkerVersion(LLAPRFile& marker_file)
+    {
+        const std::string marker_version(LLVersionInfo::instance().getChannelAndVersion());
+        if (marker_version.length() > MAX_MARKER_LENGTH)
+        {
+            LL_WARNS_ONCE("MarkerFile") << "Version length (" << marker_version.length() << ")"
+                                        << " greater than maximum (" << MAX_MARKER_LENGTH << ")"
+                                        << ": marker matching may be incorrect"
+                                        << LL_ENDL;
+        }
+
+        // record the viewer version in the marker file
+        marker_file.write(marker_version.data(), static_cast<S32>(marker_version.length()));
+        marker_file.flush(); // <FS:ND/> Make sure filesystem reflects what we wrote.
+    }
+
+    void createMarkerFile(bool is_second_instance, const std::string& marker_filename, std::string_view extra_data = {})
+    {
+        if (is_second_instance)
+        {
+            return;
+        }
+
+        const std::string marker_path = gDirUtilp->getExpandedFilename(LL_PATH_LOGS, marker_filename);
+        LLAPRFile file;
+        file.open(marker_path, LL_APR_WB);
+        if (file.getFileHandle())
+        {
+            writeMarkerVersion(file);
+            if (!extra_data.empty())
+            {
+                file.write(extra_data.data(), static_cast<S32>(extra_data.length()));
+            }
+            file.close();
+        }
+    }
+
+    void removeMarkerFile(bool is_second_instance, const std::string& marker_filename)
+    {
+        if (!is_second_instance)
+        {
+            const std::string marker_path = gDirUtilp->getExpandedFilename(LL_PATH_LOGS, marker_filename);
+            LLFile::remove(marker_path, ENOENT);
+        }
+    }
+}
+
 // static
 void LLAppViewer::recordMarkerVersion(LLAPRFile& marker_file)
 {
-    std::string marker_version(LLVersionInfo::instance().getChannelAndVersion());
-    if ( marker_version.length() > MAX_MARKER_LENGTH )
-    {
-        LL_WARNS_ONCE("MarkerFile") << "Version length ("<< marker_version.length()<< ")"
-                                    << " greater than maximum (" << MAX_MARKER_LENGTH << ")"
-                                    << ": marker matching may be incorrect"
-                                    << LL_ENDL;
-    }
-
-    // record the viewer version in the marker file
-    marker_file.write(marker_version.data(), static_cast<S32>(marker_version.length()));
-    marker_file.flush(); // <FS:ND/> Make sure filesystem reflects what we wrote.
+    writeMarkerVersion(marker_file);
 }
 
 bool LLAppViewer::markerIsSameVersion(const std::string& marker_name) const
 {
-    bool sameVersion = false;
-
-    std::string my_version(LLVersionInfo::instance().getChannelAndVersion());
-    char marker_data[MAX_MARKER_LENGTH];
-    S32  marker_version_length;
-
-    LLAPRFile marker_file;
-    marker_file.open(marker_name, LL_APR_RB);
-    if (marker_file.getFileHandle())
-    {
-        marker_version_length = marker_file.read(marker_data, sizeof(marker_data));
-        std::string marker_string(marker_data, marker_version_length);
-        size_t pos = marker_string.find('\n');
-        if (pos != std::string::npos)
-        {
-            marker_string = marker_string.substr(0, pos);
-        }
-        if ( 0 == my_version.compare( 0, my_version.length(), marker_string, 0, marker_string.length()) )
-        {
-            sameVersion = true;
-        }
-        LL_DEBUGS("MarkerFile") << "Compare markers for '" << marker_name << "': "
-                                << "\n   mine '" << my_version    << "'"
-                                << "\n marker '" << marker_string << "'"
-                                << "\n " << ( sameVersion ? "same" : "different" ) << " version"
-                                << LL_ENDL;
-        marker_file.close();
-    }
-    return sameVersion;
+    std::string unused_data;
+    return getMarkerData(marker_name, unused_data);
 }
 
 void LLAppViewer::recordSessionToMarker()
@@ -5023,9 +4922,16 @@ S32 LLAppViewer::getMarkerErrorCode(const std::string& marker_name) const
         {
             return 0;
         }
-        else
+
+        try
         {
             return std::stoi(data);
+        }
+        catch (const std::exception& e)
+        {
+            LL_WARNS("MarkerFile") << "Invalid error code '" << data << "' in marker '"
+                                   << marker_name << "': " << e.what() << LL_ENDL;
+            return 0;
         }
     }
     return -1;
@@ -5033,41 +4939,43 @@ S32 LLAppViewer::getMarkerErrorCode(const std::string& marker_name) const
 
 bool LLAppViewer::getMarkerData(const std::string& marker_name, std::string& data) const
 {
-    bool sameVersion = false;
-
-    std::string my_version(LLVersionInfo::instance().getChannelAndVersion());
-    char marker_data[MAX_MARKER_LENGTH];
-    S32  marker_version_length;
-
     LLAPRFile marker_file;
     marker_file.open(marker_name, LL_APR_RB);
-    if (marker_file.getFileHandle())
+    if (!marker_file.getFileHandle())
     {
-        marker_version_length = marker_file.read(marker_data, sizeof(marker_data));
-        marker_file.close();
-        std::string marker_string(marker_data, marker_version_length);
-        size_t pos = marker_string.find('\n');
-        if (pos != std::string::npos)
-        {
-            data = marker_string.substr(pos + 1, marker_version_length - pos - 1);
-            marker_string = marker_string.substr(0, pos);
-        }
-        if (0 == my_version.compare(0, my_version.length(), marker_string, 0, marker_string.length()))
-        {
-            sameVersion = true;
-        }
-        else
-        {
-            return false;
-        }
-        LL_DEBUGS("MarkerFile") << "Compare markers for '" << marker_name << "': "
-            << "\n   mine '" << my_version << "'"
-            << "\n marker '" << marker_string << "'"
-            << "\n " << (sameVersion ? "same" : "different") << " version"
-            << LL_ENDL;
-        return true;
+        return false;
     }
-    return false;
+
+    char marker_data[MAX_MARKER_LENGTH];
+    const S32 marker_version_length = marker_file.read(marker_data, sizeof(marker_data));
+    marker_file.close();
+    if (marker_version_length < 0)
+    {
+        return false;
+    }
+
+    std::string marker_string(marker_data, static_cast<size_t>(marker_version_length));
+    const size_t pos = marker_string.find('\n');
+    std::string payload;
+    if (pos != std::string::npos)
+    {
+        payload = marker_string.substr(pos + 1);
+        marker_string.resize(pos);
+    }
+
+    const std::string my_version(LLVersionInfo::instance().getChannelAndVersion());
+    const bool same_version = (0 == my_version.compare(0, my_version.length(), marker_string, 0, marker_string.length()));
+    LL_DEBUGS("MarkerFile") << "Compare markers for '" << marker_name << "': "
+        << "\n   mine '" << my_version << "'"
+        << "\n marker '" << marker_string << "'"
+        << "\n " << (same_version ? "same" : "different") << " version"
+        << LL_ENDL;
+
+    if (same_version && pos != std::string::npos)
+    {
+        data = std::move(payload);
+    }
+    return same_version;
 }
 
 void LLAppViewer::processMarkerFiles()
@@ -5303,24 +5211,6 @@ void LLAppViewer::processMarkerFiles()
     {
         removeCloseRequestMarker();
     }
-
-    // <FS:Ansariel> Looks like we are not using this at all!?
-//#if LL_DARWIN
-//    if (!mSecondInstance && gLastExecEvent != LAST_EXEC_NORMAL)
-//    {
-//        // While windows reports crashes immediately, mac reports next run and
-//        // may take a while to trigger crash report so it has a special file.
-//        // Remove .crash file if exists
-//        std::string old_log_file = gDirUtilp->getExpandedFilename(LL_PATH_LOGS,
-//            "SecondLife.old");
-//        std::string crash_log_file = gDirUtilp->getExpandedFilename(LL_PATH_LOGS,
-//            "SecondLife.crash");
-//        LLFile::remove(crash_log_file);
-//        // Rename ".old" log file to ".crash"
-//        LLFile::rename(old_log_file, crash_log_file);
-//    }
-//#endif
-    // </FS:Ansariel>
 }
 
 void LLAppViewer::removeMarkerFiles()
@@ -5949,7 +5839,7 @@ void LLAppViewer::startCefCachePurge()
             {
                 if (!cache_dir.ends_with("_old"))
                 {
-                    std::string cef_cache_path = browser_parent_cache + "\\" + cache_dir;
+                    std::string cef_cache_path = browser_parent_cache + gDirUtilp->getDirDelimiter() + cache_dir;
                     LLFile::rename(cef_cache_path, cef_cache_path + "_old", -1);
                 }
             }
@@ -6796,7 +6686,7 @@ void LLAppViewer::idle()
     // forcibly quit if it has taken too long
     if (mQuitRequested)
     {
-        gGLActive = true;
+        ScopedGLActive gl_active;
         idleShutdown();
     }
 }
@@ -6940,18 +6830,7 @@ void LLAppViewer::sendLogoutRequest()
             LL_INFOS("MarkerFile") << "Did not logout marker file because this is a second instance" << LL_ENDL;
         }
 
-        LLMessageSystem* msg = gMessageSystem;
-        msg->newMessageFast(_PREHASH_LogoutRequest);
-        msg->nextBlockFast(_PREHASH_AgentData);
-        msg->addUUIDFast(_PREHASH_AgentID, gAgent.getID() );
-        msg->addUUIDFast(_PREHASH_SessionID, gAgent.getSessionID());
-        gAgent.sendReliableMessage();
-
-        LL_INFOS("Agent") << "Logging out as agent: " << gAgent.getID() << " Session: " << gAgent.getSessionID() << LL_ENDL;
-
-        gLogoutTimer.reset();
-        gLogoutMaxTime = LOGOUT_REQUEST_TIME;
-        mLogoutRequestSent = true;
+        sendSimpleLogoutRequest();
 
         LLVoiceClient::setVoiceEnabled(false);
     }
@@ -7026,20 +6905,8 @@ void LLAppViewer::postToMainCoro(const LL::WorkQueue::Work& work)
 
 void LLAppViewer::createErrorMarker(eLastExecEvent error_code) const
 {
-    if (!mSecondInstance)
-    {
-        std::string error_marker = gDirUtilp->getExpandedFilename(LL_PATH_LOGS, ERROR_MARKER_FILE_NAME);
-
-        LLAPRFile file;
-        file.open(error_marker, LL_APR_WB);
-        if (file.getFileHandle())
-        {
-            recordMarkerVersion(file);
-            std::string data = "\n" + std::to_string((S32)error_code);
-            file.write(data.data(), static_cast<S32>(data.length()));
-            file.close();
-        }
-    }
+    const std::string data = "\n" + std::to_string(static_cast<S32>(error_code));
+    createMarkerFile(mSecondInstance, ERROR_MARKER_FILE_NAME, data);
 }
 
 bool LLAppViewer::errorMarkerExists() const
@@ -7053,77 +6920,32 @@ void LLAppViewer::createCloseRequestMarker() const
     // WINDOW THREAD! since we need this to act fast.
     // This does not indicate that viewer was closed or is closing,
     // but that 'close' was requested.
-    if (!mSecondInstance)
-    {
-        std::string close_marker = gDirUtilp->getExpandedFilename(LL_PATH_LOGS, CLOSE_EVENT_MARKER_FILE_NAME);
-
-        LLAPRFile file;
-        file.open(close_marker, LL_APR_WB);
-        if (file.getFileHandle())
-        {
-            recordMarkerVersion(file);
-            file.close();
-        }
-    }
+    createMarkerFile(mSecondInstance, CLOSE_EVENT_MARKER_FILE_NAME);
 }
 
 void LLAppViewer::removeCloseRequestMarker() const
 {
-    if (!mSecondInstance)
-    {
-        std::string close_marker = gDirUtilp->getExpandedFilename(LL_PATH_LOGS, CLOSE_EVENT_MARKER_FILE_NAME);
-        LLFile::remove(close_marker, ENOENT);
-    }
+    removeMarkerFile(mSecondInstance, CLOSE_EVENT_MARKER_FILE_NAME);
 }
 
 void LLAppViewer::createInitedMarker() const
 {
-    if (!mSecondInstance)
-    {
-        std::string inited_marker = gDirUtilp->getExpandedFilename(LL_PATH_LOGS, INITED_MARKER_FILE_NAME);
-
-        LLAPRFile file;
-        file.open(inited_marker, LL_APR_WB);
-        if (file.getFileHandle())
-        {
-            recordMarkerVersion(file);
-            file.close();
-        }
-    }
+    createMarkerFile(mSecondInstance, INITED_MARKER_FILE_NAME);
 }
 
 void LLAppViewer::removeInitedMarker() const
 {
-    if (!mSecondInstance)
-    {
-        std::string inited_marker = gDirUtilp->getExpandedFilename(LL_PATH_LOGS, INITED_MARKER_FILE_NAME);
-        LLFile::remove(inited_marker, ENOENT);
-    }
+    removeMarkerFile(mSecondInstance, INITED_MARKER_FILE_NAME);
 }
 
 void LLAppViewer::createWatchdogMarker() const
 {
-    if (!mSecondInstance)
-    {
-        std::string error_marker = gDirUtilp->getExpandedFilename(LL_PATH_LOGS, WATCHDOG_MARKER_FILE_NAME);
-
-        LLAPRFile file;
-        file.open(error_marker, LL_APR_WB);
-        if (file.getFileHandle())
-        {
-            recordMarkerVersion(file);
-            file.close();
-        }
-    }
+    createMarkerFile(mSecondInstance, WATCHDOG_MARKER_FILE_NAME);
 }
 
 void LLAppViewer::removeWatchdogMarker() const
 {
-    if (!mSecondInstance)
-    {
-        std::string error_marker_file = gDirUtilp->getExpandedFilename(LL_PATH_LOGS, WATCHDOG_MARKER_FILE_NAME);
-        LLFile::remove(error_marker_file, ENOENT);
-    }
+    removeMarkerFile(mSecondInstance, WATCHDOG_MARKER_FILE_NAME);
 }
 
 void LLAppViewer::outOfMemorySoftQuit()
@@ -7405,7 +7227,7 @@ void LLAppViewer::forceErrorBreakpoint()
 void LLAppViewer::forceErrorBadMemoryAccess()
 {
     LL_WARNS() << "Forcing a deliberate bad memory access" << LL_ENDL;
-    S32* crash = NULL;
+    S32* crash = nullptr;
     *crash = 0xDEADBEEF;
     return;
 }
@@ -7455,7 +7277,7 @@ void LLAppViewer::forceErrorOSSpecificException()
 void LLAppViewer::forceErrorDriverCrash()
 {
     LL_WARNS() << "Forcing a deliberate driver crash" << LL_ENDL;
-    glDeleteTextures(1, NULL);
+    glDeleteTextures(1, nullptr);
 }
 
 // <FS:Ansariel> Wrongly merged back in by LL
@@ -7473,7 +7295,7 @@ void LLAppViewer::forceErrorCoroprocedureCrash()
         [](LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t&, const LLUUID&)
     {
         LL_WARNS() << "Forcing a deliberate bad memory access from LLCoprocedureManager" << LL_ENDL;
-        S32* crash = NULL;
+        S32* crash = nullptr;
         *crash = 0xDEADBEEF;
     });
 }
@@ -7831,6 +7653,11 @@ void LLAppViewer::updateDiscordActivity()
 {
     LL_PROFILE_ZONE_SCOPED;
 
+    if (!gDiscordClient)
+    {
+        return;
+    }
+
     static LLCachedControl<bool> integration_enabled(gSavedSettings, "EnableDiscord", true);
     if (!integration_enabled)
     {
@@ -7889,7 +7716,10 @@ void LLAppViewer::updateDiscordActivity()
     static LLCachedControl<bool> show_state(gSavedSettings, "ShowDiscordActivityState", false);
     if (show_state)
     {
-        location = llformat("%s (%d, %d, %d)", gAgent.getRegion()->getName().c_str(), pos_x, pos_y, pos_z);
+        if (const LLViewerRegion* region = gAgent.getRegion())
+        {
+            location = llformat("%s (%d, %d, %d)", region->getName().c_str(), pos_x, pos_y, pos_z);
+        }
     }
     activity.SetState(location);
 
