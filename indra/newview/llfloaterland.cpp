@@ -1828,7 +1828,7 @@ void LLPanelLandObjects::onCommitList(LLUICtrl* ctrl, void* data)
         cell = item->getColumn(2);
         self->mSelectedName = cell->getValue().asString();
         cell = item->getColumn(3);
-        self->mSelectedCount = static_cast<S32>(std::strtol(cell->getValue().asString().c_str(), nullptr, 10));
+        self->mSelectedCount = static_cast<S32>(llclamp<long long>(std::strtoll(cell->getValue().asString().c_str(), nullptr, 10), S32_MIN, S32_MAX));
 
         // Set the selection, and enable the return button.
         self->mSelectedOwners.clear();
@@ -1969,7 +1969,7 @@ void LLPanelLandObjects::onCommitClean(LLUICtrl *caller, void* user_data)
     LLParcel* parcel = lop->mParcel->getParcel();
     if (parcel)
     {
-        S32 return_time = static_cast<S32>(std::strtol(lop->mCleanOtherObjectsTime->getText().c_str(), nullptr, 10));
+        S32 return_time = static_cast<S32>(llclamp<long long>(std::strtoll(lop->mCleanOtherObjectsTime->getText().c_str(), nullptr, 10), S32_MIN, S32_MAX));
         // Only send return time if it has changed
         if (return_time != lop->mOtherTime)
         {

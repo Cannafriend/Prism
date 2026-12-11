@@ -622,8 +622,8 @@ S32 LLUUID::getNodeID(unsigned char* node_id)
     for (i = 0; i < n; i += ifreq_size(*ifr)) {
         ifrp = (struct ifreq*)((char*)ifc.ifc_buf + i);
         memset(&ifr, 0, sizeof(ifr));
-        memcpy(ifr.ifr_name, ifrp->ifr_name, sizeof(ifr.ifr_name) - 1);
-        ifr.ifr_name[sizeof(ifr.ifr_name) - 1] = '\0';
+        const size_t name_len = strnlen(ifrp->ifr_name, sizeof(ifr.ifr_name) - 1);
+        memcpy(ifr.ifr_name, ifrp->ifr_name, name_len);
 #ifdef SIOCGIFHWADDR
         if (ioctl(sd, SIOCGIFHWADDR, &ifr) < 0)
             continue;

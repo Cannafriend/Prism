@@ -28,7 +28,7 @@
 
 #include "llperlin.h"
 
-#include <random>
+#include <cstdint>
 
 #define B 0x100
 #define BM 0xff
@@ -75,29 +75,33 @@ static void fast_setup(F32 vec, U8 &b0, U8 &b1, F32 &r0, F32 &r1)
 void LLPerlinNoise::init(void)
 {
     int i, j, k;
-    std::mt19937 rng; // deterministic default seed matching original unseeded table behavior
-    std::uniform_int_distribution<int> grad_dist(0, B + B - 1);
-    std::uniform_int_distribution<int> perm_dist(0, B - 1);
+    // Local LCG reproducing MSVC CRT rand() from default C initial seed (1) bit-identically
+    // without touching process-global rand() state.
+    uint32_t seed = 1u;
+    auto next_rand = [&seed]() noexcept -> int {
+        seed = seed * 214013u + 2531011u;
+        return static_cast<int>((seed >> 16) & 0x7FFFu);
+    };
 
     for (i = 0 ; i < B ; i++)
     {
         p[i] = i;
 
-        g1[i] = static_cast<F32>(grad_dist(rng) - B) / B;
+        g1[i] = static_cast<F32>((next_rand() % (B + B)) - B) / B;
 
         for (j = 0 ; j < 2 ; j++)
-            g2[i][j] = static_cast<F32>(grad_dist(rng) - B) / B;
+            g2[i][j] = static_cast<F32>((next_rand() % (B + B)) - B) / B;
         normalize2(g2[i]);
 
         for (j = 0 ; j < 3 ; j++)
-            g3[i][j] = static_cast<F32>(grad_dist(rng) - B) / B;
+            g3[i][j] = static_cast<F32>((next_rand() % (B + B)) - B) / B;
         normalize3(g3[i]);
     }
 
     while (--i)
     {
         k = p[i];
-        p[i] = p[j = perm_dist(rng)];
+        p[i] = p[j = next_rand() % B];
         p[j] = k;
     }
 

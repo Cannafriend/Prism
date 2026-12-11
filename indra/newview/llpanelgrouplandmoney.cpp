@@ -315,7 +315,7 @@ bool LLPanelGroupLandMoney::impl::applyContribution()
     }
 
     // get new contribution and compare to available
-    S32 new_contribution = static_cast<S32>(std::strtol(mYourContributionEditorp->getText().c_str(), nullptr, 10));
+    S32 new_contribution = static_cast<S32>(llclamp<long long>(std::strtoll(mYourContributionEditorp->getText().c_str(), nullptr, 10), S32_MIN, S32_MAX));
 
     if( new_contribution != your_contribution &&
         new_contribution >= 0 &&
@@ -390,7 +390,7 @@ void LLPanelGroupLandMoney::impl::contributionCommitCallback(LLUICtrl* ctrl,
         int your_contribution = 0;
         int new_contribution = 0;
 
-        new_contribution = static_cast<int>(std::strtol(editorp->getText().c_str(), nullptr, 10));
+        new_contribution = static_cast<int>(llclamp<long long>(std::strtoll(editorp->getText().c_str(), nullptr, 10), S32_MIN, S32_MAX));
         your_contribution = self->getStoredContribution();
 
         //reset their junk data to be "good" data to us

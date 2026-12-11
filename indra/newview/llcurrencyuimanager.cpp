@@ -430,7 +430,7 @@ void LLCurrencyUIManager::Impl::currencyKey(S32 value)
 // static
 void LLCurrencyUIManager::Impl::onCurrencyKey(LLLineEditor* caller, void* data)
 {
-    S32 value = static_cast<S32>(std::strtol(caller->getText().c_str(), nullptr, 10));
+    S32 value = static_cast<S32>(llclamp<long long>(std::strtoll(caller->getText().c_str(), nullptr, 10), S32_MIN, S32_MAX));
     LLCurrencyUIManager::Impl* self = (LLCurrencyUIManager::Impl*)data;
     self->currencyKey(value);
 }

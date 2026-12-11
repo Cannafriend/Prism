@@ -510,7 +510,7 @@ void LLFloaterPay::onKeystroke(LLLineEditor*, void* data)
     {
         // enable the Pay button when amount is non-empty and positive, disable otherwise
         std::string amtstr = self->getChild<LLUICtrl>("amount")->getValue().asString();
-        self->getChildView("pay btn")->setEnabled(!amtstr.empty() && static_cast<S32>(std::strtol(amtstr.c_str(), nullptr, 10)) > 0);
+        self->getChildView("pay btn")->setEnabled(!amtstr.empty() && static_cast<S32>(llclamp<long long>(std::strtoll(amtstr.c_str(), nullptr, 10), S32_MIN, S32_MAX)) > 0);
     }
 }
 
@@ -531,7 +531,7 @@ void LLFloaterPay::onGive(give_money_ptr info)
         {
             return;
         }
-        amount = static_cast<S32>(std::strtol(text_field->getValue().asString().c_str(), nullptr, 10));
+        amount = static_cast<S32>(llclamp<long long>(std::strtoll(text_field->getValue().asString().c_str(), nullptr, 10), S32_MIN, S32_MAX));
     }
 
     // <FS:Ansariel> FIRE-16092: Make payment confirmation customizable
@@ -598,7 +598,7 @@ void LLFloaterPay::give(S32 amount)
         // text field.
         if(amount == 0)
         {
-            amount = static_cast<S32>(std::strtol(getChild<LLUICtrl>("amount")->getValue().asString().c_str(), nullptr, 10));
+            amount = static_cast<S32>(llclamp<long long>(std::strtoll(getChild<LLUICtrl>("amount")->getValue().asString().c_str(), nullptr, 10), S32_MIN, S32_MAX));
         }
         // <FS:Ansariel> FIRE-16812: Remember last amount paid
         sLastAmount = amount;

@@ -136,8 +136,7 @@ void LLNameValue::init(const char *name, const char *data, const char *type, con
     else if (!strcmp(mStringType, "S32"))
     {
         mType = NVT_S32;
-        S32 val = 0;
-        LLStringUtil::convertToS32(ll_safe_string(data), val);
+        const S32 val = data ? static_cast<S32>(llclamp<long long>(std::strtoll(data, nullptr, 10), S32_MIN, S32_MAX)) : 0;
         mNameValueReference.s32 = new S32(val);
     }
     else if (!strcmp(mStringType, "U64"))
@@ -174,8 +173,7 @@ void LLNameValue::init(const char *name, const char *data, const char *type, con
     else if (!strcmp(mStringType, "U32"))
     {
         mType = NVT_U32;
-        U32 val = 0;
-        LLStringUtil::convertToU32(ll_safe_string(data), val);
+        const U32 val = data ? static_cast<U32>(llmin<unsigned long long>(std::strtoull(data, nullptr, 10), U32_MAX)) : 0;
         mNameValueReference.u32 = new U32(val);
     }
     else if(!strcmp(mStringType, (const char*)NameValueTypeStrings[NVT_ASSET]))

@@ -1370,7 +1370,7 @@ void LLIMProcessing::processNewMessage(LLUUID from_id,
                     tokenizer tokens(str_bucket, sep);
                     tokenizer::iterator iter = tokens.begin();
 
-                    asset_type = static_cast<U8>(static_cast<LLAssetType::EType>(std::strtol((*(iter++)).c_str(), nullptr, 10)));
+                    asset_type = static_cast<U8>(std::strtol((*(iter++)).c_str(), nullptr, 10));
                     iter++; // wearable type if applicable, otherwise asset type
                     item_name = std::string((*(iter++)).c_str());
                 }
