@@ -10285,7 +10285,7 @@ Change of this parameter will affect the layout of buttons in notification toast
       <key>Type</key>
       <string>U32</string>
       <key>Value</key>
-      <integer>8</integer>
+      <integer>4</integer>
     </map>
 
    <key>PluginUseReadThread</key>
@@ -11720,6 +11720,50 @@ Change of this parameter will affect the layout of buttons in notification toast
     <string>Boolean</string>
     <key>Value</key>
     <integer>0</integer>
+  </map>
+  <key>PrismMediaHiddenReapSeconds</key>
+  <map>
+    <key>Comment</key>
+    <string>Seconds an off-screen or out-of-range in-world media surface stays hidden (while viewer is active) before unloading its plugin process tree (0 disables; HUDs and parcel media are exempt).</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>U32</string>
+    <key>Value</key>
+    <integer>60</integer>
+  </map>
+  <key>PrismMediaUIHiddenMaxInstances</key>
+  <map>
+    <key>Comment</key>
+    <string>Maximum number of closed or hidden UI web browsers kept resident in memory before LRU eviction (0 disables).</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>U32</string>
+    <key>Value</key>
+    <integer>2</integer>
+  </map>
+  <key>PrismMediaUIHiddenReapSeconds</key>
+  <map>
+    <key>Comment</key>
+    <string>Seconds a closed or hidden UI web browser stays hidden (while viewer is active) before unloading its plugin process tree (0 disables).</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>U32</string>
+    <key>Value</key>
+    <integer>120</integer>
+  </map>
+  <key>PrismMediaUnloadOnTeleport</key>
+  <map>
+    <key>Comment</key>
+    <string>Immediately unload non-HUD, non-parcel in-world media plugin trees on cross-parcel or cross-region teleports.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>1</integer>
   </map>
   <key>RenderDebugNormalScale</key>
   <map>

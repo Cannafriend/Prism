@@ -93,12 +93,11 @@ namespace {
         }
 
         // Configure the job to kill all processes when the last handle closes
-        // (i.e., when the parent process exits)
+        // (i.e., when the parent process exits). Do not set JOB_OBJECT_LIMIT_BREAKAWAY_OK:
+        // Windows 8+ supports nested jobs natively, so Chromium's sandbox job nests inside
+        // ours without escaping kill-on-close when the viewer exits or crashes hard.
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION jeli = { 0 };
         jeli.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-
-        // Windows 8+ supports nested jobs (for VS studio)
-        jeli.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_BREAKAWAY_OK;
 
         if (!::SetInformationJobObject(g_jobObject, JobObjectExtendedLimitInformation,
             &jeli, sizeof(jeli)))
