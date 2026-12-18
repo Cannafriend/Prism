@@ -2,6 +2,12 @@
 
 All notable changes to **Prism** are documented in this file.
 
+## [1.0.9] - 2026-12-12
+
+### Fixed
+- **AMD Radeon Login-Screen Crash (`atio6axx.dll` `0xc0000005`)**: Disabled `GL_ARB_bindless_texture` and `GL_ARB_shader_ballot` on AMD Windows OpenGL (`!mIsAMD` in `llgl.cpp`), where AMD's parallel shader compiler crashed lowering `readFirstInvocationARB` + `sampler2D(uvec2)` waterfall loops under `#version 420` during deferred shader warmup on the login screen. AMD GPUs retain Rigged Bone SSBO, Rigged & Static Mega-Arenas, non-bindless MDI batching, GPU Compute BC7 compression, and all lighting/shadow optimizations.
+- **GLSL `#extension` Preamble & Non-Bindless SSBO Support (AMD & Intel)**: Moved `#extension GL_ARB_shader_storage_buffer_object` and `#extension GL_ARB_shader_draw_parameters` under `gGLManager.mHasRiggedSSBO` in `llshadermgr.cpp` (independent of `mHasBindlessTexture`), removed the illegal post-declaration `#extension` directives from `objectSkinV.glsl`, guarded `sampleBindless2D` injection against HUD/avatar-skin/impostor shader variants, bumped `sShaderCacheSalt` to `bella-firestorm-r29`, and added per-stage deferred shader load logging in `llviewershadermgr.cpp`.
+
 ## [1.0.8] - 2026-12-12
 
 ### Fixed

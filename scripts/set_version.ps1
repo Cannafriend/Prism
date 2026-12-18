@@ -56,7 +56,7 @@ if (Test-Path $rcPath) {
     $rc = [regex]::Replace($rc, '"FileVersion", "\d+\.\d+\.\d+\.\d+"', "`"FileVersion`", `"$v.0`"")
     $rc = [regex]::Replace($rc, '"ProductVersion", "\d+\.\d+\.\d+"', "`"ProductVersion`", `"$v`"")
     $rc = [regex]::Replace($rc, 'Prism-\d+\.\d+\.\d+-x64-Setup\.exe', "Prism-$v-x64-Setup.exe")
-    Set-Content -Path $rcPath -Value $rc -NoNewline -Encoding UTF8
+    [System.IO.File]::WriteAllText($rcPath, $rc, [System.Text.UTF8Encoding]::new($false))
     Write-Host "  [ok] indra/newview/installers/windows/bootstrapper/bootstrapper.rc"
 }
 

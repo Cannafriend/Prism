@@ -62,8 +62,8 @@ Download the latest build from the **[Releases page](https://github.com/bella-by
 
 | Package | Best For | How to Use |
 | :--- | :--- | :--- |
-| **`Prism-1.0.8-x64-Setup.exe`** | Most users | Run the installer and launch **Prism** from your Start Menu or Desktop. |
-| **`Prism-1.0.8-x64-Portable.zip`** | USB / multi-install / no-admin | Extract anywhere and run `Prism.exe` (or `firestorm-bin.exe`). |
+| **`Prism-1.0.9-x64-Setup.exe`** | Most users | Run the installer and launch **Prism** from your Start Menu or Desktop. |
+| **`Prism-1.0.9-x64-Portable.zip`** | USB / multi-install / no-admin | Extract anywhere and run `Prism.exe` (or `firestorm-bin.exe`). |
 
 > [!TIP]
 > Verify your download against `SHA256SUMS.txt` included on every release.

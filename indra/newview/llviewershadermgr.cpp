@@ -734,9 +734,18 @@ bool LLViewerShaderMgr::stepDeferredShaders()
 
         if (loadShadersObject())
         {
+            LL_INFOS("Shader") << "Loaded object shaders." << LL_ENDL;
             constexpr S32 avatar_class = 1;
             mShaderLevel[SHADER_AVATAR] = avatar_class;
             bool loaded = loadShadersAvatar();
+            if (loaded)
+            {
+                LL_INFOS("Shader") << "Loaded avatar shaders." << LL_ENDL;
+            }
+            else
+            {
+                LL_WARNS("Shader") << "Failed to load avatar shaders." << LL_ENDL;
+            }
             llassert(loaded);
         }
         else
@@ -749,6 +758,14 @@ bool LLViewerShaderMgr::stepDeferredShaders()
     case 3:
     {
         bool loaded = loadShadersDeferred();
+        if (loaded)
+        {
+            LL_INFOS("Shader") << "Loaded deferred shaders." << LL_ENDL;
+        }
+        else
+        {
+            LL_WARNS("Shader") << "Failed to load deferred shaders." << LL_ENDL;
+        }
         llassert(loaded);
         mDeferredShaderStage = 4;
         return true;

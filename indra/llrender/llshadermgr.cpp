@@ -586,14 +586,14 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
             {
                 shader_code_text[shader_code_count++] = strdup("#version 400\n");
             }
-            if (gGLManager.mHasRiggedSSBO && gGLManager.mHasBindlessTexture)
+            if (gGLManager.mHasRiggedSSBO)
             {
                 shader_code_text[shader_code_count++] = strdup("#extension GL_ARB_shader_storage_buffer_object : enable\n");
                 if (type == GL_VERTEX_SHADER)
                 {
                     shader_code_text[shader_code_count++] = strdup("#extension GL_ARB_shader_draw_parameters : enable\n");
                 }
-                else if (type == GL_FRAGMENT_SHADER)
+                else if (type == GL_FRAGMENT_SHADER && gGLManager.mHasBindlessTexture)
                 {
                     shader_code_text[shader_code_count++] = strdup("#extension GL_ARB_bindless_texture : enable\n");
                     if (gGLManager.mHasShaderBallot)
@@ -680,16 +680,23 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
                 // Only inject sampleBindless2D into fragment shader objects that actually call it.
                 // Linked programs attach multiple GL_FRAGMENT_SHADER objects (e.g. mirrorClipF, srgbF,
                 // main shader), so defining a function in every object causes duplicate-symbol link errors.
+                const bool bindless_excluded = (defines != NULL)
+                    && (defines->find("IS_HUD") != defines->end()
+                        || defines->find("IS_AVATAR_SKIN") != defines->end()
+                        || defines->find("FOR_IMPOSTOR") != defines->end());
                 bool needs_bindless_helper = false;
-                while (NULL != fgets((char *)buff, sizeof(buff), file))
+                if (!bindless_excluded)
                 {
-                    if (NULL != strstr((const char*)buff, "sampleBindless2D"))
+                    while (NULL != fgets((char *)buff, sizeof(buff), file))
                     {
-                        needs_bindless_helper = true;
-                        break;
+                        if (NULL != strstr((const char*)buff, "sampleBindless2D"))
+                        {
+                            needs_bindless_helper = true;
+                            break;
+                        }
                     }
+                    rewind(file);
                 }
-                rewind(file);
 
                 if (needs_bindless_helper)
                 {
@@ -698,6 +705,7 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
                         // Warp-safe bindless sampling for MDI draws where small adjacent triangles from
                         // different draw IDs can share a GPU warp. Uniform warps finish in 1 iteration.
                         extra_code_text[extra_code_count++] = strdup(
+                            "#if !defined(IS_HUD) && !defined(IS_AVATAR_SKIN) && !defined(FOR_IMPOSTOR)\n"
                             "vec4 sampleBindless2D(uvec2 h, vec2 uv)\n"
                             "{\n"
                             "    vec2 ddx = dFdx(uv);\n"
@@ -713,12 +721,15 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
                             "        }\n"
                             "    }\n"
                             "    return res;\n"
-                            "}\n");
+                            "}\n"
+                            "#endif\n");
                     }
                     else
                     {
                         extra_code_text[extra_code_count++] = strdup(
-                            "vec4 sampleBindless2D(uvec2 h, vec2 uv) { return texture(sampler2D(h), uv); }\n");
+                            "#if !defined(IS_HUD) && !defined(IS_AVATAR_SKIN) && !defined(FOR_IMPOSTOR)\n"
+                            "vec4 sampleBindless2D(uvec2 h, vec2 uv) { return texture(sampler2D(h), uv); }\n"
+                            "#endif\n");
                     }
                 }
             }

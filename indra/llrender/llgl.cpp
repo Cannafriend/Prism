@@ -2363,12 +2363,16 @@ void LLGLManager::initExtensions()
         glIsTextureHandleResidentARB = (PFNGLISTEXTUREHANDLERESIDENTARBPROC)LL_GET_PROC_ADDRESS("glIsTextureHandleResidentARB");
     }
 
-    mHasBindlessTexture = !mIsApple
+    // AMD Windows OpenGL (atio6axx.dll) crashes in its shader compiler on bindless + ballot
+    // waterfall loops and requires uniform SGPR descriptors across divergent MDI draws.
+    // Keep Rigged Bone SSBO + Mega-Arenas + non-bindless MDI active on AMD, and gate bindless
+    // texture / shader ballot paths off on AMD and Apple drivers.
+    mHasBindlessTexture = !mIsApple && !mIsAMD
         && mGLExtensions.contains("GL_ARB_bindless_texture")
         && glGetTextureHandleARB != nullptr
         && glMakeTextureHandleResidentARB != nullptr
         && glMakeTextureHandleNonResidentARB != nullptr;
-    mHasShaderBallot = !mIsApple
+    mHasShaderBallot = !mIsApple && !mIsAMD
         && mGLExtensions.contains("GL_ARB_shader_ballot");
     mHasRiggedSSBO = !mIsApple
         && mGLVersion >= 4.29f
@@ -2377,7 +2381,7 @@ void LLGLManager::initExtensions()
         && glMultiDrawElementsIndirect != nullptr
         && glBufferStorage != nullptr
         && glMapBufferRange != nullptr
-        && (mGLVersion >= 4.59f || mGLExtensions.contains("GL_ARB_shader_draw_parameters"));
+        && mGLExtensions.contains("GL_ARB_shader_draw_parameters");
 
     // GL_VERSION_4_6
     if (mGLVersion < 4.59f)

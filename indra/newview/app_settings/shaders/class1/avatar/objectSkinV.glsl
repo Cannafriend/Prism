@@ -22,11 +22,6 @@
  * $/LicenseInfo$
  */
 
-#ifdef HAS_RIGGED_SSBO
-#extension GL_ARB_shader_storage_buffer_object : enable
-#extension GL_ARB_shader_draw_parameters : enable
-#endif
-
 in vec4 weight4;
 
 #ifdef HAS_RIGGED_SSBO
