@@ -480,6 +480,7 @@ namespace
                 gAgent.setTeleportMessage(LLAgent::sTeleportProgressMessages["arriving"]);
                 gAgent.sheduleTeleportIM();
                 gTextureList.mForceResetTextureStats = true;
+                LLVertexBuffer::trimMegaArena();
                 gAgentCamera.resetView(true, true);
                 update_tp_progress_ui(minimized, false, true, 75.f, nullptr);
 

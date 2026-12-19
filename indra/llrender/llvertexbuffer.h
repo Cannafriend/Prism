@@ -223,6 +223,7 @@ public:
     static void getMegaArenaStats(eMegaArenaKind kind, U32& usedVerts, U32& capVerts, U32& usedIndices, U32& capIndices, U64& failVerts, U64& failIndices);
     static void bindMegaArenaForDraw(U32 data_mask, eMegaArenaKind kind = MEGA_RIGGED);
     static void tickMegaArena(U32 frame_count);
+    static void trimMegaArena();
     static void cleanupMegaArena();
     struct DrawElementsIndirectCommand
     {
@@ -411,6 +412,8 @@ private:
 public:
 
     static U64 getBytesAllocated();
+    static U64 getArenaBytesAllocated();
+    static void setBoneRingBytesAllocated(U64 bytes);
     static const U32 sTypeSize[TYPE_MAX];
     static const U32 sGLMode[LLRender::NUM_MODES];
     static U32 sGLRenderBuffer;

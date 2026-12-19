@@ -519,13 +519,17 @@ void LLViewerTexture::updateClass()
     static LLCachedControl<U32> tex_vram_divisor(gSavedSettings, "RenderTextureVRAMDivisor", 2);
     static LLCachedControl<U32> max_vram_budget(gSavedSettings, "RenderMaxVRAMBudget", 0);
     static LLCachedControl<bool> max_vram_budget_enabled(gSavedSettings, "FSLimitTextureVRAMUsage"); // <FS:Ansariel> Expose max texture VRAM setting
+    static LLCachedControl<bool> quality_scaled_vram(gSavedSettings, "PrismQualityScaledVRAMBudget", true);
+    static LLCachedControl<U32> quality_level(gSavedSettings, "RenderQualityPerformance", 4);
 
     F64 texture_bytes_alloc = LLImageGL::getTextureBytesAllocated() / 1024.0 / 512.0;
     F64 vertex_bytes_alloc = LLVertexBuffer::getBytesAllocated() / 1024.0 / 512.0;
+    // Immutable Mega-Arenas and persistent GPU rings are exact allocations (count at 1x, not 2x).
+    F64 arena_mb_alloc = LLVertexBuffer::getArenaBytesAllocated() / (1024.0 * 1024.0);
 
     // get an estimate of how much video memory we're using
     // NOTE: our metrics miss about half the vram we use, so this biases high but turns out to typically be within 5% of the real number
-    F32 used = (F32)ll_round(texture_bytes_alloc + vertex_bytes_alloc);
+    F32 used = (F32)ll_round(texture_bytes_alloc + vertex_bytes_alloc + arena_mb_alloc);
 
     // <FS:Ansariel> Expose max texture VRAM setting
     // For debugging purposes, it's useful to be able to set the VRAM budget manually.
@@ -533,7 +537,28 @@ void LLViewerTexture::updateClass()
     // While we're at it, assume we have 1024 to play with at minimum when the divisor is in use.  Works more elegantly with the logic below this.
     // -Geenz 2025-03-21
     // F32 budget = max_vram_budget == 0 ? llmax(1024, (F32)gGLManager.mVRAM / tex_vram_divisor) : (F32)max_vram_budget;
-    F32 budget = !max_vram_budget_enabled ? llmax(1024, (F32)gGLManager.mVRAM / (tex_vram_divisor() > 0.f ? tex_vram_divisor() : 1.f)) : (F32)max_vram_budget;
+    F32 budget = 0.f;
+    if (!max_vram_budget_enabled)
+    {
+        F32 auto_budget = (F32)gGLManager.mVRAM / (tex_vram_divisor() > 0.f ? tex_vram_divisor() : 1.f);
+        if (quality_scaled_vram())
+        {
+            const U32 q = quality_level();
+            if (q <= 1u)
+            {
+                auto_budget *= 0.5f;
+            }
+            else if (q <= 3u)
+            {
+                auto_budget *= 0.75f;
+            }
+        }
+        budget = llmax(1024.f, auto_budget);
+    }
+    else
+    {
+        budget = (F32)max_vram_budget;
+    }
 
     // Try to leave at least half a GB for everyone else and for bias,
     // but keep at least 768MB for ourselves

@@ -514,11 +514,16 @@ namespace
 
     constexpr U32 kMegaSupportedMask = kStaticMegaSupportedMask | LLVertexBuffer::MAP_WEIGHT4;
 
-    // Default (8 GB tier) capacities; ensureInit() auto-scales by detected GPU VRAM.
-    constexpr U32 kRiggedMegaVertCapacity  = 8388608u;  // 8.0M rigged verts (~768 MB across 9 SoA buffers w/ full GL_FLOAT normal+tangent)
-    constexpr U32 kRiggedMegaIndexCapacity = 41943040u; // 40.0M U16 indices (80 MB)
-    constexpr U32 kStaticMegaVertCapacity  = 2097152u;  //  2.0M static verts (~160 MB across 8 SoA buffers w/ full GL_FLOAT normal+tangent)
-    constexpr U32 kStaticMegaIndexCapacity = 10485760u; // 10.0M U16 indices (20 MB)
+    // Default (8 GB tier) max capacities; arenas start small (~151 MB total) and grow on demand via GPU-to-GPU copy.
+    constexpr U32 kRiggedMegaInitVerts     = 1048576u;  // 1.0M rigged verts (~96 MB across 9 SoA buffers)
+    constexpr U32 kRiggedMegaInitIndices   = 5242880u;  // 5.0M U16 indices (10 MB)
+    constexpr U32 kStaticMegaInitVerts     = 524288u;   // 512K static verts (~40 MB across 8 SoA buffers)
+    constexpr U32 kStaticMegaInitIndices   = 2621440u;  // 2.5M U16 indices (5 MB)
+
+    constexpr U32 kRiggedMegaVertCapacity  = 8388608u;  // 8.0M rigged verts max (8 GB tier)
+    constexpr U32 kRiggedMegaIndexCapacity = 41943040u; // 40.0M U16 indices max (8 GB tier)
+    constexpr U32 kStaticMegaVertCapacity  = 2097152u;  // 2.0M static verts max (8 GB tier)
+    constexpr U32 kStaticMegaIndexCapacity = 10485760u; // 10.0M U16 indices max (8 GB tier)
 
     inline void selectMegaArenaTier(bool rigged, U32& outVerts, U32& outIndices)
     {
@@ -546,6 +551,20 @@ namespace
             outIndices = rigged ? 16777216u : 5242880u;  // 16M / 5M indices
         }
     }
+
+    static constexpr U32 kMegaStaticAttrLocs[] = {
+        LLVertexBuffer::TYPE_VERTEX,
+        LLVertexBuffer::TYPE_NORMAL,
+        LLVertexBuffer::TYPE_TEXCOORD0,
+        LLVertexBuffer::TYPE_TEXCOORD1,
+        LLVertexBuffer::TYPE_TEXCOORD2,
+        LLVertexBuffer::TYPE_COLOR,
+        LLVertexBuffer::TYPE_EMISSIVE,
+        LLVertexBuffer::TYPE_TANGENT,
+    };
+
+    void invalidateMegaArenaBindCache(bool reset_preskin);
+    U64 sBoneRingBytesAllocated = 0u;
 
     struct FreeSpan
     {
@@ -579,6 +598,10 @@ namespace
     {
         U32 vertCapacity = 0;
         U32 indexCapacity = 0;
+        U32 initVertCapacity = 0;
+        U32 initIndexCapacity = 0;
+        U32 maxVertCapacity = 0;
+        U32 maxIndexCapacity = 0;
         bool hasWeight4 = false;
         const char* label = "";
         bool initialized = false;
@@ -586,6 +609,8 @@ namespace
         GLuint attrBuf[LLVertexBuffer::TYPE_MAX] = {};
         GLuint indexBuf = 0;
         U32 curFrame = 0;
+        U32 trimAfterFrame = 0;
+        bool trimRequested = false;
         U32 usedVerts = 0;
         U32 usedIndices = 0;
         U64 failVerts = 0;
@@ -596,8 +621,26 @@ namespace
         std::vector<PendingFreeSpan> pendingIndices;
 
         MegaArena(U32 vcap, U32 icap, bool weight4, const char* name)
-            : vertCapacity(vcap), indexCapacity(icap), hasWeight4(weight4), label(name)
+            : vertCapacity(vcap), indexCapacity(icap), maxVertCapacity(vcap), maxIndexCapacity(icap), hasWeight4(weight4), label(name)
         {
+        }
+
+        U64 getBytesAllocated() const
+        {
+            if (!initialized) return 0u;
+            U64 total = static_cast<U64>(indexCapacity) * 2u;
+            for (U32 loc : kMegaStaticAttrLocs)
+            {
+                if (attrBuf[loc])
+                {
+                    total += static_cast<U64>(vertCapacity) * static_cast<U64>(megaAttrStride(loc));
+                }
+            }
+            if (hasWeight4 && attrBuf[LLVertexBuffer::TYPE_WEIGHT4])
+            {
+                total += static_cast<U64>(vertCapacity) * static_cast<U64>(LLVertexBuffer::sTypeSize[LLVertexBuffer::TYPE_WEIGHT4]);
+            }
+            return total;
         }
 
         bool ensureInit()
@@ -612,18 +655,13 @@ namespace
                 return false;
             }
 
-            selectMegaArenaTier(hasWeight4, vertCapacity, indexCapacity);
-
-            static constexpr U32 kStaticAttrLocs[] = {
-                LLVertexBuffer::TYPE_VERTEX,
-                LLVertexBuffer::TYPE_NORMAL,
-                LLVertexBuffer::TYPE_TEXCOORD0,
-                LLVertexBuffer::TYPE_TEXCOORD1,
-                LLVertexBuffer::TYPE_TEXCOORD2,
-                LLVertexBuffer::TYPE_COLOR,
-                LLVertexBuffer::TYPE_EMISSIVE,
-                LLVertexBuffer::TYPE_TANGENT,
-            };
+            selectMegaArenaTier(hasWeight4, maxVertCapacity, maxIndexCapacity);
+            const U32 base_v = hasWeight4 ? kRiggedMegaInitVerts : kStaticMegaInitVerts;
+            const U32 base_i = hasWeight4 ? kRiggedMegaInitIndices : kStaticMegaInitIndices;
+            initVertCapacity  = glCopyNamedBufferSubData ? llmin(base_v, maxVertCapacity)  : maxVertCapacity;
+            initIndexCapacity = glCopyNamedBufferSubData ? llmin(base_i, maxIndexCapacity) : maxIndexCapacity;
+            vertCapacity  = initVertCapacity;
+            indexCapacity = initIndexCapacity;
 
             glGenBuffers(1, &indexBuf);
             if (!indexBuf) { failed = true; return false; }
@@ -632,7 +670,7 @@ namespace
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
             LLVertexBuffer::sGLRenderIndices = 0;
 
-            for (U32 loc : kStaticAttrLocs)
+            for (U32 loc : kMegaStaticAttrLocs)
             {
                 GLuint b = 0;
                 glGenBuffers(1, &b);
@@ -659,9 +697,213 @@ namespace
             freeIndices.push_back({ 0u, indexCapacity });
             pendingVerts.clear();
             pendingIndices.clear();
+            trimRequested = false;
+            trimAfterFrame = 0u;
             initialized = true;
-            LL_INFOS("RenderInit") << "Initialized " << label << " Mega-VBO Arena (" << vertCapacity << " verts, " << indexCapacity << " indices)" << LL_ENDL;
+            LL_INFOS("RenderInit") << "Initialized " << label << " Mega-VBO Arena (" << vertCapacity << "/" << maxVertCapacity
+                                   << " verts, " << indexCapacity << "/" << maxIndexCapacity << " indices, "
+                                   << (getBytesAllocated() / (1024u * 1024u)) << " MB)" << LL_ENDL;
             return true;
+        }
+
+        bool reallocateVerts(U32 newCap, U32 copyVerts)
+        {
+            if (!glCopyNamedBufferSubData || newCap == vertCapacity || newCap == 0u) return false;
+
+            GLuint newAttr[LLVertexBuffer::TYPE_MAX] = {};
+            auto abortNew = [&]() {
+                for (U32 i = 0; i < LLVertexBuffer::TYPE_MAX; ++i)
+                {
+                    if (newAttr[i]) glDeleteBuffers(1, &newAttr[i]);
+                }
+                glBindBuffer(GL_ARRAY_BUFFER, 0);
+                LLVertexBuffer::sGLRenderBuffer = 0;
+            };
+
+            while (glGetError() != GL_NO_ERROR) {}
+
+            auto allocOne = [&](U32 loc) -> bool {
+                GLuint b = 0;
+                glGenBuffers(1, &b);
+                if (!b) return false;
+                newAttr[loc] = b;
+                const GLsizeiptr stride = static_cast<GLsizeiptr>(megaAttrStride(loc));
+                glBindBuffer(GL_ARRAY_BUFFER, b);
+                glBufferStorage(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(newCap) * stride, nullptr, GL_DYNAMIC_STORAGE_BIT);
+                if (glGetError() != GL_NO_ERROR) return false;
+                if (copyVerts > 0u && attrBuf[loc])
+                {
+                    glCopyNamedBufferSubData(attrBuf[loc], b, 0, 0, static_cast<GLsizeiptr>(copyVerts) * stride);
+                }
+                return true;
+            };
+
+            for (U32 loc : kMegaStaticAttrLocs)
+            {
+                if (!allocOne(loc)) { abortNew(); return false; }
+            }
+            if (hasWeight4)
+            {
+                if (!allocOne(LLVertexBuffer::TYPE_WEIGHT4)) { abortNew(); return false; }
+            }
+            glBindBuffer(GL_ARRAY_BUFFER, 0);
+            LLVertexBuffer::sGLRenderBuffer = 0;
+
+            for (U32 loc : kMegaStaticAttrLocs)
+            {
+                if (attrBuf[loc]) glDeleteBuffers(1, &attrBuf[loc]);
+                attrBuf[loc] = newAttr[loc];
+            }
+            if (hasWeight4)
+            {
+                if (attrBuf[LLVertexBuffer::TYPE_WEIGHT4]) glDeleteBuffers(1, &attrBuf[LLVertexBuffer::TYPE_WEIGHT4]);
+                attrBuf[LLVertexBuffer::TYPE_WEIGHT4] = newAttr[LLVertexBuffer::TYPE_WEIGHT4];
+            }
+
+            const U32 oldCap = vertCapacity;
+            vertCapacity = newCap;
+            invalidateMegaArenaBindCache(hasWeight4);
+            LL_INFOS("RenderInit") << "Resized " << label << " Mega-VBO Arena verts " << oldCap << " -> " << newCap
+                                   << " (" << (getBytesAllocated() / (1024u * 1024u)) << " MB total)" << LL_ENDL;
+            return true;
+        }
+
+        bool reallocateIndices(U32 newCap, U32 copyIndices)
+        {
+            if (!glCopyNamedBufferSubData || newCap == indexCapacity || newCap == 0u) return false;
+
+            while (glGetError() != GL_NO_ERROR) {}
+            GLuint newIdx = 0;
+            glGenBuffers(1, &newIdx);
+            if (!newIdx) return false;
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, newIdx);
+            glBufferStorage(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(newCap) * 2, nullptr, GL_DYNAMIC_STORAGE_BIT);
+            if (glGetError() != GL_NO_ERROR)
+            {
+                glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+                LLVertexBuffer::sGLRenderIndices = 0;
+                glDeleteBuffers(1, &newIdx);
+                return false;
+            }
+            if (copyIndices > 0u && indexBuf)
+            {
+                glCopyNamedBufferSubData(indexBuf, newIdx, 0, 0, static_cast<GLsizeiptr>(copyIndices) * 2);
+            }
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+            LLVertexBuffer::sGLRenderIndices = 0;
+
+            if (indexBuf) glDeleteBuffers(1, &indexBuf);
+            indexBuf = newIdx;
+            const U32 oldCap = indexCapacity;
+            indexCapacity = newCap;
+            invalidateMegaArenaBindCache(false);
+            LL_INFOS("RenderInit") << "Resized " << label << " Mega-VBO Arena indices " << oldCap << " -> " << newCap
+                                   << " (" << (getBytesAllocated() / (1024u * 1024u)) << " MB total)" << LL_ENDL;
+            return true;
+        }
+
+        bool growVerts(U32 minNeeded)
+        {
+            if (!glCopyNamedBufferSubData || vertCapacity >= maxVertCapacity) return false;
+            U32 newCap = vertCapacity;
+            while (newCap < maxVertCapacity && (newCap - vertCapacity) < minNeeded)
+            {
+                newCap = (newCap <= maxVertCapacity / 2u) ? (newCap * 2u) : maxVertCapacity;
+            }
+            if (newCap <= vertCapacity) return false;
+            const U32 oldCap = vertCapacity;
+            if (!reallocateVerts(newCap, oldCap)) return false;
+            releaseSpan(freeVerts, oldCap, newCap - oldCap);
+            return true;
+        }
+
+        bool growIndices(U32 minNeeded)
+        {
+            if (!glCopyNamedBufferSubData || indexCapacity >= maxIndexCapacity) return false;
+            U32 newCap = indexCapacity;
+            while (newCap < maxIndexCapacity && (newCap - indexCapacity) < minNeeded)
+            {
+                newCap = (newCap <= maxIndexCapacity / 2u) ? (newCap * 2u) : maxIndexCapacity;
+            }
+            if (newCap <= indexCapacity) return false;
+            const U32 oldCap = indexCapacity;
+            if (!reallocateIndices(newCap, oldCap)) return false;
+            releaseSpan(freeIndices, oldCap, newCap - oldCap);
+            return true;
+        }
+
+        static U32 computeHighWater(const std::vector<FreeSpan>& freeList, U32 cap, U32 used)
+        {
+            if (used == 0u) return 0u;
+            if (!freeList.empty())
+            {
+                const FreeSpan& tail = freeList.back();
+                if (tail.offset + tail.count == cap)
+                {
+                    return tail.offset;
+                }
+            }
+            return cap;
+        }
+
+        static void truncateTrailingFreeSpan(std::vector<FreeSpan>& freeList, U32 newCap)
+        {
+            if (!freeList.empty())
+            {
+                FreeSpan& tail = freeList.back();
+                if (tail.offset >= newCap)
+                {
+                    freeList.pop_back();
+                }
+                else if (tail.offset + tail.count > newCap)
+                {
+                    tail.count = newCap - tail.offset;
+                }
+            }
+        }
+
+        void tryShrink()
+        {
+            if (!initialized || !glCopyNamedBufferSubData) return;
+            if (vertCapacity > initVertCapacity && pendingVerts.empty())
+            {
+                const U32 hw = computeHighWater(freeVerts, vertCapacity, usedVerts);
+                if (hw <= vertCapacity / 2u)
+                {
+                    U32 targetCap = initVertCapacity;
+                    while (targetCap < hw && targetCap < vertCapacity)
+                    {
+                        targetCap = (targetCap <= vertCapacity / 2u) ? (targetCap * 2u) : vertCapacity;
+                    }
+                    if (targetCap < vertCapacity && reallocateVerts(targetCap, hw))
+                    {
+                        truncateTrailingFreeSpan(freeVerts, targetCap);
+                    }
+                }
+            }
+            if (indexCapacity > initIndexCapacity && pendingIndices.empty())
+            {
+                const U32 hw = computeHighWater(freeIndices, indexCapacity, usedIndices);
+                if (hw <= indexCapacity / 2u)
+                {
+                    U32 targetCap = initIndexCapacity;
+                    while (targetCap < hw && targetCap < indexCapacity)
+                    {
+                        targetCap = (targetCap <= indexCapacity / 2u) ? (targetCap * 2u) : indexCapacity;
+                    }
+                    if (targetCap < indexCapacity && reallocateIndices(targetCap, hw))
+                    {
+                        truncateTrailingFreeSpan(freeIndices, targetCap);
+                    }
+                }
+            }
+        }
+
+        void requestTrim()
+        {
+            if (!initialized) return;
+            trimRequested = true;
+            trimAfterFrame = curFrame + 8u;
         }
 
         static void releaseSpan(std::vector<FreeSpan>& list, U32 off, U32 cnt)
@@ -732,14 +974,20 @@ namespace
             U32 v_off = 0, i_off = 0;
             if (!allocSpan(freeVerts, nverts, v_off))
             {
-                ++failVerts;
-                return false;
+                if (!growVerts(nverts) || !allocSpan(freeVerts, nverts, v_off))
+                {
+                    ++failVerts;
+                    return false;
+                }
             }
             if (!allocSpan(freeIndices, nindices, i_off))
             {
-                releaseSpan(freeVerts, v_off, nverts);
-                ++failIndices;
-                return false;
+                if (!growIndices(nindices) || !allocSpan(freeIndices, nindices, i_off))
+                {
+                    releaseSpan(freeVerts, v_off, nverts);
+                    ++failIndices;
+                    return false;
+                }
             }
             usedVerts += nverts;
             usedIndices += nindices;
@@ -783,6 +1031,15 @@ namespace
             if (!initialized) return;
             compactPendingSpans(pendingVerts, freeVerts, usedVerts, frame_count);
             compactPendingSpans(pendingIndices, freeIndices, usedIndices, frame_count);
+            if (trimRequested && frame_count >= trimAfterFrame && pendingVerts.empty() && pendingIndices.empty())
+            {
+                trimRequested = false;
+                tryShrink();
+            }
+            else if ((frame_count % 600u) == 0u && pendingVerts.empty() && pendingIndices.empty())
+            {
+                tryShrink();
+            }
         }
 
         void cleanup()
@@ -1237,7 +1494,7 @@ void main()
     GLuint sBindlessDrawSSBO = 0;
     U8* sBindlessDrawMapped = nullptr;
     U32 sBindlessDrawAlign = 256u;
-    constexpr size_t kBindlessDrawRingBytes = 16u * 1024u * 1024u; // 16 MB persistent coherent DrawData SSBO ring
+    constexpr size_t kBindlessDrawRingBytes = 4u * 1024u * 1024u; // 4 MB persistent coherent DrawData SSBO ring (~65K draws/wrap)
     constexpr size_t kBindlessDrawFirstOffset = 64u * sizeof(LLVertexBuffer::RiggedDrawData); // 4096 bytes (64 slots) permanently zeroed for fallback MDI draws
     size_t sBindlessDrawCursor = kBindlessDrawFirstOffset;
     bool sBindlessDrawZeroBound = false;
@@ -1516,10 +1773,55 @@ void LLVertexBuffer::getMegaArenaStats(eMegaArenaKind kind, U32& usedVerts, U32&
     failIndices = a.failIndices;
 }
 
+namespace
+{
+    void invalidateMegaArenaBindCache(bool reset_preskin)
+    {
+        sBoundMegaArenaKind = LLVertexBuffer::MEGA_NONE;
+        sMegaArenaBoundMask = 0u;
+        sMegaArenaEmissiveBound = false;
+        sMegaArenaPreSkinnedBound = false;
+        if (reset_preskin && sPreSkinInited)
+        {
+            cleanupPreSkinResources(false);
+            sPreSkinFailed = false;
+        }
+    }
+}
+
 void LLVertexBuffer::tickMegaArena(U32 frame_count)
 {
     sRiggedMegaArena.tick(frame_count);
     sStaticMegaArena.tick(frame_count);
+}
+
+void LLVertexBuffer::trimMegaArena()
+{
+    sRiggedMegaArena.requestTrim();
+    sStaticMegaArena.requestTrim();
+}
+
+U64 LLVertexBuffer::getArenaBytesAllocated()
+{
+    U64 total = sRiggedMegaArena.getBytesAllocated() + sStaticMegaArena.getBytesAllocated() + sBoneRingBytesAllocated;
+    if (sSharedIndirectBO != 0)
+    {
+        total += static_cast<U64>(kSharedIndirectBytes);
+    }
+    if (sBindlessDrawSSBO != 0)
+    {
+        total += static_cast<U64>(kBindlessDrawRingBytes);
+    }
+    if (sPreSkinInited)
+    {
+        total += static_cast<U64>(sRiggedMegaArena.vertCapacity) * 48u + static_cast<U64>(sPreSkinTaskCap) * 16u;
+    }
+    return total;
+}
+
+void LLVertexBuffer::setBoneRingBytesAllocated(U64 bytes)
+{
+    sBoneRingBytesAllocated = bytes;
 }
 
 void LLVertexBuffer::cleanupMegaArena()

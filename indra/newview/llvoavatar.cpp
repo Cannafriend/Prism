@@ -11374,8 +11374,8 @@ LLViewerTexture* LLVOAvatar::getBakedTexture(const U8 te)
 
 namespace
 {
-    constexpr U32 kBoneUboRingBytes = 128u * 1024u * 1024u; // 128 MB persistent coherent UBO ring
-    constexpr U32 kBoneUboSafetyMargin = 16u * 1024u * 1024u; // 16 MB safety guard before ring overwrite
+    constexpr U32 kBoneUboRingBytes = 32u * 1024u * 1024u; // 32 MB persistent coherent UBO/SSBO ring (~6,000+ bone palettes)
+    constexpr U32 kBoneUboSafetyMargin = 4u * 1024u * 1024u; // 4 MB safety guard before ring overwrite
     constexpr U32 kBoneUboBlockSize = LL_MAX_JOINTS_PER_MESH_OBJECT * 12u * sizeof(F32); // 5,280 bytes
 
     GLuint sBoneUbo = 0;
@@ -11438,6 +11438,11 @@ namespace
         {
             // Fallback for OpenGL < 4.4 contexts or failed persistent map: single-palette dynamic buffer
             glBufferData(target, static_cast<GLsizeiptr>(kBoneUboBlockSize), nullptr, GL_STREAM_DRAW);
+            LLVertexBuffer::setBoneRingBytesAllocated(kBoneUboBlockSize);
+        }
+        else
+        {
+            LLVertexBuffer::setBoneRingBytesAllocated(kBoneUboRingBytes);
         }
         glBindBuffer(target, 0);
         sBoneUboHead = 0u;
@@ -11513,6 +11518,7 @@ void LLVOAvatar::cleanupBoneUboRing()
         glDeleteBuffers(1, &sBoneUbo);
         sBoneUbo = 0;
     }
+    LLVertexBuffer::setBoneRingBytesAllocated(0u);
     sBoneUboInitAttempted = false;
     sBoneSsboBound = false;
     sBoneUboHead = 0u;
