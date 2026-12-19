@@ -418,7 +418,7 @@
   <header class="status-pill">
     <div class="status-item">
       <span>Your Version:</span>
-      <strong class="mono" id="your-version">Prism 1.0.9</strong>
+      <strong class="mono" id="your-version">Prism 1.1.0</strong>
     </div>
     <span class="status-sep"></span>
     <div class="status-item">
@@ -566,11 +566,11 @@
         .then(r => r.ok ? r.json() : null)
         .then(list => {
           if (!Array.isArray(list) || list.length === 0) {
-            document.getElementById("latest-version").textContent = "v1.0.9";
+            document.getElementById("latest-version").textContent = "v1.1.0";
             return;
           }
           const rel = list[0];
-          const tag = rel.tag_name || "v1.0.9";
+          const tag = rel.tag_name || "v1.1.0";
           const latestClean = tag.replace(/^v/i, "");
           document.getElementById("latest-version").textContent = tag;
           document.getElementById("notes-tag").textContent = tag;
@@ -606,7 +606,7 @@
           }
         })
         .catch(() => {
-          document.getElementById("latest-version").textContent = "v1.0.9";
+          document.getElementById("latest-version").textContent = "v1.1.0";
         });
 
       fetch("https://status.secondlifegrid.net/api/v2/summary.json")
