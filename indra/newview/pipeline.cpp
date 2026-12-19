@@ -4875,41 +4875,8 @@ void LLPipeline::renderGeomDeferred(LLCamera& camera, bool do_occlusion)
                 gGLLastMatrix = nullptr;
                 gGL.loadMatrix(gGLModelView);
 
-                // Only static opaque pools rendered in the Mega Depth Pre-Pass need GL_LEQUAL;
-                // alpha-masked, rigged (without compute pre-skin), terrain, and avatar pools use GL_LESS
-                // to match stock Firestorm and prevent coplanar hair/card Z-fighting at medium distance.
-                const bool prepassed_pool =
-                    (cur_type == LLDrawPool::POOL_SIMPLE
-                     || cur_type == LLDrawPool::POOL_FULLBRIGHT
-                     || cur_type == LLDrawPool::POOL_BUMP
-                     || cur_type == LLDrawPool::POOL_MATERIALS
-                     || cur_type == LLDrawPool::POOL_GLTF_PBR);
-
                 for( S32 i = 0; i < poolp->getNumDeferredPasses(); i++ )
                 {
-                    bool force_less = !prepassed_pool;
-                    if (cur_type == LLDrawPool::POOL_MATERIALS)
-                    {
-                        const S32 lp = (i >= 12) ? (i - 12) : i;
-                        const bool is_mask_pass = (lp == 1 || lp == 4 || lp == 7 || lp == 10);
-                        const bool is_unpreskinned_rig = (i >= 12 && !LLVertexBuffer::isRiggedPreSkinActive());
-                        force_less = is_mask_pass || is_unpreskinned_rig;
-                    }
-                    else if (prepassed_pool && !LLVertexBuffer::isRiggedPreSkinActive())
-                    {
-                        // Rigged pass in POOL_SIMPLE / POOL_FULLBRIGHT / POOL_BUMP / POOL_GLTF_PBR (odd pass index)
-                        if (cur_type == LLDrawPool::POOL_GLTF_PBR && i >= 1)
-                        {
-                            force_less = true;
-                        }
-                    }
-
-                    std::optional<LLGLDepthTest> pass_depth;
-                    if (force_less)
-                    {
-                        pass_depth.emplace(GL_TRUE, GL_TRUE, GL_LESS);
-                    }
-
                     LLVertexBuffer::unbind();
                     poolp->beginDeferredPass(i);
                     for (iter2 = iter1; iter2 != mPools.end(); iter2++)
@@ -7599,7 +7566,6 @@ void LLPipeline::setupHWLights(bool advance_slots)
     mLightMovingMask = 0;
 
     static LLCachedControl<S32> local_light_count(gSavedSettings, "RenderLocalLightCount", 256);
-    static LLCachedControl<bool> freeze_hw_lights(gSavedSettings, "RenderFreezeHWLights", false);
     static std::vector<HWLightSlotState> sHWLightSlots;
     static U32 sHWLightSlotLastFrame = 0;
     static bool sHWLightSlotsPrimed = false;
@@ -7622,7 +7588,7 @@ void LLPipeline::setupHWLights(bool advance_slots)
 
         if (is_main_camera)
         {
-            if (advance_slots && (!freeze_hw_lights || !sHWLightSlotsPrimed))
+            if (advance_slots)
             {
                 updateHWLightSlots(sHWLightSlots, sHWLightSlotsPrimed, sHWLightSlotLastFrame, sHWLightCandidates, max_hw_lights);
             }

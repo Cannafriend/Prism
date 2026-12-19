@@ -32,6 +32,7 @@ uniform mat4 texture_matrix0;
 uniform mat4 projection_matrix;
 uniform mat4 modelview_matrix;
 uniform mat4 modelview_projection_matrix;
+invariant gl_Position;
 
 in vec3 position;
 
@@ -79,10 +80,11 @@ void main()
 #ifdef HAS_SKIN
     mat4 trans = getObjectSkinnedTransform();
 
-    pos = modelview_matrix * (trans * vec4(position.xyz, 1.0));
+    vec3 pos_xyz = (modelview_matrix * (trans * vec4(position.xyz, 1.0))).xyz;
+    pos = vec4(pos_xyz, 1.0);
 
     norm = normalize(mat3(modelview_matrix) * (mat3(trans) * normal.xyz));
-    vec4 frag_pos = projection_matrix * pos;
+    vec4 frag_pos = projection_matrix * vec4(pos_xyz, 1.0);
     gl_Position = frag_pos;
 #else
 

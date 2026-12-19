@@ -1177,11 +1177,11 @@ namespace
             LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("display - 5")
             LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_WORLD;
 
-            const bool ran_depth_prepass = run_mega_depth_prepass();
+            (void)run_mega_depth_prepass();
 
             gGL.setColorMask(true, true);
             {
-                LLGLDepthTest gbuf_depth(GL_TRUE, GL_TRUE, ran_depth_prepass ? GL_LEQUAL : GL_LESS);
+                LLGLDepthTest gbuf_depth(GL_TRUE, GL_TRUE, GL_LEQUAL);
                 gPipeline.renderGeomDeferred(camera, true);
             }
         }

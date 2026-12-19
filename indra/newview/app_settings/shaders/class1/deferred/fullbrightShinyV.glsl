@@ -28,6 +28,7 @@ uniform mat4 texture_matrix0;
 uniform mat4 texture_matrix1;
 uniform mat4 modelview_matrix;
 uniform mat4 modelview_projection_matrix;
+invariant gl_Position;
 
 
 void calcAtmospherics(vec3 inPositionEye);
@@ -60,8 +61,9 @@ void main()
 
 #ifdef HAS_SKIN
     mat4 mat = getObjectSkinnedTransform();
-    vec4 pos = modelview_matrix * (mat * vert);
-    gl_Position = projection_matrix * pos;
+    vec3 pos_xyz = (modelview_matrix * (mat * vec4(position.xyz, 1.0))).xyz;
+    vec4 pos = vec4(pos_xyz, 1.0);
+    gl_Position = projection_matrix * vec4(pos_xyz, 1.0);
     vec3 norm = normalize(mat3(modelview_matrix) * (mat3(mat) * normal.xyz));
 #else
     vec4 pos = (modelview_matrix * vert);

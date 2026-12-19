@@ -33,6 +33,7 @@ uniform mat4 modelview_projection_matrix;
 #endif
 
 uniform mat4 texture_matrix0;
+invariant gl_Position;
 
 uniform vec4[2] texture_base_color_transform;
 uniform vec4[2] texture_emissive_transform;

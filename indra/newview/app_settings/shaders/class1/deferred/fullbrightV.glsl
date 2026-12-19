@@ -60,8 +60,9 @@ void main()
 
 #ifdef HAS_SKIN
     mat4 mat = getObjectSkinnedTransform();
-    vec4 pos = modelview_matrix * (mat * vert);
-    gl_Position = projection_matrix * pos;
+    vec3 pos_xyz = (modelview_matrix * (mat * vec4(position.xyz, 1.0))).xyz;
+    vec4 pos = vec4(pos_xyz, 1.0);
+    gl_Position = projection_matrix * vec4(pos_xyz, 1.0);
 #else
     vec4 pos = (modelview_matrix * vert);
     gl_Position = modelview_projection_matrix*vec4(position.xyz, 1.0);
