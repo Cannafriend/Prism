@@ -193,7 +193,7 @@ void FSPanelRadar::updateButtons()
     if (item_selected)
     {
         selected_id = selected_uuids.front();
-        is_friend = LLAvatarTracker::instance().getBuddyInfo(selected_id) != NULL;
+        is_friend = LLAvatarTracker::instance().getBuddyInfo(selected_id) != nullptr;
     }
     mAddFriendButton->setEnabled(!is_friend && !gRlvHandler.hasBehaviour(RLV_BHVR_SHOWNAMES));
     mRadarGearButton->setEnabled(selected_uuids.size() > 0 && !gRlvHandler.hasBehaviour(RLV_BHVR_SHOWNAMES));

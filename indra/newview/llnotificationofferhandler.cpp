@@ -244,7 +244,7 @@ bool LLOfferHandler::processNotification(const LLNotificationPtr& notification, 
         //   -> since LLIMFloater::updateMessages() hides the toast when we open the IM (which resets the unread count to 0) we should
         //      *only* decrease the unread IM count if there's a visible toast since the unread count will be at 0 otherwise anyway
         LLScreenChannel* pChannel = dynamic_cast<LLScreenChannel*>(mChannel.get());
-        LLToast* pToast = (pChannel) ? pChannel->getToastByNotificationID(notification->getID()) : NULL;
+        LLToast* pToast = (pChannel) ? pChannel->getToastByNotificationID(notification->getID()) : nullptr;
         if ( (pToast) && (!pToast->getCanBeStored()) )
 // [/SL:KB]
         {

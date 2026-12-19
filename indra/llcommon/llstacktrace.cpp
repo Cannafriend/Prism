@@ -58,7 +58,7 @@ bool ll_get_stack_trace(std::vector<std::string>& lines)
     // load the symbols if they're not loaded
     if(!symbolsLoaded && firstCall)
     {
-        symbolsLoaded = SymInitialize(hProc, NULL, true);
+        symbolsLoaded = SymInitialize(hProc, nullptr, true);
         firstCall = false;
     }
 
@@ -71,16 +71,15 @@ bool ll_get_stack_trace(std::vector<std::string>& lines)
         S32 depth = 0;
 
         // get the addresses
-        depth = RtlCaptureStackBackTrace_fn(FRAME_SKIP, MAX_STACK_DEPTH, frames, NULL);
+        depth = RtlCaptureStackBackTrace_fn(FRAME_SKIP, MAX_STACK_DEPTH, frames, nullptr);
 
         IMAGEHLP_LINE64 line;
         memset(&line, 0, sizeof(IMAGEHLP_LINE64));
         line.SizeOfStruct = sizeof(IMAGEHLP_LINE64);
 
         // create something to hold address info
-        PIMAGEHLP_SYMBOL64 pSym;
-        pSym = (PIMAGEHLP_SYMBOL64)malloc(sizeof(IMAGEHLP_SYMBOL64) + STRING_NAME_LENGTH);
-        memset(pSym, 0, sizeof(IMAGEHLP_SYMBOL64) + STRING_NAME_LENGTH);
+        alignas(IMAGEHLP_SYMBOL64) U8 sym_buf[sizeof(IMAGEHLP_SYMBOL64) + STRING_NAME_LENGTH] = {};
+        PIMAGEHLP_SYMBOL64 pSym = reinterpret_cast<PIMAGEHLP_SYMBOL64>(sym_buf);
         pSym->MaxNameLength = STRING_NAME_LENGTH;
         pSym->SizeOfStruct = sizeof(IMAGEHLP_SYMBOL64);
 
@@ -110,8 +109,6 @@ bool ll_get_stack_trace(std::vector<std::string>& lines)
             lines.push_back(stack_line.str());
         }
 
-        free(pSym);
-
         // TODO: figure out a way to cleanup symbol loading
         // Not hugely necessary, however.
         //SymCleanup(hProc);
@@ -131,12 +128,13 @@ void ll_get_stack_trace_internal(std::vector<std::string>& lines)
     const S32 STRING_NAME_LENGTH = 256;
 
     HANDLE process = GetCurrentProcess();
-    SymInitialize( process, NULL, true );
+    SymInitialize( process, nullptr, true );
 
     void *stack[MAX_STACK_DEPTH];
 
-    unsigned short frames = RtlCaptureStackBackTrace_fn( 0, MAX_STACK_DEPTH, stack, NULL );
-    SYMBOL_INFO *symbol = (SYMBOL_INFO*)calloc(sizeof(SYMBOL_INFO) + STRING_NAME_LENGTH * sizeof(char), 1);
+    unsigned short frames = RtlCaptureStackBackTrace_fn( 0, MAX_STACK_DEPTH, stack, nullptr );
+    alignas(SYMBOL_INFO) U8 sym_buf[sizeof(SYMBOL_INFO) + STRING_NAME_LENGTH * sizeof(char)] = {};
+    SYMBOL_INFO *symbol = reinterpret_cast<SYMBOL_INFO*>(sym_buf);
     symbol->MaxNameLen = STRING_NAME_LENGTH-1;
     symbol->SizeOfStruct = sizeof(SYMBOL_INFO);
 
@@ -145,8 +143,6 @@ void ll_get_stack_trace_internal(std::vector<std::string>& lines)
         SymFromAddr(process, (DWORD64)(stack[i]), 0, symbol);
         lines.push_back(symbol->Name);
     }
-
-    free( symbol );
 }
 
 #else

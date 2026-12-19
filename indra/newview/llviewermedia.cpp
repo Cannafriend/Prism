@@ -83,8 +83,8 @@ extern bool gCubeSnapshot;
 
 // *TODO: Consider enabling mipmaps (they have been disabled for a long time). Likely has a significant performance impact for tiled/high texture repeat media. Mip generation in a shader may also be an option if necessary.
 constexpr bool USE_MIPMAPS = false;
-constexpr S32 MAX_MEDIA_INSTANCES_DEFAULT = 8;
-constexpr S32 MEDIA_INSTANCES_MIN_LIMIT = 6; // 4 'permanent' floaters plus reserve for dynamic ones
+constexpr S32 MAX_MEDIA_INSTANCES_DEFAULT = 4;
+constexpr S32 MEDIA_INSTANCES_MIN_LIMIT = 1;
 
 void init_threaded_picker_load_dialog(LLPluginClassMedia* plugin, LLFilePicker::ELoadFilter filter, bool get_multiple)
 {
@@ -217,28 +217,28 @@ LLViewerMedia::LLViewerMedia():
 mAnyMediaShowing(false),
 mAnyMediaPlaying(false),
 mMaxIntances(MAX_MEDIA_INSTANCES_DEFAULT),
-mSpareBrowserMediaSource(NULL)
+mSpareBrowserMediaSource(nullptr)
 {
 }
 
 LLViewerMedia::~LLViewerMedia()
 {
-    gIdleCallbacks.deleteFunction(LLViewerMedia::onIdle, NULL);
+    gIdleCallbacks.deleteFunction(LLViewerMedia::onIdle, nullptr);
     mTeleportFinishConnection.disconnect();
     mMaxInstancesConnection.disconnect();
-    if (mSpareBrowserMediaSource != NULL)
+    if (mSpareBrowserMediaSource != nullptr)
     {
         delete mSpareBrowserMediaSource;
-        mSpareBrowserMediaSource = NULL;
+        mSpareBrowserMediaSource = nullptr;
     }
 }
 
 // static
 void LLViewerMedia::initSingleton()
 {
-    gIdleCallbacks.addFunction(LLViewerMedia::onIdle, NULL);
+    gIdleCallbacks.addFunction(LLViewerMedia::onIdle, nullptr);
     mTeleportFinishConnection = LLViewerParcelMgr::getInstance()->
-        setTeleportFinishedCallback(boost::bind(&LLViewerMedia::onTeleportFinished, this));
+        setTeleportFinishedCallback(boost::bind(&LLViewerMedia::onTeleportFinished, this, _1, _2));
 
     LLControlVariable* ctrl = gSavedSettings.getControl("PluginInstancesTotal");
     if (ctrl)
@@ -279,7 +279,7 @@ viewer_media_t LLViewerMedia::newMediaImpl(
                                              U8 media_loop)
 {
     LLViewerMediaImpl* media_impl = getMediaImplFromTextureID(texture_id);
-    if(media_impl == NULL || texture_id.isNull())
+    if(media_impl == nullptr || texture_id.isNull())
     {
         // Create the media impl
         media_impl = new LLViewerMediaImpl(texture_id, media_width, media_height, media_auto_scale, media_loop);
@@ -400,7 +400,7 @@ viewer_media_t LLViewerMedia::updateMediaImpl(LLMediaEntry* media_entry, const s
 //////////////////////////////////////////////////////////////////////////////////////////
 LLViewerMediaImpl* LLViewerMedia::getMediaImplFromTextureID(const LLUUID& texture_id)
 {
-    LLViewerMediaImpl* result = NULL;
+    LLViewerMediaImpl* result = nullptr;
 
     // Look up the texture ID in the texture id->impl map.
     impl_id_map::iterator iter = sViewerMediaTextureIDMap.find(texture_id);
@@ -526,7 +526,7 @@ bool LLViewerMedia::isInterestingEnough(const LLVOVolume *object, const F64 &obj
 {
     bool result = false;
 
-    if (NULL == object)
+    if (nullptr == object)
     {
         result = false;
     }
@@ -704,10 +704,20 @@ void LLViewerMedia::updateMedia(void *dummy_arg)
     static LLCachedControl<U32> max_normal(gSavedSettings, "PluginInstancesNormal", 2);
     static LLCachedControl<U32> max_low(gSavedSettings, "PluginInstancesLow", 4);
     static LLCachedControl<F32> max_cpu(gSavedSettings, "PluginInstancesCPULimit", 0.9f); // <FS:minerjr> add missing f for float
+    static LLCachedControl<U32> inworld_hidden_reap_sec(gSavedSettings, "PrismMediaHiddenReapSeconds", 60);
+    static LLCachedControl<U32> ui_hidden_reap_sec(gSavedSettings, "PrismMediaUIHiddenReapSeconds", 120);
+    static LLCachedControl<U32> ui_hidden_max(gSavedSettings, "PrismMediaUIHiddenMaxInstances", 2);
     // Setting max_cpu to 0.0 disables CPU usage checking.
     bool check_cpu_usage = (max_cpu != 0.0f);
 
-    LLViewerMediaImpl* lowest_interest_loadable = NULL;
+    static F64 sLastReapTimestamp = 0.0;
+    const F64 now_sec = LLFrameTimer::getElapsedSeconds();
+    const F64 dt_sec = (sLastReapTimestamp > 0.0) ? llclamp(now_sec - sLastReapTimestamp, 0.0, 5.0) : 0.0;
+    sLastReapTimestamp = now_sec;
+    const bool viewer_active = (gViewerWindow != nullptr) && gViewerWindow->getActive();
+    std::vector<LLViewerMediaImpl*> hidden_ui_loaded;
+
+    LLViewerMediaImpl* lowest_interest_loadable = nullptr;
 
     // Notes on tweakable params:
     // max_instances must be set high enough to allow the various instances used in the UI (for the help browser, search, etc.) to be loaded.
@@ -721,7 +731,7 @@ void LLViewerMedia::updateMedia(void *dummy_arg)
 
             LLPluginClassMedia::EPriority new_priority = LLPluginClassMedia::PRIORITY_NORMAL;
 
-            if(pimpl->isForcedUnloaded() || (impl_count_total >= mMaxIntances))
+            if(pimpl->isForcedUnloaded() || (!pimpl->getUsedInUI() && (impl_count_total >= mMaxIntances)))
             {
                 // Never load muted or failed impls.
                 // Hard limit on the number of instances that will be loaded at one time
@@ -800,6 +810,59 @@ void LLViewerMedia::updateMedia(void *dummy_arg)
                 }
             }
 
+            // Reap naturally hidden in-world and UI media after idle grace periods.
+            // HUD attachments and parcel media are exempt, and timers pause while minimized.
+            if (new_priority > LLPluginClassMedia::PRIORITY_HIDDEN)
+            {
+                pimpl->mHiddenAccumSec = 0.0;
+                pimpl->mLastVisibleTime = now_sec;
+            }
+            else if (new_priority == LLPluginClassMedia::PRIORITY_HIDDEN)
+            {
+                if (pimpl->isAttachedToHUD() || pimpl->isParcelMedia())
+                {
+                    pimpl->mHiddenAccumSec = 0.0;
+                }
+                else if (!pimpl->hasLoadedMediaSource())
+                {
+                    // Already unloaded; keep unloaded so off-screen prims do not consume active slots.
+                    pimpl->mHiddenAccumSec = 0.0;
+                    new_priority = LLPluginClassMedia::PRIORITY_UNLOADED;
+                }
+                else if (viewer_active)
+                {
+                    pimpl->mHiddenAccumSec += dt_sec;
+                    if (!pimpl->getUsedInUI())
+                    {
+                        if (inworld_hidden_reap_sec() > 0 && pimpl->mHiddenAccumSec >= static_cast<F64>(inworld_hidden_reap_sec()))
+                        {
+                            LL_INFOS("Media") << "Reaping idle hidden in-world media " << pimpl->getMediaTextureID()
+                                              << " after " << pimpl->mHiddenAccumSec << "s" << LL_ENDL;
+                            new_priority = LLPluginClassMedia::PRIORITY_UNLOADED;
+                            pimpl->mHiddenAccumSec = 0.0;
+                        }
+                    }
+                    else
+                    {
+                        if (ui_hidden_reap_sec() > 0 && pimpl->mHiddenAccumSec >= static_cast<F64>(ui_hidden_reap_sec()))
+                        {
+                            LL_INFOS("Media") << "Reaping idle hidden UI media " << pimpl->getMediaTextureID()
+                                              << " after " << pimpl->mHiddenAccumSec << "s" << LL_ENDL;
+                            new_priority = LLPluginClassMedia::PRIORITY_UNLOADED;
+                            pimpl->mHiddenAccumSec = 0.0;
+                        }
+                        else
+                        {
+                            hidden_ui_loaded.push_back(pimpl);
+                        }
+                    }
+                }
+            }
+            else
+            {
+                pimpl->mHiddenAccumSec = 0.0;
+            }
+
             if(!pimpl->getUsedInUI() && (new_priority != LLPluginClassMedia::PRIORITY_UNLOADED))
             {
                 // This is a loadable inworld impl -- the last one in the list in this class defines the lowest loadable interest.
@@ -810,7 +873,7 @@ void LLViewerMedia::updateMedia(void *dummy_arg)
 
             // Overrides if the window is minimized or we lost focus (taking care
             // not to accidentally "raise" the priority either)
-            if (!gViewerWindow->getActive() /* viewer window minimized? */
+            if (!viewer_active /* viewer window minimized? */
                 && new_priority > LLPluginClassMedia::PRIORITY_HIDDEN)
             {
                 new_priority = LLPluginClassMedia::PRIORITY_HIDDEN;
@@ -874,6 +937,24 @@ void LLViewerMedia::updateMedia(void *dummy_arg)
                 mAnyMediaPlaying = true;
             }
 
+        }
+
+        // Enforce LRU cap on resident hidden UI browsers while viewer is active.
+        const size_t max_hidden_ui = static_cast<size_t>(ui_hidden_max());
+        if (viewer_active && max_hidden_ui > 0 && hidden_ui_loaded.size() > max_hidden_ui)
+        {
+            std::sort(hidden_ui_loaded.begin(), hidden_ui_loaded.end(),
+                      [](const LLViewerMediaImpl* a, const LLViewerMediaImpl* b) {
+                          return a->mLastVisibleTime > b->mLastVisibleTime;
+                      });
+            for (size_t i = max_hidden_ui; i < hidden_ui_loaded.size(); ++i)
+            {
+                LLViewerMediaImpl* pimpl = hidden_ui_loaded[i];
+                LL_INFOS("Media") << "Evicting hidden UI media " << pimpl->getMediaTextureID()
+                                  << " (LRU cap " << max_hidden_ui << ")" << LL_ENDL;
+                pimpl->mHiddenAccumSec = 0.0;
+                pimpl->setPriority(LLPluginClassMedia::PRIORITY_UNLOADED);
+            }
         }
     }
 
@@ -1520,24 +1601,16 @@ void LLViewerMedia::proxyWindowClosed(const std::string &uuid)
 /////////////////////////////////////////////////////////////////////////////////////////
 void LLViewerMedia::createSpareBrowserMediaSource()
 {
-    // If we don't have a spare browser media source, create one.
-    // However, if PluginAttachDebuggerToPlugins is set then don't spawn a spare
-    // SLPlugin process in order to not be confused by an unrelated gdb terminal
-    // popping up at the moment we start a media plugin.
-    if (!mSpareBrowserMediaSource && !gSavedSettings.getBOOL("PluginAttachDebuggerToPlugins"))
-    {
-        // The null owner will keep the browser plugin from fully initializing
-        // (specifically, it keeps LLPluginClassMedia from negotiating a size change,
-        // which keeps MediaPluginWebkit::initBrowserWindow from doing anything until we have some necessary data, like the background color)
-        mSpareBrowserMediaSource = LLViewerMediaImpl::newSourceFromMediaType(HTTP_CONTENT_TEXT_HTML, NULL, 0, 0, 1.0);
-    }
+    // Disabled: a pre-warmed spare CEF plugin keeps an idle Chromium process tree resident (~500 MB)
+    // with negligible launch-time benefit.
+    return;
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////
 LLPluginClassMedia* LLViewerMedia::getSpareBrowserMediaSource()
 {
     LLPluginClassMedia* result = mSpareBrowserMediaSource;
-    mSpareBrowserMediaSource = NULL;
+    mSpareBrowserMediaSource = nullptr;
     return result;
 };
 
@@ -1577,12 +1650,33 @@ std::string LLViewerMedia::getParcelAudioURL()
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
-void LLViewerMedia::onTeleportFinished()
+void LLViewerMedia::onTeleportFinished(const LLVector3d& pos, const bool& local)
 {
+    (void)pos;
+
     // On teleport, clear this setting (i.e. set it to true)
     gSavedSettings.setBOOL("MediaTentativeAutoPlay", true);
 
     LLViewerMediaImpl::sMimeTypesFailed.clear();
+
+    static LLCachedControl<bool> unload_on_tp(gSavedSettings, "PrismMediaUnloadOnTeleport", true);
+    if (!local && unload_on_tp())
+    {
+        U32 unloaded_count = 0;
+        for (LLViewerMediaImpl* pimpl : sViewerMediaImplList)
+        {
+            if (pimpl && !pimpl->getUsedInUI() && !pimpl->isParcelMedia() && !pimpl->isAttachedToHUD() && pimpl->hasLoadedMediaSource())
+            {
+                pimpl->mHiddenAccumSec = 0.0;
+                pimpl->setPriority(LLPluginClassMedia::PRIORITY_UNLOADED);
+                ++unloaded_count;
+            }
+        }
+        if (unloaded_count > 0)
+        {
+            LL_INFOS("Media") << "Unloaded " << unloaded_count << " in-world media instance(s) on teleport." << LL_ENDL;
+        }
+    }
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -1602,7 +1696,7 @@ LLViewerMediaImpl::LLViewerMediaImpl(     const LLUUID& texture_id,
                                           U8 media_auto_scale,
                                           U8 media_loop)
 :
-    mMediaSource( NULL ),
+    mMediaSource( nullptr ),
     mMovieImageHasMips(false),
     mMediaWidth(media_width),
     mMediaHeight(media_height),
@@ -1714,7 +1808,7 @@ bool LLViewerMediaImpl::initializeMedia(const std::string& mime_type)
         mMimeType = mime_type;
     }
 
-    return (mMediaSource != NULL);
+    return (mMediaSource != nullptr);
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -1760,7 +1854,7 @@ void LLViewerMediaImpl::destroyMediaSource()
         if(mMediaSource)
         {
             mMediaSource->setDeleteOK(true) ;
-            mMediaSource = NULL; // shared pointer
+            mMediaSource = nullptr; // shared pointer
         }
     }
 }
@@ -1777,11 +1871,11 @@ LLPluginClassMedia* LLViewerMediaImpl::newSourceFromMediaType(std::string media_
 {
     if (gNonInteractive)
     {
-        return NULL;
+        return nullptr;
     }
 
     std::string plugin_basename = LLMIMETypes::implType(media_type);
-    LLPluginClassMedia* media_source = NULL;
+    LLPluginClassMedia* media_source = nullptr;
 
 #ifdef LL_LINUX
     if( plugin_basename == "media_plugin_cef" )
@@ -1913,7 +2007,7 @@ LLPluginClassMedia* LLViewerMediaImpl::newSourceFromMediaType(std::string media_
             sMimeTypesFailed.push_back(media_type);
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -2068,7 +2162,7 @@ void LLViewerMediaImpl::hideNotification()
 void LLViewerMediaImpl::play()
 {
     // If the media source isn't there, try to initialize it and load an URL.
-    if(mMediaSource == NULL)
+    if(mMediaSource == nullptr)
     {
         if(!initializeMedia(mMimeType))
         {
@@ -2940,7 +3034,7 @@ static LLTrace::BlockTimerStatHandle FTM_MEDIA_SET_SUBIMAGE("Set Subimage");
 void LLViewerMediaImpl::update()
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_MEDIA; //LL_RECORD_BLOCK_TIME(FTM_MEDIA_DO_UPDATE);
-    if(mMediaSource == NULL)
+    if(mMediaSource == nullptr)
     {
         if(mPriority == LLPluginClassMedia::PRIORITY_UNLOADED)
         {
@@ -2981,7 +3075,7 @@ void LLViewerMediaImpl::update()
     }
 
 
-    if(mMediaSource == NULL)
+    if(mMediaSource == nullptr)
     {
         return;
     }
@@ -2993,7 +3087,7 @@ void LLViewerMediaImpl::update()
 
     setNavigateSuspended(false);
 
-    if(mMediaSource == NULL)
+    if(mMediaSource == nullptr)
     {
         return;
     }
@@ -3094,7 +3188,7 @@ bool LLViewerMediaImpl::preMediaTexUpdate(LLViewerMediaTexture*& media_tex, U8*&
                     data_width = mMediaSource->getWidth();
                     data_height = mMediaSource->getHeight();
 
-                    if (data != NULL)
+                    if (data != nullptr)
                     {
                         // data is ready to be copied to GL
                         retval = true;
@@ -3316,7 +3410,7 @@ bool LLViewerMediaImpl::isMediaPaused()
 //
 bool LLViewerMediaImpl::hasMedia() const
 {
-    return mMediaSource != NULL;
+    return mMediaSource != nullptr;
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -3408,7 +3502,7 @@ void LLViewerMediaImpl::handleMediaEvent(LLPluginClassMedia* plugin, LLPluginCla
             LL_DEBUGS("Media") << "MEDIA_EVENT_CLICK_LINK_NOFOLLOW, uri is: " << plugin->getClickURL() << LL_ENDL;
             std::string url = plugin->getClickURL();
             std::string nav_type = plugin->getClickNavType();
-            LLURLDispatcher::dispatch(url, nav_type, NULL, mTrustedBrowser);
+            LLURLDispatcher::dispatch(url, nav_type, nullptr, mTrustedBrowser);
         }
         break;
         case MEDIA_EVENT_CLICK_LINK_HREF:
@@ -3810,7 +3904,7 @@ void LLViewerMediaImpl::calculateInterest()
 
     llassert(!gCubeSnapshot);
 
-    if(texture != NULL)
+    if(texture != nullptr)
     {
         mInterest = texture->getMaxVirtualSize();
     }
@@ -3828,7 +3922,7 @@ void LLViewerMediaImpl::calculateInterest()
         // Just use the first object in the list.  We could go through the list and find the closest object, but this should work well enough.
         std::list< LLVOVolume* >::iterator iter = mObjectList.begin() ;
         LLVOVolume* objp = *iter ;
-        llassert_always(objp != NULL) ;
+        llassert_always(objp != nullptr) ;
 
         // The distance calculation is invalid for HUD attachments -- leave both mProximityDistance and mProximityCamera at 0 for them.
         if(!objp->isHUDAttachment())
@@ -4070,7 +4164,7 @@ const std::list< LLVOVolume* >* LLViewerMediaImpl::getObjectList() const
 
 LLVOVolume *LLViewerMediaImpl::getSomeObject()
 {
-    LLVOVolume *result = NULL;
+    LLVOVolume *result = nullptr;
 
     std::list< LLVOVolume* >::iterator iter = mObjectList.begin() ;
     if(iter != mObjectList.end())
@@ -4210,13 +4304,13 @@ bool LLViewerMediaImpl::isObjectAttachedToAnotherAvatar(LLVOVolume *obj)
     bool result = false;
     LLXform *xform = obj;
     // Walk up parent chain
-    while (NULL != xform)
+    while (nullptr != xform)
     {
         LLViewerObject *object = dynamic_cast<LLViewerObject*> (xform);
-        if (NULL != object)
+        if (nullptr != object)
         {
             LLVOAvatar *avatar = object->asAvatar();
-            if ((NULL != avatar) && (avatar != gAgentAvatarp))
+            if ((nullptr != avatar) && (avatar != gAgentAvatarp))
             {
                 result = true;
                 break;

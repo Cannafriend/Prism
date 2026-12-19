@@ -61,9 +61,9 @@
 #include "llnotifications.h"
 #include "llviewercontrol.h"
 #include "llviewerobjectlist.h"
+#include "llvoavatar.h"
 #include "lltrans.h"
 
-#include "llviewercontrol.h"
 #include "fscommon.h"
 
 namespace
@@ -182,10 +182,10 @@ LLMuteList::LLMuteList() :
     // that last NULL.
     gMessageSystem.callWhenReady(boost::bind(&LLMessageSystem::setHandlerFuncFast, _1,
                                              _PREHASH_MuteListUpdate, processMuteListUpdate,
-                                             static_cast<void**>(NULL)));
+                                             static_cast<void**>(nullptr)));
     gMessageSystem.callWhenReady(boost::bind(&LLMessageSystem::setHandlerFuncFast, _1,
                                              _PREHASH_UseCachedMuteList, processUseCachedMuteList,
-                                             static_cast<void**>(NULL)));
+                                             static_cast<void**>(nullptr)));
 
     // make sure mute list's instance gets initialized before we start any name requests
     LLAvatarNameCache::getInstance()->setAccountNameChangedCallback([this](const LLUUID& id, const LLAvatarName& av_name)
@@ -323,24 +323,6 @@ bool LLMuteList::tryLoadCacheFallback(const LLUUID& agent_id, const std::string&
     return false;
 }
 
-static LLVOAvatar* find_avatar(const LLUUID& id)
-{
-    LLViewerObject *obj = gObjectList.findObject(id);
-    while (obj && obj->isAttachment())
-    {
-        obj = (LLViewerObject *)obj->getParent();
-    }
-
-    if (obj && obj->isAvatar())
-    {
-        return (LLVOAvatar*)obj;
-    }
-    else
-    {
-        return NULL;
-    }
-}
-
 bool LLMuteList::add(const LLMute& mute, U32 flags)
 {
     // Can't mute text from Lindens
@@ -457,7 +439,7 @@ bool LLMuteList::add(const LLMute& mute, U32 flags)
                 notifyObserversDetailed(localmute);
 
                 //mute local lights that are attached to the avatar
-                LLVOAvatar *avatarp = find_avatar(localmute.mID);
+                LLVOAvatar *avatarp = LLVOAvatar::findAvatar(localmute.mID);
                 if (avatarp)
                 {
                     LLPipeline::removeMutedAVsLights(avatarp);
@@ -934,7 +916,7 @@ void LLMuteList::requestFromServer(const LLUUID& agent_id)
     mRequestStartTime = LLTimer::getTotalSeconds();
     // Double amount of retries due to this request happening during busy stage
     // Ideally this should be turned into a capability
-    gMessageSystem->sendReliable(gAgent.getRegionHost(), LL_DEFAULT_RELIABLE_RETRIES * 2, true, LL_PING_BASED_TIMEOUT_DUMMY, NULL, NULL);
+    gMessageSystem->sendReliable(gAgent.getRegionHost(), LL_DEFAULT_RELIABLE_RETRIES * 2, true, LL_PING_BASED_TIMEOUT_DUMMY, nullptr, nullptr);
 }
 
 //-----------------------------------------------------------------------------
@@ -1138,122 +1120,3 @@ void LLMuteList::onRegionChanged()
         requestFromServer(gAgent.getID());
     }
 }
-
-#if 0 // <FS:Ansariel> [FS Persisted Avatar Render Settings]
-LLRenderMuteList::LLRenderMuteList()
-{}
-
-bool LLRenderMuteList::saveToFile()
-{
-    std::string filename = gDirUtilp->getExpandedFilename(LL_PATH_PER_SL_ACCOUNT, "render_mute_settings.txt");
-    LLFILE* fp = LLFile::fopen(filename, LLFILE_MODE("wb"));
-    if (!fp)
-    {
-        LL_WARNS() << "Couldn't open render mute list file: " << filename << LL_ENDL;
-        return false;
-    }
-
-    for (std::map<LLUUID, S32>::iterator it = sVisuallyMuteSettingsMap.begin(); it != sVisuallyMuteSettingsMap.end(); ++it)
-    {
-        if (it->second != 0)
-        {
-            std::string id_string;
-            it->first.toString(id_string);
-            fprintf(fp, "%d %s [%d]\n", (S32)it->second, id_string.c_str(), (S32)sVisuallyMuteDateMap[it->first]);
-        }
-    }
-    fclose(fp);
-    return true;
-}
-
-bool LLRenderMuteList::loadFromFile()
-{
-    LL_PROFILE_ZONE_SCOPED;
-
-    std::string filename = gDirUtilp->getExpandedFilename(LL_PATH_PER_SL_ACCOUNT, "render_mute_settings.txt");
-    LLFILE* fp = LLFile::fopen(filename, LLFILE_MODE("rb"));
-    if (!fp)
-    {
-        LL_WARNS() << "Couldn't open render mute list file: " << filename << LL_ENDL;
-        return false;
-    }
-
-    char id_buffer[MAX_STRING];
-    char buffer[MAX_STRING];
-    while (!feof(fp) && fgets(buffer, MAX_STRING, fp))
-    {
-        id_buffer[0] = '\0';
-        S32 setting = 0;
-        S32 time = 0;
-        sscanf(buffer, " %d %254s [%d]\n", &setting, id_buffer, &time);
-        sVisuallyMuteSettingsMap[LLUUID(id_buffer)] = setting;
-        sVisuallyMuteDateMap[LLUUID(id_buffer)] = (time == 0) ? (S32)time_corrected() : time;
-    }
-    fclose(fp);
-    return true;
-}
-
-void LLRenderMuteList::saveVisualMuteSetting(const LLUUID& agent_id, S32 setting)
-{
-    if(setting == 0)
-    {
-        sVisuallyMuteSettingsMap.erase(agent_id);
-        sVisuallyMuteDateMap.erase(agent_id);
-    }
-    else
-    {
-        sVisuallyMuteSettingsMap[agent_id] = setting;
-        if (sVisuallyMuteDateMap.find(agent_id) == sVisuallyMuteDateMap.end())
-        {
-            sVisuallyMuteDateMap[agent_id] =  (S32)time_corrected();
-        }
-    }
-    saveToFile();
-    notifyObservers();
-}
-
-S32 LLRenderMuteList::getSavedVisualMuteSetting(const LLUUID& agent_id)
-{
-    std::map<LLUUID, S32>::iterator iter = sVisuallyMuteSettingsMap.find(agent_id);
-    if (iter != sVisuallyMuteSettingsMap.end())
-    {
-        return iter->second;
-    }
-
-    return 0;
-}
-
-S32 LLRenderMuteList::getVisualMuteDate(const LLUUID& agent_id)
-{
-    std::map<LLUUID, S32>::iterator iter = sVisuallyMuteDateMap.find(agent_id);
-    if (iter != sVisuallyMuteDateMap.end())
-    {
-        return iter->second;
-    }
-
-    return 0;
-}
-
-void LLRenderMuteList::addObserver(LLMuteListObserver* observer)
-{
-    mObservers.insert(observer);
-}
-
-void LLRenderMuteList::removeObserver(LLMuteListObserver* observer)
-{
-    mObservers.erase(observer);
-}
-
-void LLRenderMuteList::notifyObservers()
-{
-    for (observer_set_t::iterator it = mObservers.begin();
-        it != mObservers.end();
-        )
-    {
-        LLMuteListObserver* observer = *it;
-        observer->onChange();
-        // In case onChange() deleted an entry.
-        it = mObservers.upper_bound(observer);
-    }
-}
-#endif

@@ -41,13 +41,7 @@ vec3 toneMap(vec3 color);
 vec3 clampHDRRange(vec3 color);
 
 #ifdef GAMMA_CORRECT
-vec3 legacyGamma(vec3 color)
-{
-    vec3 c = 1. - clamp(color, vec3(0.), vec3(1.));
-    c = 1. - pow(c, vec3(gamma)); // s/b inverted already CPU-side
-
-    return c;
-}
+vec3 legacyGamma(vec3 color, float gamma_val);
 #endif
 
 void main()
@@ -65,7 +59,7 @@ void main()
     diff.rgb = linear_to_srgb(diff.rgb);
 
 #ifdef LEGACY_GAMMA
-    diff.rgb = legacyGamma(diff.rgb);
+    diff.rgb = legacyGamma(diff.rgb, gamma);
 #endif
 
 #endif

@@ -483,8 +483,8 @@ bool syncFile(const std::string& path)
 {
 #if LL_WINDOWS
     HANDLE handle = CreateFileW(ll_convert<std::wstring>(path).c_str(), GENERIC_WRITE,
-                                FILE_SHARE_READ, NULL, OPEN_EXISTING,
-                                FILE_ATTRIBUTE_NORMAL, NULL);
+                                FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                                FILE_ATTRIBUTE_NORMAL, nullptr);
     if (handle == INVALID_HANDLE_VALUE)
     {
         return false;
@@ -1247,7 +1247,7 @@ void requestList(const CapabilityContext& context, U32 epoch)
     // Discovery mutates resident scheduling state only after the complete response
     // passes strict validation. A pending activity hint remains visible across the
     // HTTP suspension and is consumed by processList rather than this request latch.
-    const HttpResult response = request(context.list_url, NULL, epoch);
+    const HttpResult response = request(context.list_url, nullptr, epoch);
     LL_INFOS("ChatServiceHistory")
         << "Conversation-list response: status=" << response.status << LL_ENDL;
     if (sampleContext() != context || sRuntime.delete_requested ||

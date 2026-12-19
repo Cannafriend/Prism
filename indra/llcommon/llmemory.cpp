@@ -413,8 +413,8 @@ void* ll_aligned_malloc_fallback( size_t size, int align )
 
     unsigned int for_alloc = (size/sysinfo.dwPageSize + !!(size%sysinfo.dwPageSize)) * sysinfo.dwPageSize;
 
-    void *p = VirtualAlloc(NULL, for_alloc+sysinfo.dwPageSize, MEM_COMMIT|MEM_RESERVE, PAGE_READWRITE);
-    if(NULL == p) {
+    void *p = VirtualAlloc(nullptr, for_alloc+sysinfo.dwPageSize, MEM_COMMIT|MEM_RESERVE, PAGE_READWRITE);
+    if(nullptr == p) {
         // call debugger
         __asm int 3;
     }

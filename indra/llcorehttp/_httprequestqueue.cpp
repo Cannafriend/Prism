@@ -63,7 +63,7 @@ void HttpRequestQueue::term()
     if (sInstance)
     {
         sInstance->release();
-        sInstance = NULL;
+        sInstance = nullptr;
     }
 }
 

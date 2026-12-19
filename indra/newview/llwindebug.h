@@ -31,6 +31,7 @@
 #include "llwin32headers.h"
 
 #include <dbghelp.h>
+#include <string>
 
 class LLWinDebug:
     public LLSingleton<LLWinDebug>
@@ -38,10 +39,13 @@ class LLWinDebug:
     LLSINGLETON_EMPTY_CTOR(LLWinDebug);
 public:
     void initSingleton() override;
-    static void generateMinidump(struct _EXCEPTION_POINTERS *pExceptionInfo = NULL);
     void cleanupSingleton() override;
-private:
-    static void writeDumpToFile(MINIDUMP_TYPE type, MINIDUMP_EXCEPTION_INFORMATION *ExInfop, const std::string& filename);
+
+    static void updateDumpDir();
+    static std::string getDumpDirUtf8();
+    static bool isWerLocalDumpsConfigured();
+    static void generateMinidump(struct _EXCEPTION_POINTERS *pExceptionInfo = nullptr);
+    static void writeCurrentStateMinidump(const char* tag = "manual");
 };
 
 #endif // LL_LLWINDEBUG_H

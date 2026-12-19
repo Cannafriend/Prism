@@ -356,7 +356,7 @@ LLConversation* LLConversationLog::findConversation(const LLIMModel::LLIMSession
         }
     }
 
-    return NULL;
+    return nullptr;
 }
 
 void LLConversationLog::removeConversation(const LLConversation& conversation)
@@ -385,7 +385,7 @@ const LLConversation* LLConversationLog::getConversation(const LLUUID& session_i
         }
     }
 
-    return NULL;
+    return nullptr;
 }
 
 void LLConversationLog::addObserver(LLConversationLogObserver* observer)
@@ -643,17 +643,18 @@ bool LLConversationLog::loadFromFile(const std::string& filename)
     bool purge_required = false;
 
     static constexpr int UTF_BUFFER{ 1024 }; // long enough to handle the most extreme Unicode nonsense and some to spare
+    static_assert(MAX_STRING >= 255, "sscanf field widths assume MAX_STRING >= 255");
 
     char buffer[UTF_BUFFER];
     char conv_name_buffer[MAX_STRING];
     char part_id_buffer[MAX_STRING];
     char conv_id_buffer[MAX_STRING];
     char history_file_name[MAX_STRING];
-    S32 has_offline_ims;
-    S32 stype;
-    S64 time;
+    S32 has_offline_ims = 0;
+    S32 stype = 0;
+    S64 time = 0;
     // before CHUI-348 it was a flag of conversation voice state
-    int prereserved_unused;
+    int prereserved_unused = 0;
 
     memset(buffer, '\0', UTF_BUFFER);
     while (!feof(fp) && fgets(buffer, UTF_BUFFER, fp))
@@ -663,8 +664,12 @@ bool LLConversationLog::loadFromFile(const std::string& filename)
         memset(part_id_buffer, '\0', MAX_STRING);
         memset(conv_id_buffer, '\0', MAX_STRING);
         memset(history_file_name, '\0', MAX_STRING);
+        has_offline_ims = 0;
+        stype = 0;
+        time = 0;
+        prereserved_unused = 0;
 
-        sscanf(buffer, "[%lld] %d %d %d %[^|]| %s %s %[^|]|",
+        const int parsed = sscanf(buffer, "[%lld] %d %d %d %254[^|]| %254s %254s %254[^|]|",
                 &time,
                 &stype,
                 &prereserved_unused,
@@ -673,6 +678,13 @@ bool LLConversationLog::loadFromFile(const std::string& filename)
                 part_id_buffer,
                 conv_id_buffer,
                 history_file_name);
+
+        if (parsed != 8)
+        {
+            LL_WARNS() << "Skipping malformed conversation log entry." << LL_ENDL;
+            memset(buffer, '\0', UTF_BUFFER);
+            continue;
+        }
 
         bool is_adhoc = ((SessionType)stype == LLIMModel::LLIMSession::ADHOC_SESSION);
         std::string conv_name = is_adhoc ? conv_name_buffer : LLURI::unescape(conv_name_buffer);

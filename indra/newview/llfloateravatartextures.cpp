@@ -122,30 +122,12 @@ static void update_texture_ctrl(LLVOAvatar* avatarp,
     }
 }
 
-static LLVOAvatar* find_avatar(const LLUUID& id)
-{
-    LLViewerObject *obj = gObjectList.findObject(id);
-    while (obj && obj->isAttachment())
-    {
-        obj = (LLViewerObject *)obj->getParent();
-    }
-
-    if (obj && obj->isAvatar())
-    {
-        return (LLVOAvatar*)obj;
-    }
-    else
-    {
-        return NULL;
-    }
-}
-
 void LLFloaterAvatarTextures::refresh()
 {
     // <FS:Ansariel> Enable for regular user
     //if (gAgent.isGodlike())
     {
-        LLVOAvatar *avatarp = find_avatar(mID);
+        LLVOAvatar *avatarp = LLVOAvatar::findAvatar(mID);
         if (avatarp)
         {
             LLAvatarName av_name;

@@ -223,7 +223,7 @@ bool LLScriptRecoverQueue::recoverNext()
     if (m_FileQueue.end() == itFile)
     {
         LLInventoryPanel* pInvPanel = LLInventoryPanel::getActiveInventoryPanel(true);
-        LLFolderViewFolder* pFVF = dynamic_cast<LLFolderViewFolder*>(pInvPanel ? pInvPanel->getItemByID(idFNF) : NULL);
+        LLFolderViewFolder* pFVF = dynamic_cast<LLFolderViewFolder*>(pInvPanel ? pInvPanel->getItemByID(idFNF) : nullptr);
         if (pFVF)
         {
             pFVF->setOpenArrangeRecursively(true, LLFolderViewFolder::RECURSE_UP);

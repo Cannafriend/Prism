@@ -45,7 +45,7 @@ RlvExtGetSet::RlvExtGetSet()
         LLControlVariable* pSetting;
         for (std::map<std::string, S16>::iterator itDbg = m_DbgAllowed.begin(); itDbg != m_DbgAllowed.end(); ++itDbg)
         {
-            if ( ((pSetting = gSavedSettings.getControl(itDbg->first)) != NULL) && (pSetting->isPersisted()) )
+            if ( ((pSetting = gSavedSettings.getControl(itDbg->first)) != nullptr) && (pSetting->isPersisted()) )
                 itDbg->second |= DBG_PERSIST;
         }
     }

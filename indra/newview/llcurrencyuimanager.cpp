@@ -350,7 +350,7 @@ bool LLCurrencyUIManager::Impl::checkTransaction()
         return false;
     }
 
-    if (mTransaction->status(NULL) != LLXMLRPCTransaction::StatusComplete)
+    if (mTransaction->status(nullptr) != LLXMLRPCTransaction::StatusComplete)
     {
         setError(mTransaction->statusMessage(), mTransaction->statusURI());
     }
@@ -369,7 +369,7 @@ bool LLCurrencyUIManager::Impl::checkTransaction()
     }
 
     delete mTransaction;
-    mTransaction = NULL;
+    mTransaction = nullptr;
     mTransactionType = TransactionNone;
 
     return true;
@@ -430,7 +430,7 @@ void LLCurrencyUIManager::Impl::currencyKey(S32 value)
 // static
 void LLCurrencyUIManager::Impl::onCurrencyKey(LLLineEditor* caller, void* data)
 {
-    S32 value = atoi(caller->getText().c_str());
+    S32 value = static_cast<S32>(llclamp<long long>(std::strtoll(caller->getText().c_str(), nullptr, 10), S32_MIN, S32_MAX));
     LLCurrencyUIManager::Impl* self = (LLCurrencyUIManager::Impl*)data;
     self->currencyKey(value);
 }

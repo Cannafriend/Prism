@@ -118,7 +118,7 @@ void FSFloaterIMContainer::initTabs()
             // first set the tear-off host to the conversations container
             floater_contacts->setHost(this);
             // clear the tear-off host right after, the "last host used" will still stick
-            floater_contacts->setHost(NULL);
+            floater_contacts->setHost(nullptr);
             // reparent to floater view
             gFloaterView->addChild(floater_contacts);
         }
@@ -136,7 +136,7 @@ void FSFloaterIMContainer::initTabs()
             // first set the tear-off host to this floater
             floater_chat->setHost(this);
             // clear the tear-off host right after, the "last host used" will still stick
-            floater_chat->setHost(NULL);
+            floater_chat->setHost(nullptr);
             // reparent to floater view
             gFloaterView->addChild(floater_chat);
         }
@@ -588,7 +588,7 @@ void FSFloaterIMContainer::onVoiceStateIndicatorChanged(const LLSD& data)
         if (mActiveVoiceFloater)
         {
             mTabContainer->setTabImage(mActiveVoiceFloater, "");
-            mActiveVoiceFloater = NULL;
+            mActiveVoiceFloater = nullptr;
         }
         mCurrentVoiceState = VOICE_STATE_NONE;
     }

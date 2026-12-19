@@ -36,6 +36,7 @@
 #include "llkeyframemotion.h"
 #include "llquantize.h"
 #include "llstl.h"
+#include "llstring.h"
 #include "llapr.h"
 #include "llsdserialize.h"
 
@@ -665,7 +666,7 @@ ELoadStatus LLBVHLoader::loadBVHFile(const char *buffer, char* error_text, S32 &
         }
         else
         {
-            strncpy(error_text, line.c_str(), 127); /* Flawfinder: ignore */
+            LLStringUtil::copy(error_text, line.c_str(), 128);
             return E_ST_NO_JOINT;
         }
 
@@ -675,7 +676,7 @@ ELoadStatus LLBVHLoader::loadBVHFile(const char *buffer, char* error_text, S32 &
         char jointName[80]; /* Flawfinder: ignore */
         if ( sscanf(line.c_str(), "%*s %79s", jointName) != 1 ) /* Flawfinder: ignore */
         {
-            strncpy(error_text, line.c_str(), 127); /* Flawfinder: ignore */
+            LLStringUtil::copy(error_text, line.c_str(), 128);
             return E_ST_NO_NAME;
         }
 
@@ -691,7 +692,7 @@ ELoadStatus LLBVHLoader::loadBVHFile(const char *buffer, char* error_text, S32 &
             TranslationMap::iterator root_joint = mTranslations.find( jointName );
             if ( hip_joint == mTranslations.end() || root_joint == mTranslations.end() || root_joint->second.mOutName != hip_joint->second.mOutName )
             {
-                strncpy(error_text, line.c_str(), 127); /* Flawfinder: ignore */
+                LLStringUtil::copy(error_text, line.c_str(), 128);
                 return E_ST_BAD_ROOT;
             }
         }
@@ -732,7 +733,7 @@ ELoadStatus LLBVHLoader::loadBVHFile(const char *buffer, char* error_text, S32 &
         //----------------------------------------------------------------
         if ( !strstr(line.c_str(), "{") )
         {
-            strncpy(error_text, line.c_str(), 127);     /*Flawfinder: ignore*/
+            LLStringUtil::copy(error_text, line.c_str(), 128);
             return E_ST_NO_OFFSET;
         }
         else
@@ -755,7 +756,7 @@ ELoadStatus LLBVHLoader::loadBVHFile(const char *buffer, char* error_text, S32 &
         //----------------------------------------------------------------
         if ( !strstr(line.c_str(), "OFFSET") )
         {
-            strncpy(error_text, line.c_str(), 127);     /*Flawfinder: ignore*/
+            LLStringUtil::copy(error_text, line.c_str(), 128);
             return E_ST_NO_OFFSET;
         }
 
@@ -774,7 +775,7 @@ ELoadStatus LLBVHLoader::loadBVHFile(const char *buffer, char* error_text, S32 &
         //----------------------------------------------------------------
         if ( !strstr(line.c_str(), "CHANNELS") )
         {
-            strncpy(error_text, line.c_str(), 127);     /*Flawfinder: ignore*/
+            LLStringUtil::copy(error_text, line.c_str(), 128);
             return E_ST_NO_CHANNELS;
         }
 
@@ -802,14 +803,14 @@ ELoadStatus LLBVHLoader::loadBVHFile(const char *buffer, char* error_text, S32 &
             p = strstr(p, "rotation");
             if (!p)
             {
-                strncpy(error_text, line.c_str(), 127);     /*Flawfinder: ignore*/
+                LLStringUtil::copy(error_text, line.c_str(), 128);
                 return E_ST_NO_ROTATION;
             }
 
             const char axis = *(p - 1);
             if ((axis != 'X') && (axis != 'Y') && (axis != 'Z'))
             {
-                strncpy(error_text, line.c_str(), 127);     /*Flawfinder: ignore*/
+                LLStringUtil::copy(error_text, line.c_str(), 128);
                 return E_ST_NO_AXIS;
             }
 
@@ -824,7 +825,7 @@ ELoadStatus LLBVHLoader::loadBVHFile(const char *buffer, char* error_text, S32 &
     //--------------------------------------------------------------------
     if ( !strstr(line.c_str(), "MOTION") )
     {
-        strncpy(error_text, line.c_str(), 127);     /*Flawfinder: ignore*/
+        LLStringUtil::copy(error_text, line.c_str(), 128);
         return E_ST_NO_MOTION;
     }
 
@@ -840,13 +841,13 @@ ELoadStatus LLBVHLoader::loadBVHFile(const char *buffer, char* error_text, S32 &
 
     if ( !strstr(line.c_str(), "Frames:") )
     {
-        strncpy(error_text, line.c_str(), 127); /*Flawfinder: ignore*/
+        LLStringUtil::copy(error_text, line.c_str(), 128);
         return E_ST_NO_FRAMES;
     }
 
     if ( sscanf(line.c_str(), "Frames: %d", &mNumFrames) != 1 )
     {
-        strncpy(error_text, line.c_str(), 127);     /*Flawfinder: ignore*/
+        LLStringUtil::copy(error_text, line.c_str(), 128);
         return E_ST_NO_FRAMES;
     }
 
@@ -862,13 +863,13 @@ ELoadStatus LLBVHLoader::loadBVHFile(const char *buffer, char* error_text, S32 &
 
     if ( !strstr(line.c_str(), "Frame Time:") )
     {
-        strncpy(error_text, line.c_str(), 127);     /*Flawfinder: ignore*/
+        LLStringUtil::copy(error_text, line.c_str(), 128);
         return E_ST_NO_FRAME_TIME;
     }
 
     if ( sscanf(line.c_str(), "Frame Time: %f", &mFrameTime) != 1 )
     {
-        strncpy(error_text, line.c_str(), 127);     /*Flawfinder: ignore*/
+        LLStringUtil::copy(error_text, line.c_str(), 128);
         return E_ST_NO_FRAME_TIME;
     }
 
@@ -908,7 +909,7 @@ ELoadStatus LLBVHLoader::loadBVHFile(const char *buffer, char* error_text, S32 &
             }
             catch (const boost::bad_lexical_cast&)
             {
-                strncpy(error_text, line.c_str(), 127); /*Flawfinder: ignore*/
+                LLStringUtil::copy(error_text, line.c_str(), 128);
                 return E_ST_NO_POS;
             }
             float_token_iter++;
@@ -922,7 +923,7 @@ ELoadStatus LLBVHLoader::loadBVHFile(const char *buffer, char* error_text, S32 &
 
             if (floats.size() < joint->mNumChannels)
             {
-                strncpy(error_text, line.c_str(), 127); /*Flawfinder: ignore*/
+                LLStringUtil::copy(error_text, line.c_str(), 128);
                 return E_ST_NO_POS;
             }
 
@@ -1334,8 +1335,8 @@ bool LLBVHLoader::serialize(LLDataPacker& dp)
         // find mergechild and mergeparent joints, if specified
         LLQuaternion mergeParentRot;
         LLQuaternion mergeChildRot;
-        Joint *mergeParent = NULL;
-        Joint *mergeChild = NULL;
+        Joint *mergeParent = nullptr;
+        Joint *mergeChild = nullptr;
 
         for (Joint* mjoint : mJoints)
         {

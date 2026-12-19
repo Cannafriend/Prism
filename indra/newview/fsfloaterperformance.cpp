@@ -947,24 +947,6 @@ void FSFloaterPerformance::updateComplexityText()
         true);
 }
 
-static LLVOAvatar* find_avatar(const LLUUID& id)
-{
-    LLViewerObject *obj = gObjectList.findObject(id);
-    while (obj && obj->isAttachment())
-    {
-        obj = (LLViewerObject *)obj->getParent();
-    }
-
-    if (obj && obj->isAvatar())
-    {
-        return (LLVOAvatar*)obj;
-    }
-    else
-    {
-        return NULL;
-    }
-}
-
 void FSFloaterPerformance::onCustomAction(const LLSD& userdata, const LLUUID& av_id)
 {
     const std::string command_name = userdata.asString();
@@ -983,7 +965,7 @@ void FSFloaterPerformance::onCustomAction(const LLSD& userdata, const LLUUID& av
         new_setting = LLVOAvatar::AV_ALWAYS_RENDER;
     }
 
-    LLVOAvatar *avatarp = find_avatar(av_id);
+    LLVOAvatar *avatarp = LLVOAvatar::findAvatar(av_id);
     if (avatarp)
     {
         avatarp->setVisualMuteSettings(new_setting);

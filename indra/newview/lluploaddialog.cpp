@@ -38,7 +38,7 @@
 #include "llrootview.h"
 
 // static
-LLUploadDialog* LLUploadDialog::sDialog = NULL;
+LLUploadDialog* LLUploadDialog::sDialog = nullptr;
 
 // static
 LLUploadDialog* LLUploadDialog::modalUploadDialog(const std::string& msg)
@@ -52,7 +52,7 @@ void LLUploadDialog::modalUploadFinished()
 {
     // Note: object adds, removes, and destroys itself.
     delete LLUploadDialog::sDialog;
-    LLUploadDialog::sDialog = NULL;
+    LLUploadDialog::sDialog = nullptr;
 }
 
 ////////////////////////////////////////////////////////////
@@ -103,17 +103,21 @@ void LLUploadDialog::setMessage( const std::string& msg)
     S32 max_msg_width = 0;
     std::list<std::string> msg_lines;
 
-    auto size = msg.size() + 1;
-    std::vector<char> temp_msg(size); // non-const copy to make strtok happy
-    strcpy( &temp_msg[0], msg.c_str());
-    char* token = strtok( &temp_msg[0], "\n" );
-    while( token )
+    size_t pos = 0;
+    while (pos < msg.size())
     {
-        std::string tokstr(token);
+        size_t next = msg.find('\n', pos);
+        std::string tokstr = (next == std::string::npos)
+            ? msg.substr(pos)
+            : msg.substr(pos, next - pos);
+        pos = (next == std::string::npos) ? msg.size() : next + 1;
+        if (tokstr.empty())
+        {
+            continue;
+        }
         S32 cur_width = S32(font->getWidth(tokstr) + 0.99f) + TEXT_PAD;
         max_msg_width = llmax( max_msg_width, cur_width );
-        msg_lines.push_back( tokstr );
-        token = strtok( NULL, "\n" );
+        msg_lines.push_back( std::move(tokstr) );
     }
 
     S32 line_height = font->getLineHeight();
@@ -156,7 +160,7 @@ LLUploadDialog::~LLUploadDialog()
 //    LLFilePicker::instance().reset();
 
 
-    LLUploadDialog::sDialog = NULL;
+    LLUploadDialog::sDialog = nullptr;
 }
 
 

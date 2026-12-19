@@ -36,9 +36,9 @@ BufferArrayStreamBuf::BufferArrayStreamBuf(BufferArray * array)
     : mBufferArray(array),
       mReadCurPos(0),
       mReadCurBlock(-1),
-      mReadBegin(NULL),
-      mReadCur(NULL),
-      mReadEnd(NULL),
+      mReadBegin(nullptr),
+      mReadCur(nullptr),
+      mReadEnd(nullptr),
       mWriteCurPos(0)
 {
     if (array)
@@ -54,7 +54,7 @@ BufferArrayStreamBuf::~BufferArrayStreamBuf()
     if (mBufferArray)
     {
         mBufferArray->release();
-        mBufferArray = NULL;
+        mBufferArray = nullptr;
     }
 }
 

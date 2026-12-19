@@ -114,7 +114,7 @@
 // Globals
 //
 
-LLStatusBar *gStatusBar = NULL;
+LLStatusBar *gStatusBar = nullptr;
 S32 STATUS_BAR_HEIGHT = 26;
 extern S32 MENU_BAR_HEIGHT;
 
@@ -179,12 +179,12 @@ private:
 
 LLStatusBar::LLStatusBar(const LLRect& rect)
 :   LLPanel(),
-    mTextTime(NULL),
-    mSGBandwidth(NULL),
-    mSGPacketLoss(NULL),
-    mBandwidthButton(NULL), // <FS:PP> FIRE-6287: Clicking on traffic indicator toggles Lag Meter window
-    mBtnVolume(NULL),
-    mBoxBalance(NULL),
+    mTextTime(nullptr),
+    mSGBandwidth(nullptr),
+    mSGPacketLoss(nullptr),
+    mBandwidthButton(nullptr), // <FS:PP> FIRE-6287: Clicking on traffic indicator toggles Lag Meter window
+    mBtnVolume(nullptr),
+    mBoxBalance(nullptr),
     mBalance(0),
     mBalanceClicked(false),
     mObscureBalance(false),
@@ -192,15 +192,15 @@ LLStatusBar::LLStatusBar(const LLRect& rect)
     mShowParcelIcons(true),
     mSquareMetersCredit(0),
     mSquareMetersCommitted(0),
-    mFilterEdit(NULL),          // Edit for filtering
-    mSearchPanel(NULL),         // Panel for filtering
+    mFilterEdit(nullptr),          // Edit for filtering
+    mSearchPanel(nullptr),         // Panel for filtering
     mPathfindingFlashOn(true),  // <FS:Zi> Pathfinding rebake functions
     mAudioStreamEnabled(false), // <FS:Zi> Media/Stream separation
     mRebakeStuck(false),        // <FS:LO> FIRE-7639 - Stop the blinking after a while
     mNearbyIcons(false),        // <FS:Ansariel> Script debug
-    mIconPresetsGraphic(NULL),
-    mIconPresetsCamera(NULL),
-    mMediaToggle(NULL),
+    mIconPresetsGraphic(nullptr),
+    mIconPresetsCamera(nullptr),
+    mMediaToggle(nullptr),
     mMouseEnterPresetsConnection(),
     mMouseEnterPresetsCameraConnection(),
     mMouseEnterVolumeConnection(),
@@ -909,7 +909,7 @@ void LLStatusBar::sendMoneyBalanceRequest()
     }
     // Double amount of retries due to this request initially happening during busy stage
     // Ideally this should be turned into a capability
-    gMessageSystem->sendReliable(gAgent.getRegionHost(), LL_DEFAULT_RELIABLE_RETRIES * 2, true, LL_PING_BASED_TIMEOUT_DUMMY, NULL, NULL);
+    gMessageSystem->sendReliable(gAgent.getRegionHost(), LL_DEFAULT_RELIABLE_RETRIES * 2, true, LL_PING_BASED_TIMEOUT_DUMMY, nullptr, nullptr);
 }
 
 
@@ -1741,7 +1741,7 @@ void LLStatusBar::onContextMenuItemClicked(const LLSD::String& item)
         {
             LLViewerInventoryItem* landmark = LLLandmarkActions::findLandmarkForAgentPos();
 
-            if(landmark == NULL)
+            if(landmark == nullptr)
             {
                 LLFloaterSidePanelContainer::showPanel("panel_places", LLSD().with("type", "create_landmark"));
             }

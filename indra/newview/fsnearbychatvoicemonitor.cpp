@@ -38,7 +38,7 @@ FSNearbyChatVoiceControl::Params::Params() :
 
 FSNearbyChatVoiceControl::FSNearbyChatVoiceControl(const FSNearbyChatVoiceControl::Params& p) :
     FSNearbyChatControl(p),
-    mVoiceMonitor(NULL),
+    mVoiceMonitor(nullptr),
     mOriginalTextpadLeft(p.text_pad_left),
     mOriginalTextpadRight(p.text_pad_right),
     mVoiceMonitorPadding(p.voice_monitor_padding),

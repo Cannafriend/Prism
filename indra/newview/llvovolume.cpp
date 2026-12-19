@@ -109,8 +109,8 @@ F32 LLVOVolume::sDistanceFactor = 1.0f;
 S32 LLVOVolume::sNumLODChanges = 0;
 S32 LLVOVolume::mRenderComplexity_last = 0;
 S32 LLVOVolume::mRenderComplexity_current = 0;
-LLPointer<LLObjectMediaDataClient> LLVOVolume::sObjectMediaClient = NULL;
-LLPointer<LLObjectMediaNavigateClient> LLVOVolume::sObjectMediaNavigateClient = NULL;
+LLPointer<LLObjectMediaDataClient> LLVOVolume::sObjectMediaClient = nullptr;
+LLPointer<LLObjectMediaNavigateClient> LLVOVolume::sObjectMediaNavigateClient = nullptr;
 
 extern bool gCubeSnapshot;
 
@@ -142,10 +142,10 @@ public:
         {
             LLSD result;
             LLTextureEntry *te = mObject->getTE(index);
-            if (NULL != te)
+            if (nullptr != te)
             {
-                llassert((te->getMediaData() != NULL) == te->hasMedia());
-                if (te->getMediaData() != NULL)
+                llassert((te->getMediaData() != nullptr) == te->hasMedia());
+                if (te->getMediaData() != nullptr)
                 {
                     result = te->getMediaData()->asLLSD();
                     // XXX HACK: workaround bug in asLLSD() where whitelist is not set properly
@@ -226,7 +226,7 @@ private:
 LLVOVolume::LLVOVolume(const LLUUID &id, const LLPCode pcode, LLViewerRegion *regionp)
     : LLViewerObject(id, pcode, regionp),
     // NaCl - Graphics crasher protection
-      mVolumeImpl(NULL),
+      mVolumeImpl(nullptr),
       mVolumeSurfaceArea(-1.f)
     // NaCl End
 {
@@ -239,7 +239,7 @@ LLVOVolume::LLVOVolume(const LLUUID &id, const LLPCode pcode, LLViewerRegion *re
     mLODDistance = 0.0f;
     mLODAdjustedDistance = 0.0f;
     mLODRadius = 0.0f;
-    mTextureAnimp = NULL;
+    mTextureAnimp = nullptr;
     mVolumeChanged = false;
     mVObjRadius = LLVector3(1,1,0.5f).length();
     mNumFaces = 0;
@@ -249,7 +249,7 @@ LLVOVolume::LLVOVolume(const LLUUID &id, const LLPCode pcode, LLViewerRegion *re
     mSpotLightPriority = 0.f;
 
     mSkinInfoUnavaliable = false;
-    mSkinInfo = NULL;
+    mSkinInfo = nullptr;
 
     mMediaImplList.resize(getNumTEs());
     mLastFetchedMediaVersion = -1;
@@ -266,9 +266,9 @@ LLVOVolume::~LLVOVolume()
 {
     LL_PROFILE_ZONE_SCOPED;
     delete mTextureAnimp;
-    mTextureAnimp = NULL;
+    mTextureAnimp = nullptr;
     delete mVolumeImpl;
-    mVolumeImpl = NULL;
+    mVolumeImpl = nullptr;
 
     unregisterOldMeshAndSkin();
 
@@ -350,8 +350,214 @@ void LLVOVolume::initClass()
 // static
 void LLVOVolume::cleanupClass()
 {
-    sObjectMediaClient = NULL;
-    sObjectMediaNavigateClient = NULL;
+    sObjectMediaClient = nullptr;
+    sObjectMediaNavigateClient = nullptr;
+}
+
+void LLVOVolume::prepareTextureAnimation()
+{
+    if (!mTextureAnimp)
+    {
+        mTextureAnimp = new LLViewerTextureAnim(this);
+    }
+    else if (!(mTextureAnimp->mMode & LLTextureAnim::SMOOTH))
+    {
+        mTextureAnimp->reset();
+    }
+    mTexAnimMode = 0;
+}
+
+void LLVOVolume::clearTextureAnimation()
+{
+    if (!mTextureAnimp)
+    {
+        return;
+    }
+
+    delete mTextureAnimp;
+    mTextureAnimp = nullptr;
+
+    if (mDrawable)
+    {
+        const S32 num_faces = llmin(static_cast<S32>(getNumTEs()), mDrawable->getNumFaces());
+        for (S32 i = 0; i < num_faces; ++i)
+        {
+            LLFace* facep = mDrawable->getFace(i);
+            if (facep && facep->mTextureMatrix)
+            {
+                // Existing draw batches retain the matrix until rebuilt.
+                facep->mTextureMatrix.reset();
+            }
+        }
+
+        gPipeline.markTextured(mDrawable);
+        if (LLSpatialGroup* group = mDrawable->getSpatialGroup())
+        {
+            group->dirtyGeom();
+            gPipeline.markRebuild(group);
+        }
+    }
+    mFaceMappingChanged = true;
+    mTexAnimMode = 0;
+}
+
+bool LLVOVolume::handleInvalidUpdateData(const char* what, bool enforce_strict_check)
+{
+    std::string region_name = "unknown region";
+    if (LLViewerRegion* region = getRegion())
+    {
+        region_name = region->getName();
+        if (enforce_strict_check)
+        {
+            LL_WARNS() << "An invalid object (" << getID() << ") has been removed (FSEnforceStrictObjectCheck)" << LL_ENDL;
+            region->addCacheMissFull(getLocalID()); // force cache skip the object
+        }
+    }
+    LL_WARNS() << "Bogus " << what << " in object " << getID() << " @ " << getPositionRegion()
+               << " in " << region_name << LL_ENDL;
+
+    if (enforce_strict_check)
+    {
+        gObjectList.killObject(this);
+        return true;
+    }
+    return false;
+}
+
+bool LLVOVolume::processFullUpdate(
+    LLMessageSystem* mesgsys,
+    U32 block_num,
+    EObjectUpdateType update_type,
+    const LLUUID& sculpt_id,
+    U8 sculpt_type,
+    bool enforce_strict_check,
+    U32& retval)
+{
+    if (update_type == OUT_FULL)
+    {
+        // Unpack texture animation data
+        if (mesgsys->getSizeFast(_PREHASH_ObjectData, block_num, _PREHASH_TextureAnim))
+        {
+            prepareTextureAnimation();
+            mTextureAnimp->unpackTAMessage(mesgsys, block_num);
+        }
+        else
+        {
+            clearTextureAnimation();
+        }
+
+        // Unpack volume data
+        LLVolumeParams volume_params;
+        if (!LLVolumeMessage::unpackVolumeParams(&volume_params, mesgsys, _PREHASH_ObjectData, block_num))
+        {
+            if (handleInvalidUpdateData("volume parameters", enforce_strict_check))
+            {
+                return false;
+            }
+        }
+
+        volume_params.setSculptID(sculpt_id, sculpt_type);
+
+        if (setVolume(volume_params, 0))
+        {
+            markForUpdate();
+        }
+    }
+
+    // Unpack texture entry data (must happen after volume is set)
+    const S32 result = unpackTEMessage(mesgsys, _PREHASH_ObjectData, static_cast<S32>(block_num));
+    if (TEM_INVALID == result)
+    {
+        if (handleInvalidUpdateData("TE data", enforce_strict_check))
+        {
+            return false;
+        }
+    }
+    if (result & TEM_CHANGE_MEDIA)
+    {
+        retval |= MEDIA_FLAGS_CHANGED;
+    }
+
+    return true;
+}
+
+bool LLVOVolume::processCompressedUpdate(
+    LLDataPacker& dp,
+    const LLUUID& sculpt_id,
+    U8 sculpt_type,
+    bool enforce_strict_check,
+    U32& retval)
+{
+    LLVolumeParams volume_params;
+    if (!LLVolumeMessage::unpackVolumeParams(&volume_params, dp))
+    {
+        if (handleInvalidUpdateData("volume parameters", enforce_strict_check))
+        {
+            return false;
+        }
+    }
+
+    volume_params.setSculptID(sculpt_id, sculpt_type);
+
+    if (setVolume(volume_params, 0))
+    {
+        markForUpdate();
+    }
+
+    const S32 res2 = unpackTEMessage(dp);
+    if (TEM_INVALID == res2)
+    {
+        dp.dumpBufferToLog();
+        if (handleInvalidUpdateData("TE data", enforce_strict_check))
+        {
+            return false;
+        }
+    }
+    else if (res2 & TEM_CHANGE_MEDIA)
+    {
+        retval |= MEDIA_FLAGS_CHANGED;
+    }
+
+    const U32 value = dp.getPassFlags();
+    if (value & 0x40)
+    {
+        prepareTextureAnimation();
+        mTextureAnimp->unpackTAMessage(dp);
+    }
+    else
+    {
+        clearTextureAnimation();
+    }
+
+    if (value & 0x400)
+    { // particle system (new)
+        unpackParticleSource(dp, mOwnerID, false);
+    }
+
+    return true;
+}
+
+void LLVOVolume::processTerseImprovedTE(LLMessageSystem* mesgsys, U32 block_num, U32& retval)
+{
+    const S32 texture_length = mesgsys->getSizeFast(_PREHASH_ObjectData, block_num, _PREHASH_TextureEntry);
+    if (!texture_length)
+    {
+        return;
+    }
+
+    constexpr S32 teDirtyBits = (TEM_CHANGE_TEXTURE | TEM_CHANGE_COLOR | TEM_CHANGE_MEDIA);
+    U8 tdpbuffer[1024];
+    LLDataPackerBinaryBuffer tdp(tdpbuffer, 1024);
+    mesgsys->getBinaryDataFast(_PREHASH_ObjectData, _PREHASH_TextureEntry, tdpbuffer, 0, block_num, 1024);
+    const S32 result = unpackTEMessage(tdp);
+    if ((result & teDirtyBits) && mDrawable)
+    { // on the fly TE updates break batches, isolate in octree
+        shrinkWrap();
+    }
+    if (result & TEM_CHANGE_MEDIA)
+    {
+        retval |= MEDIA_FLAGS_CHANGED;
+    }
 }
 
 U32 LLVOVolume::processUpdateMessage(LLMessageSystem *mesgsys,
@@ -361,7 +567,7 @@ U32 LLVOVolume::processUpdateMessage(LLMessageSystem *mesgsys,
 {
     // <FS:Ansariel> Improved bad object handling
     static LLCachedControl<bool> fsEnforceStrictObjectCheck(gSavedSettings, "FSEnforceStrictObjectCheck");
-    bool enfore_strict_object_check = LLGridManager::instance().isInSecondLife() && fsEnforceStrictObjectCheck;
+    const bool enforce_strict_object_check = LLGridManager::instance().isInSecondLife() && fsEnforceStrictObjectCheck;
     // </FS:Ansariel>
 
     // local mesh begin
@@ -372,8 +578,6 @@ U32 LLVOVolume::processUpdateMessage(LLMessageSystem *mesgsys,
     }
     // local mesh end
 
-    LLColor4U color;
-    const S32 teDirtyBits = (TEM_CHANGE_TEXTURE|TEM_CHANGE_COLOR|TEM_CHANGE_MEDIA);
     const bool previously_volume_changed = mVolumeChanged;
     const bool previously_face_mapping_changed = mFaceMappingChanged;
     const bool previously_color_changed = mColorChanged;
@@ -404,301 +608,26 @@ U32 LLVOVolume::processUpdateMessage(LLMessageSystem *mesgsys,
 
     if (!dp)
     {
-        if (update_type == OUT_FULL)
+        if (!processFullUpdate(mesgsys, block_num, update_type, sculpt_id, sculpt_type, enforce_strict_object_check, retval))
         {
-            ////////////////////////////////
-            //
-            // Unpack texture animation data
-            //
-            //
-
-            if (mesgsys->getSizeFast(_PREHASH_ObjectData, block_num, _PREHASH_TextureAnim))
-            {
-                if (!mTextureAnimp)
-                {
-                    mTextureAnimp = new LLViewerTextureAnim(this);
-                }
-                else
-                {
-                    if (!(mTextureAnimp->mMode & LLTextureAnim::SMOOTH))
-                    {
-                        mTextureAnimp->reset();
-                    }
-                }
-                mTexAnimMode = 0;
-
-                mTextureAnimp->unpackTAMessage(mesgsys, block_num);
-            }
-            else
-            {
-                if (mTextureAnimp)
-                {
-                    delete mTextureAnimp;
-                    mTextureAnimp = NULL;
-
-                    for (S32 i = 0; i < getNumTEs(); i++)
-                    {
-                        LLFace* facep = mDrawable->getFace(i);
-                        if (facep && facep->mTextureMatrix)
-                        {
-                            // <FS:Beq> Existing draw batches retain the matrix until rebuilt.
-                            // delete or reset
-                            // delete facep->mTextureMatrix;
-                            // facep->mTextureMatrix = NULL;
-                            facep->mTextureMatrix.reset();
-                            // </FS:Beq>
-                        }
-                    }
-
-                    gPipeline.markTextured(mDrawable);
-                    if (LLSpatialGroup* group = mDrawable->getSpatialGroup())
-                    {
-                        group->dirtyGeom();
-                        gPipeline.markRebuild(group);
-                    }
-                    mFaceMappingChanged = true;
-                    mTexAnimMode = 0;
-                }
-            }
-
-            // Unpack volume data
-            LLVolumeParams volume_params;
-            // <FS:Beq> Extend the bogus volume error handling to the other code path
-            //LLVolumeMessage::unpackVolumeParams(&volume_params, mesgsys, _PREHASH_ObjectData, block_num);
-            bool res = LLVolumeMessage::unpackVolumeParams(&volume_params, mesgsys, _PREHASH_ObjectData, block_num);
-            if (!res)
-            {
-                //<FS:Beq> Improved bad object handling courtesy of Drake.
-                std::string region_name = "unknown region";
-                if (getRegion())
-                {
-                    region_name = getRegion()->getName();
-                    if (enfore_strict_object_check)
-                    {
-                        LL_WARNS() << "An invalid object (" << getID() << ") has been removed (FSEnforceStrictObjectCheck)" << LL_ENDL;
-                        getRegion()->addCacheMissFull(getLocalID()); // force cache skip the object
-                    }
-                }
-                LL_WARNS() << "Bogus volume parameters in object " << getID() << " @ " << getPositionRegion()
-                    << " in " << region_name << LL_ENDL;
-
-                if (enfore_strict_object_check)
-                {
-                    gObjectList.killObject(this);
-                    return (INVALID_UPDATE);
-                }
-                // </FS:Beq>
-            }
-
-            volume_params.setSculptID(sculpt_id, sculpt_type);
-
-            if (setVolume(volume_params, 0))
-            {
-                markForUpdate();
-            }
+            return INVALID_UPDATE;
         }
-
-        // Sigh, this needs to be done AFTER the volume is set as well, otherwise bad stuff happens...
-        ////////////////////////////
-        //
-        // Unpack texture entry data
-        //
-
-        S32 result = unpackTEMessage(mesgsys, _PREHASH_ObjectData, (S32) block_num);
-        //<FS:Beq> Improved bad object handling courtesy of Drake.
-        if (TEM_INVALID == result)
+    }
+    else if (update_type != OUT_TERSE_IMPROVED)
+    {
+        if (!processCompressedUpdate(*dp, sculpt_id, sculpt_type, enforce_strict_object_check, retval))
         {
-            // There's something bogus in the data that we're unpacking.
-            std::string region_name = "unknown region";
-            if (getRegion())
-            {
-                region_name = getRegion()->getName();
-                if (enfore_strict_object_check)
-                {
-                    LL_WARNS() << "An invalid object (" << getID() << ") has been removed (FSEnforceStrictObjectCheck)" << LL_ENDL;
-                    getRegion()->addCacheMissFull(getLocalID()); // force cache skip
-                }
-            }
-
-            LL_WARNS() << "Bogus TE data in object " << getID() << " @ " << getPositionRegion()
-                << " in " << region_name << LL_ENDL;
-            if (enfore_strict_object_check)
-            {
-                gObjectList.killObject(this);
-                return (INVALID_UPDATE);
-            }
-        }
-        // </FS:Beq>
-        if (result & TEM_CHANGE_MEDIA)
-        {
-            retval |= MEDIA_FLAGS_CHANGED;
+            return INVALID_UPDATE;
         }
     }
     else
     {
-        if (update_type != OUT_TERSE_IMPROVED)
-        {
-            LLVolumeParams volume_params;
-            bool res = LLVolumeMessage::unpackVolumeParams(&volume_params, *dp);
-            if (!res)
-            {
-                //<FS:Beq> Improved bad object handling courtesy of Drake.
-                //LL_WARNS() << "Bogus volume parameters in object " << getID() << LL_ENDL;
-                //LL_WARNS() << getRegion()->getOriginGlobal() << LL_ENDL;
-                std::string region_name = "unknown region";
-                if (getRegion())
-                {
-                    region_name = getRegion()->getName();
-                    if (enfore_strict_object_check)
-                    {
-                        LL_WARNS() << "An invalid object (" << getID() << ") has been removed (FSEnforceStrictObjectCheck)" << LL_ENDL;
-                        getRegion()->addCacheMissFull(getLocalID()); // force cache skip the object
-                    }
-                }
-                LL_WARNS() << "Bogus volume parameters in object " << getID() << " @ " << getPositionRegion()
-                            << " in " << region_name << LL_ENDL;
-                // <FS:Beq> [FIRE-16995] [CRASH] Continuous crashing upon entering 3 adjacent sims incl. Hathian, D8, Devil's Pocket
-                // A bad object entry in a .slc simobject cache can result in an unreadable/unusable volume
-                // This leaves the volume in an uncertain state and can result in a crash when later code access an uninitialised pointer
-                // return an INVALID_UPDATE instead
-                // <FS:Beq> July 2017 Change backed out due to side effects. FIRE-16995 still an exposure.
-                // return(INVALID_UPDATE);
-                // NOTE: An option here would be to correctly return the media status using "retval |= INVALID_UPDATE"
-                if (enfore_strict_object_check)
-                {
-                    gObjectList.killObject(this);
-                    return (INVALID_UPDATE);
-                }
-                // </FS:Beq>
-            }
-
-            volume_params.setSculptID(sculpt_id, sculpt_type);
-
-            if (setVolume(volume_params, 0))
-            {
-                markForUpdate();
-            }
-            S32 res2 = unpackTEMessage(*dp);
-            if (TEM_INVALID == res2)
-            {
-                // There's something bogus in the data that we're unpacking.
-                dp->dumpBufferToLog();
-                //<FS:Beq> Improved bad object handling courtesy of Drake.
-                //LL_WARNS() << "Flushing cache files" << LL_ENDL;
-
-                //if(LLVOCache::instanceExists() && getRegion())
-                //{
-                //  LLVOCache::getInstance()->removeEntry(getRegion()->getHandle()) ;
-                //}
-                //
-                //LL_WARNS() << "Bogus TE data in " << getID() << LL_ENDL;
-                std::string region_name = "unknown region";
-                if (getRegion())
-                {
-                    region_name = getRegion()->getName();
-                    if (enfore_strict_object_check)
-                    {
-                        LL_WARNS() << "An invalid object (" << getID() << ") has been removed (FSEnforceStrictObjectCheck)" << LL_ENDL;
-                        getRegion()->addCacheMissFull(getLocalID()); // force cache skip
-                    }
-                }
-
-                LL_WARNS() << "Bogus TE data in object " << getID() << " @ " << getPositionRegion()
-                    << " in " << region_name << LL_ENDL;
-                if (enfore_strict_object_check)
-                {
-                    gObjectList.killObject(this);
-                    return (INVALID_UPDATE);
-                }
-                // </FS:Beq>
-            }
-            else
-            {
-                if (res2 & TEM_CHANGE_MEDIA)
-                {
-                    retval |= MEDIA_FLAGS_CHANGED;
-                }
-            }
-
-            U32 value = dp->getPassFlags();
-
-            if (value & 0x40)
-            {
-                if (!mTextureAnimp)
-                {
-                    mTextureAnimp = new LLViewerTextureAnim(this);
-                }
-                else
-                {
-                    if (!(mTextureAnimp->mMode & LLTextureAnim::SMOOTH))
-                    {
-                        mTextureAnimp->reset();
-                    }
-                }
-                mTexAnimMode = 0;
-                mTextureAnimp->unpackTAMessage(*dp);
-            }
-            else if (mTextureAnimp)
-            {
-                delete mTextureAnimp;
-                mTextureAnimp = NULL;
-
-                for (S32 i = 0; i < getNumTEs(); i++)
-                {
-                    LLFace* facep = mDrawable->getFace(i);
-                    if (facep && facep->mTextureMatrix)
-                    {
-                        // <FS:Beq> Existing draw batches retain the matrix until rebuilt.
-                        // delete or reset
-                        // delete facep->mTextureMatrix;
-                        // facep->mTextureMatrix = NULL;
-                        facep->mTextureMatrix.reset();
-                        // </FS:Beq>
-                    }
-                }
-
-                gPipeline.markTextured(mDrawable);
-                if (LLSpatialGroup* group = mDrawable->getSpatialGroup())
-                {
-                    group->dirtyGeom();
-                    gPipeline.markRebuild(group);
-                }
-                mFaceMappingChanged = true;
-                mTexAnimMode = 0;
-            }
-
-            if (value & 0x400)
-            { //particle system (new)
-                unpackParticleSource(*dp, mOwnerID, false);
-            }
-        }
-        else
-        {
-            S32 texture_length = mesgsys->getSizeFast(_PREHASH_ObjectData, block_num, _PREHASH_TextureEntry);
-            if (texture_length)
-            {
-                U8                          tdpbuffer[1024];
-                LLDataPackerBinaryBuffer    tdp(tdpbuffer, 1024);
-                mesgsys->getBinaryDataFast(_PREHASH_ObjectData, _PREHASH_TextureEntry, tdpbuffer, 0, block_num, 1024);
-                S32 result = unpackTEMessage(tdp);
-                if (result & teDirtyBits)
-                {
-                    if (mDrawable)
-                    { //on the fly TE updates break batches, isolate in octree
-                        shrinkWrap();
-                    }
-                }
-                if (result & TEM_CHANGE_MEDIA)
-                {
-                    retval |= MEDIA_FLAGS_CHANGED;
-                }
-            }
-        }
+        processTerseImprovedTE(mesgsys, block_num, retval);
     }
-// <FS:CR> OpenSim returns a zero. Don't request MediaData where MOAP isn't supported
-    //if (retval & (MEDIA_URL_REMOVED | MEDIA_URL_ADDED | MEDIA_URL_UPDATED | MEDIA_FLAGS_CHANGED))
+
+    // <FS:CR> OpenSim returns a zero. Don't request MediaData where MOAP isn't supported
     if (retval != 0 && retval & (MEDIA_URL_REMOVED | MEDIA_URL_ADDED | MEDIA_URL_UPDATED | MEDIA_FLAGS_CHANGED))
-// </FS:CR>
+    // </FS:CR>
     {
         // If only the media URL changed, and it isn't a media version URL,
         // ignore it
@@ -1041,7 +970,7 @@ void LLVOVolume::updateTextureVirtualSize(bool forced)
         // If a face is animatable, it will always have non-null mTextureMatrix
         // pointer defined after the first call to LLVOVolume::animateTextures,
         // although the animation is not always turned on.
-        if (face->mTextureMatrix != NULL)
+        if (face->mTextureMatrix != nullptr)
         {
             if ((vsize > MIN_TEX_ANIM_SIZE) != (old_size > MIN_TEX_ANIM_SIZE))
             {
@@ -1071,10 +1000,6 @@ void LLVOVolume::updateTextureVirtualSize(bool forced)
             if(img)
             {
                 debug_text << img->getDiscardLevel() << ":" << img->getDesiredDiscardLevel() << ":" << img->getWidth() << ":" << (S32) sqrtf(vsize) << ":" << (S32) sqrtf(img->getMaxVirtualSize()) << "\n";
-                /*F32 pri = img->getDecodePriority();
-                pri = llmax(pri, 0.0f);
-                if (pri < min_vsize) min_vsize = pri;
-                if (pri > max_vsize) max_vsize = pri;*/
             }
         }
         else if (gPipeline.hasRenderDebugMask(LLPipeline::RENDER_DEBUG_FACE_AREA))
@@ -1109,7 +1034,7 @@ void LLVOVolume::updateTextureVirtualSize(bool forced)
             if (gPipeline.hasRenderDebugMask(LLPipeline::RENDER_DEBUG_SCULPTED))
             {
                 setDebugText(llformat("T%d C%d V%d\n%dx%d",
-                                          texture_discard, current_discard, getVolume()->getSculptLevel(),
+                                          texture_discard, current_discard, current_discard,
                                           mSculptTexture->getHeight(), mSculptTexture->getWidth()));
             }
         }
@@ -1335,7 +1260,7 @@ bool LLVOVolume::setVolume(const LLVolumeParams &params_in, const S32 detail, bo
         if (mVolumeImpl)
         {
             delete mVolumeImpl;
-            mVolumeImpl = NULL;
+            mVolumeImpl = nullptr;
             if (mDrawable.notNull())
             {
                 // Undo the damage we did to this matrix
@@ -1374,7 +1299,7 @@ bool LLVOVolume::setVolume(const LLVolumeParams &params_in, const S32 detail, bo
             {
                 if (mSkinInfo && mSkinInfo->mMeshID != volume_params.getSculptID())
                 {
-                    mSkinInfo = NULL;
+                    mSkinInfo = nullptr;
                     mSkinInfoUnavaliable = false;
                 }
 
@@ -1451,11 +1376,11 @@ void LLVOVolume::updateSculptTexture()
         }
 
         mSkinInfoUnavaliable = false;
-        mSkinInfo = NULL;
+        mSkinInfo = nullptr;
     }
     else
     {
-        mSculptTexture = NULL;
+        mSculptTexture = nullptr;
     }
 
     if (mSculptTexture != old_sculpt)
@@ -1566,7 +1491,7 @@ void LLVOVolume::sculpt()
         U16 sculpt_height = 0;
         U16 sculpt_width = 0;
         S8 sculpt_components = 0;
-        const U8* sculpt_data = NULL;
+        const U8* sculpt_data = nullptr;
 
         S32 discard_level = mSculptTexture->getRawImageLevel() ;
         LLImageRaw* raw_image = mSculptTexture->getRawImage() ;
@@ -1642,7 +1567,7 @@ void LLVOVolume::sculpt()
         {
             sculpt_width = 0;
             sculpt_height = 0;
-            sculpt_data = NULL ;
+            sculpt_data = nullptr ;
 
             if(LLViewerTextureManager::sTesterp)
             {
@@ -2187,7 +2112,7 @@ bool LLVOVolume::genBBoxes(bool force_global, bool should_update_octree_bounds)
 
 void LLVOVolume::preRebuild()
 {
-    if (mVolumeImpl != NULL)
+    if (mVolumeImpl != nullptr)
     {
         mVolumeImpl->preRebuild();
     }
@@ -2310,7 +2235,7 @@ bool LLVOVolume::lodOrSculptChanged(LLDrawable *drawable, bool &compiled, bool &
     old_volumep = getVolume();
     old_lod = old_volumep->getDetail();
     old_num_faces = old_volumep->getNumFaces();
-    old_volumep = NULL;
+    old_volumep = nullptr;
 
     {
         const LLVolumeParams &volume_params = getVolume()->getParams();
@@ -2320,7 +2245,7 @@ bool LLVOVolume::lodOrSculptChanged(LLDrawable *drawable, bool &compiled, bool &
     new_volumep = getVolume();
     new_lod = new_volumep->getDetail();
     new_num_faces = new_volumep->getNumFaces();
-    new_volumep = NULL;
+    new_volumep = nullptr;
 
     if ((new_lod != old_lod) || mSculptChanged)
     {
@@ -2377,7 +2302,7 @@ bool LLVOVolume::updateGeometry(LLDrawable *drawable)
         mDrawable->clearState(LLDrawable::REBUILD_RIGGED);
     }
 
-    if (mVolumeImpl != NULL)
+    if (mVolumeImpl != nullptr)
     {
         bool res;
         {
@@ -2942,7 +2867,7 @@ void LLVOVolume::syncMediaData(S32 texture_index, const LLSD &media_data, bool m
 
     LL_DEBUGS("MediaOnAPrim") << "BEFORE: texture_index = " << texture_index
         << " hasMedia = " << te->hasMedia() << " : "
-        << ((NULL == te->getMediaData()) ? "NULL MEDIA DATA" : ll_pretty_print_sd(te->getMediaData()->asLLSD())) << LL_ENDL;
+        << ((nullptr == te->getMediaData()) ? "NULL MEDIA DATA" : ll_pretty_print_sd(te->getMediaData()->asLLSD())) << LL_ENDL;
 
     std::string previous_url;
     LLMediaEntry* mep = te->getMediaData();
@@ -2995,13 +2920,13 @@ void LLVOVolume::syncMediaData(S32 texture_index, const LLSD &media_data, bool m
 
     LL_DEBUGS("MediaOnAPrim") << "AFTER: texture_index = " << texture_index
         << " hasMedia = " << te->hasMedia() << " : "
-        << ((NULL == te->getMediaData()) ? "NULL MEDIA DATA" : ll_pretty_print_sd(te->getMediaData()->asLLSD())) << LL_ENDL;
+        << ((nullptr == te->getMediaData()) ? "NULL MEDIA DATA" : ll_pretty_print_sd(te->getMediaData()->asLLSD())) << LL_ENDL;
 }
 
 void LLVOVolume::mediaNavigateBounceBack(U8 texture_index)
 {
     // Find the media entry for this navigate
-    const LLMediaEntry* mep = NULL;
+    const LLMediaEntry* mep = nullptr;
     viewer_media_t impl = getMediaImpl(texture_index);
     LLTextureEntry *te = getTE(texture_index);
     if(te)
@@ -3049,7 +2974,7 @@ void LLVOVolume::mediaNavigateBounceBack(U8 texture_index)
 bool LLVOVolume::hasMediaPermission(const LLMediaEntry* media_entry, MediaPermType perm_type)
 {
     // NOTE: This logic ALMOST duplicates the logic in the server (in particular, in llmediaservice.cpp).
-    if (NULL == media_entry ) return false; // XXX should we assert here?
+    if (nullptr == media_entry ) return false; // XXX should we assert here?
 
     // The agent has permissions if:
     // - world permissions are on, or
@@ -3097,7 +3022,7 @@ void LLVOVolume::mediaNavigated(LLViewerMediaImpl *impl, LLPluginClassMedia* plu
     int face_index = getFaceIndexWithMediaImpl(impl, -1);
 
     // Find the media entry for this navigate
-    LLMediaEntry* mep = NULL;
+    LLMediaEntry* mep = nullptr;
     LLTextureEntry *te = getTE(face_index);
     if(te)
     {
@@ -3258,7 +3183,7 @@ void LLVOVolume::removeMediaImpl(S32 texture_index)
         mMediaImplList[texture_index]->removeObject(this) ;
     }
 
-    mMediaImplList[texture_index] = NULL ;
+    mMediaImplList[texture_index] = nullptr ;
     return ;
 }
 
@@ -3313,7 +3238,7 @@ viewer_media_t LLVOVolume::getMediaImpl(U8 face_id) const
     {
         return mMediaImplList[face_id];
     }
-    return NULL;
+    return nullptr;
 }
 
 F64 LLVOVolume::getTotalMediaInterest() const
@@ -3396,7 +3321,7 @@ void LLVOVolume::setLightTextureID(LLUUID id)
         }
         setParameterEntryInUse(LLNetworkData::PARAMS_LIGHT_IMAGE, false, true);
         parameterChanged(LLNetworkData::PARAMS_LIGHT_IMAGE, true);
-        mLightTexture = NULL;
+        mLightTexture = nullptr;
     }
 }
 
@@ -4036,7 +3961,7 @@ const LLMeshSkinInfo* LLVOVolume::getSkinInfo() const
     }
     else
     {
-        return NULL;
+        return nullptr;
     }
 }
 
@@ -4146,7 +4071,7 @@ void LLVOVolume::onReparent(LLViewerObject *old_parent, LLViewerObject *new_pare
             // Here an animated object is being made the child of some
             // other prim. Should remove the control av from the child.
             LLControlAvatar *av = mControlAvatar;
-            mControlAvatar = NULL;
+            mControlAvatar = nullptr;
             av->markForDeath();
         }
     }
@@ -4355,7 +4280,7 @@ U32 LLVOVolume::getRenderCost(texture_cost_t &textures) const
 
     // Get access to params we'll need at various points.
     // Skip if this is object doesn't have a volume (e.g. is an avatar).
-    if (getVolume() == NULL)
+    if (getVolume() == nullptr)
     {
         return 0;
     }
@@ -4513,7 +4438,7 @@ U32 LLVOVolume::getRenderCost(texture_cost_t &textures) const
                     // glow is a multiplier, don't add per-face
                     glow = 1;
                 }
-                if (face->mTextureMatrix != NULL)
+                if (face->mTextureMatrix != nullptr)
                 {
                     animtex = 1;
                 }
@@ -4775,7 +4700,7 @@ void LLVOVolume::parameterChanged(U16 param_type, LLNetworkData* data, bool in_u
     {
         U32 extended_mesh_flags = getExtendedMeshFlags();
         bool enabled =  (extended_mesh_flags & LLExtendedMeshParams::ANIMATED_MESH_ENABLED_FLAG);
-        bool was_enabled = (getControlAvatar() != NULL);
+        bool was_enabled = (getControlAvatar() != nullptr);
         if (enabled != was_enabled)
         {
             LL_DEBUGS("AnimatedObjects") << this
@@ -5005,6 +4930,7 @@ bool LLVOVolume::lineSegmentIntersect(const LLVector4a& start, const LLVector4a&
 
 {
     if (!mbCanSelect
+        || mDrawable.isNull()
         || mDrawable->isDead()
         || !gPipeline.hasRenderType(mDrawable->getRenderType()))
     {
@@ -5069,22 +4995,22 @@ bool LLVOVolume::lineSegmentIntersect(const LLVector4a& start, const LLVector4a&
         LLVector2 tc;
         LLVector4a tn;
 
-        if (intersection != NULL)
+        if (intersection != nullptr)
         {
             p = *intersection;
         }
 
-        if (tex_coord != NULL)
+        if (tex_coord != nullptr)
         {
             tc = *tex_coord;
         }
 
-        if (normal != NULL)
+        if (normal != nullptr)
         {
             n = *normal;
         }
 
-        if (tangent != NULL)
+        if (tangent != nullptr)
         {
             tn = *tangent;
         }
@@ -5125,11 +5051,15 @@ bool LLVOVolume::lineSegmentIntersect(const LLVector4a& start, const LLVector4a&
 
             if (face_hit >= 0 && mDrawable->getNumFaces() > face_hit)
             {
-                LLFace* face = mDrawable->getFace(face_hit);
+                LLFace* hit_face = mDrawable->getFace(face_hit);
+                if (!hit_face)
+                {
+                    continue;
+                }
 
                 bool ignore_alpha = false;
 
-                const LLTextureEntry* te = face->getTextureEntry();
+                const LLTextureEntry* te = hit_face->getTextureEntry();
                 if (te)
                 {
                     LLMaterial* mat = te->getMaterialParams();
@@ -5146,18 +5076,17 @@ bool LLVOVolume::lineSegmentIntersect(const LLVector4a& start, const LLVector4a&
                     }
                 }
 
-                bool no_texture = !face->getTexture() || !face->getTexture()->hasGLTexture();
-                bool mask       = no_texture ? false : face->getTexture()->getMask(face->surfaceToTexture(tc, p, n));
-                if (face &&
-                    (ignore_alpha || pick_transparent || no_texture || mask))
+                bool no_texture = !hit_face->getTexture() || !hit_face->getTexture()->hasGLTexture();
+                bool mask       = no_texture ? false : hit_face->getTexture()->getMask(hit_face->surfaceToTexture(tc, p, n));
+                if (ignore_alpha || pick_transparent || no_texture || mask)
                 {
                     local_end = p;
-                    if (face_hitp != NULL)
+                    if (face_hitp != nullptr)
                     {
                         *face_hitp = face_hit;
                     }
 
-                    if (intersection != NULL)
+                    if (intersection != nullptr)
                     {
                         if (transform)
                         {
@@ -5171,7 +5100,7 @@ bool LLVOVolume::lineSegmentIntersect(const LLVector4a& start, const LLVector4a&
                         }
                     }
 
-                    if (normal != NULL)
+                    if (normal != nullptr)
                     {
                         if (transform)
                         {
@@ -5185,7 +5114,7 @@ bool LLVOVolume::lineSegmentIntersect(const LLVector4a& start, const LLVector4a&
                         (*normal).normalize3fast();
                     }
 
-                    if (tangent != NULL)
+                    if (tangent != nullptr)
                     {
                         if (transform)
                         {
@@ -5207,7 +5136,7 @@ bool LLVOVolume::lineSegmentIntersect(const LLVector4a& start, const LLVector4a&
                         (*tangent).normalize3fast();
                     }
 
-                    if (tex_coord != NULL)
+                    if (tex_coord != nullptr)
                     {
                         *tex_coord = tc;
                     }
@@ -5238,7 +5167,7 @@ void LLVOVolume::clearRiggedVolume()
 {
     if (mRiggedVolume.notNull())
     {
-        mRiggedVolume = NULL;
+        mRiggedVolume = nullptr;
         updateRelativeXform();
     }
 }
@@ -5289,6 +5218,11 @@ void LLRiggedVolume::update(
     bool rebuild_face_octrees)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_VOLUME;
+    if (!volume || !skin)
+    {
+        return;
+    }
+
     bool copy = false;
     if (volume->getNumVolumeFaces() != getNumVolumeFaces())
     {
@@ -5336,6 +5270,9 @@ void LLRiggedVolume::update(
     S32 rigged_vert_count = 0;
     S32 rigged_face_count = 0;
     LLVector4a box_min, box_max;
+    box_min.clear();
+    box_max.clear();
+    bool box_initialized = false;
     S32 face_begin;
     S32 face_end;
     if (face_index == DO_NOT_UPDATE_FACES)
@@ -5350,7 +5287,7 @@ void LLRiggedVolume::update(
     }
     else
     {
-        face_begin = face_index;
+        face_begin = llclamp(face_index, 0, volume->getNumVolumeFaces());
         face_end = llmin(face_begin + 1, volume->getNumVolumeFaces());
     }
     for (S32 i = face_begin; i < face_end; ++i)
@@ -5367,7 +5304,7 @@ void LLRiggedVolume::update(
 
             LLVector4a* pos = dst_face.mPositions;
 
-            if (pos && dst_face.mExtents)
+            if (pos && dst_face.mExtents && dst_face.mNumVertices > 0)
             {
                 U32 max_joints = LLSkinningUtil::getMaxJointCount();
                 rigged_vert_count += dst_face.mNumVertices;
@@ -5414,18 +5351,13 @@ void LLRiggedVolume::update(
                     }
                 }
 
-                //update bounding box
+                // update bounding box
                 // VFExtents change
                 LLVector4a& min = dst_face.mExtents[0];
                 LLVector4a& max = dst_face.mExtents[1];
 
                 min = pos[0];
-                max = pos[1];
-                if (i==0)
-                {
-                    box_min = min;
-                    box_max = max;
-                }
+                max = pos[0];
 
                 for (S32 j = 1; j < dst_face.mNumVertices; ++j)
                 {
@@ -5433,11 +5365,23 @@ void LLRiggedVolume::update(
                     max.setMax(max, pos[j]);
                 }
 
-                box_min.setMin(min,box_min);
-                box_max.setMax(max,box_max);
+                if (!box_initialized)
+                {
+                    box_min = min;
+                    box_max = max;
+                    box_initialized = true;
+                }
+                else
+                {
+                    box_min.setMin(min, box_min);
+                    box_max.setMax(max, box_max);
+                }
 
-                dst_face.mCenter->setAdd(dst_face.mExtents[0], dst_face.mExtents[1]);
-                dst_face.mCenter->mul(0.5f);
+                if (dst_face.mCenter)
+                {
+                    dst_face.mCenter->setAdd(dst_face.mExtents[0], dst_face.mExtents[1]);
+                    dst_face.mCenter->mul(0.5f);
+                }
 
             }
 
@@ -5523,22 +5467,16 @@ LLControlAVBridge::LLControlAVBridge(LLDrawable* drawablep, LLViewerRegion* regi
 
 bool can_batch_texture(LLFace* facep)
 {
-    if (facep->getTextureEntry()->getBumpmap())
-    { //bump maps aren't worked into texture batching yet
+    const LLTextureEntry* te = facep->getTextureEntry();
+    if (te && te->getBumpmap())
+    { // bump maps aren't worked into texture batching yet
         return false;
     }
 
-    // <FS:Beq> fix batching when materials disabled and alpha none/masked.
-    // if (facep->getTextureEntry()->getMaterialParams().notNull())
-    // { //materials don't work with texture batching yet
-    //  return false;
-    // }
-    const auto te = facep->getTextureEntry();
-    if ( LLPipeline::sRenderDeferred && te )
+    if (LLPipeline::sRenderDeferred && te)
     {
         auto mat = te->getMaterialParams();
-        // if(mat.notNull() && (mat->getNormalID() != LLUUID::null || mat->getSpecularID() != LLUUID::null || (te->getAlpha() >0.f && te->getAlpha() < 1.f ) ) )
-        if( mat.notNull() && ( !mat->isEmpty() || ( (te->getAlpha() >0.f &&  te->getAlpha() < 1.f ) && mat->getDiffuseAlphaMode() != LLMaterial::DIFFUSE_ALPHA_MODE_BLEND) ) )
+        if (mat.notNull() && (!mat->isEmpty() || ((te->getAlpha() > 0.f && te->getAlpha() < 1.f) && mat->getDiffuseAlphaMode() != LLMaterial::DIFFUSE_ALPHA_MODE_BLEND)))
         {
             // we have a materials block but we cannot batch materials.
             // however, materials blocks can and do exist due to alpha masking and those are batchable,
@@ -5547,19 +5485,18 @@ bool can_batch_texture(LLFace* facep)
             return false;
         }
     }
-    // </FS:Beq>
 
     if (facep->getTexture() && facep->getTexture()->getPrimaryFormat() == GL_ALPHA)
-    { //can't batch invisiprims
+    { // can't batch invisiprims
         return false;
     }
 
     if (facep->isState(LLFace::TEXTURE_ANIM) && facep->getVirtualSize() > MIN_TEX_ANIM_SIZE)
-    { //texture animation breaks batches
+    { // texture animation breaks batches
         return false;
     }
 
-    if (facep->getTextureEntry()->getGLTFRenderMaterial() != nullptr)
+    if (te && te->getGLTFRenderMaterial() != nullptr)
     { // PBR materials break indexed texture batching
         return false;
     }
@@ -5569,14 +5506,14 @@ bool can_batch_texture(LLFace* facep)
 
 const static U32 MAX_FACE_COUNT = 4096U;
 int32_t LLVolumeGeometryManager::sInstanceCount = 0;
-LLFace** LLVolumeGeometryManager::sFullbrightFaces[2] = { NULL };
-LLFace** LLVolumeGeometryManager::sBumpFaces[2] = { NULL };
-LLFace** LLVolumeGeometryManager::sSimpleFaces[2] = { NULL };
-LLFace** LLVolumeGeometryManager::sNormFaces[2] = { NULL };
-LLFace** LLVolumeGeometryManager::sSpecFaces[2] = { NULL };
-LLFace** LLVolumeGeometryManager::sNormSpecFaces[2] = { NULL };
-LLFace** LLVolumeGeometryManager::sPbrFaces[2] = { NULL };
-LLFace** LLVolumeGeometryManager::sAlphaFaces[2] = { NULL };
+LLFace** LLVolumeGeometryManager::sFullbrightFaces[2] = { nullptr };
+LLFace** LLVolumeGeometryManager::sBumpFaces[2] = { nullptr };
+LLFace** LLVolumeGeometryManager::sSimpleFaces[2] = { nullptr };
+LLFace** LLVolumeGeometryManager::sNormFaces[2] = { nullptr };
+LLFace** LLVolumeGeometryManager::sSpecFaces[2] = { nullptr };
+LLFace** LLVolumeGeometryManager::sNormSpecFaces[2] = { nullptr };
+LLFace** LLVolumeGeometryManager::sPbrFaces[2] = { nullptr };
+LLFace** LLVolumeGeometryManager::sAlphaFaces[2] = { nullptr };
 
 LLVolumeGeometryManager::LLVolumeGeometryManager()
     : LLGeometryManager()
@@ -5630,66 +5567,320 @@ void LLVolumeGeometryManager::freeFaces()
         ll_aligned_free<64>(sPbrFaces[i]);
         ll_aligned_free<64>(sAlphaFaces[i]);
 
-        sFullbrightFaces[i] = NULL;
-        sBumpFaces[i] = NULL;
-        sSimpleFaces[i] = NULL;
-        sNormFaces[i] = NULL;
-        sSpecFaces[i] = NULL;
-        sNormSpecFaces[i] = NULL;
-        sPbrFaces[i] = NULL;
-        sAlphaFaces[i] = NULL;
+        sFullbrightFaces[i] = nullptr;
+        sBumpFaces[i] = nullptr;
+        sSimpleFaces[i] = nullptr;
+        sNormFaces[i] = nullptr;
+        sSpecFaces[i] = nullptr;
+        sNormSpecFaces[i] = nullptr;
+        sPbrFaces[i] = nullptr;
+        sAlphaFaces[i] = nullptr;
     }
 }
+
+namespace
+{
+
+bool isFaceHiddenBySelection(const LLViewerObject* obj)
+{
+    if (!obj || !obj->isSelected() || !LLSelectMgr::getInstance()->mHideSelectedObjects)
+    {
+        return false;
+    }
+
+    if (!RlvActions::isRlvEnabled())
+    {
+        return true;
+    }
+
+    const bool hud_allowed = !obj->isHUDAttachment() || !gRlvAttachmentLocks.isLockedAttachment(obj->getRootEdit());
+    return hud_allowed && RlvActions::canEdit(obj);
+}
+
+bool isFaceFullbright(const LLFace* facep, const LLTextureEntry* te, U32 type)
+{
+    return (type == LLRenderPass::PASS_FULLBRIGHT) ||
+           (type == LLRenderPass::PASS_INVISIBLE) ||
+           (type == LLRenderPass::PASS_FULLBRIGHT_ALPHA_MASK) ||
+           (type == LLRenderPass::PASS_ALPHA && facep->isState(LLFace::FULLBRIGHT)) ||
+           (te && te->getFullbright());
+}
+
+const LLMatrix4* resolveFaceModelMatrix(LLDrawable* drawable, bool rigged)
+{
+    if (rigged)
+    {
+        // rigged meshes ignore their model matrix
+        return nullptr;
+    }
+    if (drawable->isState(LLDrawable::ANIMATED_CHILD))
+    {
+        return &drawable->getWorldMatrix();
+    }
+    if (drawable->isActive())
+    {
+        return &drawable->getRenderMatrix();
+    }
+    return &(drawable->getRegion()->mRenderMatrix);
+}
+
+struct FaceMaterialState
+{
+    LLFetchedGLTFMaterial* mGLTFMat = nullptr;
+    LLMaterial* mMat = nullptr;
+    LLUUID mMatID;
+    LLViewerTexture* mTex = nullptr;
+    U32 mShaderMask = 0xFFFFFFFF;
+};
+
+void resolveFaceMaterialState(const LLFace* facep, U32 type, const LLTextureEntry* te, FaceMaterialState& out)
+{
+    out.mTex = facep->getTexture();
+    out.mShaderMask = 0xFFFFFFFF; // no shader
+
+    if (!te)
+    {
+        return;
+    }
+
+    LLGLTFMaterial* raw_gltf = te->getGLTFRenderMaterial();
+    out.mGLTFMat = static_cast<LLFetchedGLTFMaterial*>(raw_gltf);
+    llassert(out.mGLTFMat == nullptr || dynamic_cast<LLFetchedGLTFMaterial*>(raw_gltf) != nullptr);
+
+    if (out.mGLTFMat != nullptr)
+    {
+        out.mMatID = out.mGLTFMat->getHash(); // TODO: cache this hash
+        if (!facep->hasMedia() || (out.mTex && out.mTex->getType() != LLViewerTexture::MEDIA_TEXTURE))
+        { // no media texture, face texture will be unused
+            out.mTex = nullptr;
+        }
+    }
+    else
+    {
+        out.mMat = te->getMaterialParams().get();
+        if (out.mMat)
+        {
+            out.mMatID = out.mMat->getHash();
+        }
+    }
+
+    if (out.mMat && out.mMat->isEmpty() && out.mMat->getDiffuseAlphaMode() == LLMaterial::DIFFUSE_ALPHA_MODE_BLEND)
+    {
+        out.mMat = nullptr;
+    }
+
+    if (out.mMat)
+    {
+        const bool is_alpha = (facep->getPoolType() == LLDrawPool::POOL_ALPHA) || (te->getColor().mV[3] < 0.999f);
+        const U32 alpha_mode = (type == LLRenderPass::PASS_ALPHA)
+            ? LLMaterial::DIFFUSE_ALPHA_MODE_BLEND
+            : LLMaterial::DIFFUSE_ALPHA_MODE_DEFAULT;
+        out.mShaderMask = out.mMat->getShaderMask(alpha_mode, is_alpha);
+    }
+}
+
+bool isTextureIndexBatchable(const LLDrawInfo* info, U8 index, const FaceMaterialState& mat_state)
+{
+    if (index >= FACE_DO_NOT_BATCH_TEXTURES)
+    {
+        return false;
+    }
+    if (mat_state.mMat || mat_state.mGLTFMat || info->mMaterial || info->mGLTFMaterial)
+    { // can't batch textures when materials are present (yet)
+        return false;
+    }
+    if (index >= info->mTextureList.size())
+    { // texture list can be expanded to fit this texture index
+        return true;
+    }
+    return info->mTextureList[index].isNull() || info->mTextureList[index] == mat_state.mTex;
+}
+
+bool canMergeIntoDrawInfo(
+    LLDrawInfo* info,
+    LLFace* facep,
+    U8 index,
+    const FaceMaterialState& mat_state,
+    bool fullbright,
+    U8 bump,
+    U8 shiny,
+    const std::shared_ptr<const LLMatrix4>& tex_mat,
+    const LLMatrix4* model_mat)
+{
+    if (!info)
+    {
+        return false;
+    }
+
+    const bool batchable = isTextureIndexBatchable(info, index, mat_state);
+    if (info->mVertexBuffer != facep->getVertexBuffer() ||
+        info->mEnd != facep->getGeomIndex() - 1 ||
+        !(LLPipeline::sTextureBindTest || info->mTexture == mat_state.mTex || batchable))
+    {
+        return false;
+    }
+
+#if LL_DARWIN
+    if (info->mEnd - info->mStart + facep->getGeomCount() > static_cast<U32>(gGLManager.mGLMaxVertexRange) ||
+        info->mCount + facep->getIndicesCount() > static_cast<U32>(gGLManager.mGLMaxIndexRange))
+    {
+        return false;
+    }
+#endif
+
+    return info->mMaterialID == mat_state.mMatID &&
+           info->mFullbright == fullbright &&
+           info->mBump == bump &&
+           (!mat_state.mMat || (info->mShiny == shiny)) && // need to break batches when a material is shared, but legacy settings are different
+           info->mTextureMatrix == tex_mat &&
+           info->mModelMatrix == model_mat &&
+           info->mShaderMask == mat_state.mShaderMask &&
+           info->mAvatar == facep->mAvatar &&
+           info->getSkinHash() == facep->getSkinHash();
+}
+
+void mergeFaceIntoDrawInfo(LLDrawInfo* info, const LLFace* facep, U8 index, const FaceMaterialState& mat_state)
+{
+    info->mCount += facep->getIndicesCount();
+    info->mEnd += facep->getGeomCount();
+
+    if (index < FACE_DO_NOT_BATCH_TEXTURES)
+    {
+        if (index >= info->mTextureList.size())
+        {
+            info->mTextureList.resize(index + 1);
+            info->mTextureList[index] = mat_state.mTex;
+        }
+        else if (info->mTextureList[index].isNull() &&
+                 !mat_state.mMat && !mat_state.mGLTFMat &&
+                 !info->mMaterial && !info->mGLTFMaterial)
+        {
+            info->mTextureList[index] = mat_state.mTex;
+        }
+    }
+    info->validate();
+}
+
+void validateRegisteredDrawInfo(const LLDrawInfo* info, U32 type)
+{
+    llassert(info->mGLTFMaterial == nullptr || (info->mVertexBuffer->getTypeMask() & LLVertexBuffer::MAP_TANGENT) != 0);
+    llassert(type != LLPipeline::RENDER_TYPE_PASS_GLTF_PBR || info->mGLTFMaterial != nullptr);
+    llassert(type != LLPipeline::RENDER_TYPE_PASS_GLTF_PBR_RIGGED || info->mGLTFMaterial != nullptr);
+    llassert(type != LLPipeline::RENDER_TYPE_PASS_GLTF_PBR_ALPHA_MASK || info->mGLTFMaterial != nullptr);
+    llassert(type != LLPipeline::RENDER_TYPE_PASS_GLTF_PBR_ALPHA_MASK_RIGGED || info->mGLTFMaterial != nullptr);
+
+    llassert(type != LLRenderPass::PASS_BUMP || (info->mVertexBuffer->getTypeMask() & LLVertexBuffer::MAP_TANGENT) != 0);
+    llassert(type != LLRenderPass::PASS_NORMSPEC || info->mNormalMap.notNull());
+    llassert(type != LLRenderPass::PASS_SPECMAP || (info->mVertexBuffer->getTypeMask() & LLVertexBuffer::MAP_TEXCOORD2) != 0);
+}
+
+LLDrawInfo* createDrawInfoForFace(
+    LLSpatialGroup::drawmap_elem_t& draw_vec,
+    LLFace* facep,
+    U32 type,
+    U8 index,
+    const FaceMaterialState& mat_state,
+    bool fullbright,
+    U8 bump,
+    U8 shiny,
+    std::shared_ptr<const LLMatrix4>&& tex_mat,
+    const LLMatrix4* model_mat)
+{
+    const U16 start = facep->getGeomIndex();
+    const U16 end = static_cast<U16>(start + facep->getGeomCount() - 1);
+    const U32 offset = static_cast<U32>(facep->getIndicesStart());
+    const U32 count = facep->getIndicesCount();
+    LLPointer<LLDrawInfo> draw_info = new LLDrawInfo(
+        start, end, count, offset, mat_state.mTex,
+        facep->getVertexBuffer(), fullbright, bump);
+
+    draw_vec.push_back(draw_info);
+    draw_info->mTextureMatrix = std::move(tex_mat);
+    draw_info->mModelMatrix = model_mat;
+
+    draw_info->mBump = bump;
+    draw_info->mShiny = shiny;
+
+    static const float alpha[4] =
+    {
+        0.00f,
+        0.25f,
+        0.5f,
+        0.75f
+    };
+    const float spec = alpha[shiny & TEM_SHINY_MASK];
+    draw_info->mSpecColor = LLVector4(spec, spec, spec, spec);
+    draw_info->mEnvIntensity = spec;
+    draw_info->mSpecularMap = nullptr;
+    draw_info->mMaterial = mat_state.mMat;
+    draw_info->mGLTFMaterial = mat_state.mGLTFMat;
+    draw_info->mShaderMask = mat_state.mShaderMask;
+    draw_info->mAvatar = facep->mAvatar;
+    draw_info->mSkinInfo = facep->mSkinInfo;
+
+    if (mat_state.mGLTFMat)
+    {
+        // just remember the material ID, render pools will reference the GLTF material
+        draw_info->mMaterialID = mat_state.mMatID;
+    }
+    else if (mat_state.mMat)
+    {
+        draw_info->mMaterialID = mat_state.mMatID;
+
+        // We have a material. Update our draw info accordingly.
+        if (!mat_state.mMat->getSpecularID().isNull())
+        {
+            LLVector4 specColor;
+            specColor.mV[0] = mat_state.mMat->getSpecularLightColor().mV[0] * (1.f / 255.f);
+            specColor.mV[1] = mat_state.mMat->getSpecularLightColor().mV[1] * (1.f / 255.f);
+            specColor.mV[2] = mat_state.mMat->getSpecularLightColor().mV[2] * (1.f / 255.f);
+            specColor.mV[3] = mat_state.mMat->getSpecularLightExponent() * (1.f / 255.f);
+            draw_info->mSpecColor = specColor;
+            draw_info->mEnvIntensity = mat_state.mMat->getEnvironmentIntensity() * (1.f / 255.f);
+            draw_info->mSpecularMap = facep->getViewerObject()->getTESpecularMap(facep->getTEOffset());
+        }
+
+        draw_info->mAlphaMaskCutoff = mat_state.mMat->getAlphaMaskCutoff() * (1.f / 255.f);
+        draw_info->mDiffuseAlphaMode = mat_state.mMat->getDiffuseAlphaMode();
+        draw_info->mNormalMap = facep->getViewerObject()->getTENormalMap(facep->getTEOffset());
+    }
+    else
+    {
+        draw_info->mAlphaMaskCutoff = (type == LLRenderPass::PASS_GRASS) ? 0.5f : 0.33f;
+    }
+
+    // always populate the draw_info ptr for alpha sorting
+    facep->setDrawInfo(draw_info);
+
+    if (index < FACE_DO_NOT_BATCH_TEXTURES)
+    { // initialize texture list for texture batching
+        draw_info->mTextureList.resize(index + 1);
+        draw_info->mTextureList[index] = mat_state.mTex;
+    }
+    draw_info->validate();
+    return draw_info.get();
+}
+
+} // anonymous namespace
 
 void LLVolumeGeometryManager::registerFace(LLSpatialGroup* group, LLFace* facep, U32 type)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_VOLUME;
-    // <FS:Ansariel> Can't do anything about it anyway - stop spamming the log
-    //if (   type == LLRenderPass::PASS_ALPHA
-    //  && facep->getTextureEntry()->getMaterialParams().notNull()
-    //  && !facep->getVertexBuffer()->hasDataType(LLVertexBuffer::TYPE_TANGENT)
-    //  && LLViewerShaderMgr::instance()->getShaderLevel(LLViewerShaderMgr::SHADER_OBJECT) > 1)
-    //{
-    //  LL_WARNS_ONCE("RenderMaterials") << "Oh no! No binormals for this alpha blended face!" << LL_ENDL;
-    //}
-    // </FS:Ansariel>
 
-//  bool selected = facep->getViewerObject()->isSelected();
-//
-//  if (selected && LLSelectMgr::getInstance()->mHideSelectedObjects)
-// [RLVa:KB] - Checked: 2010-11-29 (RLVa-1.3.0c) | Modified: RLVa-1.3.0c
-    const LLViewerObject* pObj = facep->getViewerObject();
-    if ( (pObj->isSelected() && LLSelectMgr::getInstance()->mHideSelectedObjects) &&
-         ( (!RlvActions::isRlvEnabled()) ||
-           ( ((!pObj->isHUDAttachment()) || (!gRlvAttachmentLocks.isLockedAttachment(pObj->getRootEdit()))) &&
-             (RlvActions::canEdit(pObj)) ) ) )
-// [/RVLa:KB]
+    if (isFaceHiddenBySelection(facep->getViewerObject()))
     {
         return;
     }
 
     LL_LABEL_VERTEX_BUFFER(facep->getVertexBuffer(), LLRenderPass::lookupPassName(type));
 
-    U32 passType = type;
+    const bool rigged = facep->isState(LLFace::RIGGED);
+    // if this face is rigged, put it in "type + 1" (see LLRenderPass PASS_foo enum)
+    const U32 passType = rigged ? (type + 1) : type;
 
-    bool rigged = facep->isState(LLFace::RIGGED);
-
-    if (rigged)
-    {
-        // hacky, should probably clean up -- if this face is rigged, put it in "type + 1"
-        // See LLRenderPass PASS_foo enum
-        passType += 1;
-    }
-    //add face to drawmap
     LLSpatialGroup::drawmap_elem_t& draw_vec = group->mDrawMap[passType];
-
-    S32 idx = static_cast<S32>(draw_vec.size()) - 1;
-
-    bool fullbright = (type == LLRenderPass::PASS_FULLBRIGHT) ||
-        (type == LLRenderPass::PASS_INVISIBLE) ||
-        (type == LLRenderPass::PASS_FULLBRIGHT_ALPHA_MASK) ||
-        (type == LLRenderPass::PASS_ALPHA && facep->isState(LLFace::FULLBRIGHT)) ||
-        (facep->getTextureEntry()->getFullbright());
+    const LLTextureEntry* te = facep->getTextureEntry();
+    const bool fullbright = isFaceFullbright(facep, te, type);
 
     if (!fullbright &&
         type != LLRenderPass::PASS_GLOW &&
@@ -5700,251 +5891,39 @@ void LLVolumeGeometryManager::registerFace(LLSpatialGroup* group, LLFace* facep,
         return;
     }
 
-    // <FS:Beq> Transfer shared matrix ownership to the draw batch.
-    // const LLMatrix4* tex_mat = NULL;
+    LLDrawable* drawable = facep->getDrawable();
+    if (!drawable)
+    {
+        return;
+    }
+
     std::shared_ptr<const LLMatrix4> tex_mat;
-    // </FS:Beq>
     if (facep->isState(LLFace::TEXTURE_ANIM) && facep->getVirtualSize() > MIN_TEX_ANIM_SIZE)
     {
         tex_mat = facep->mTextureMatrix;
     }
 
-    const LLMatrix4* model_mat = NULL;
+    const LLMatrix4* model_mat = resolveFaceModelMatrix(drawable, rigged);
+    const U8 bump = (te && (type == LLRenderPass::PASS_BUMP || type == LLRenderPass::PASS_POST_BUMP)) ? te->getBumpmap() : 0;
+    const U8 shiny = te ? te->getShiny() : 0;
+    const U8 index = facep->getTextureIndex();
 
-    LLDrawable* drawable = facep->getDrawable();
-    if(!drawable)
-    {
-        return;
-    }
+    FaceMaterialState mat_state;
+    resolveFaceMaterialState(facep, type, te, mat_state);
 
-    if (rigged)
+    LLDrawInfo* info = draw_vec.empty() ? nullptr : draw_vec.back().get();
+    if (canMergeIntoDrawInfo(info, facep, index, mat_state, fullbright, bump, shiny, tex_mat, model_mat))
     {
-        // rigged meshes ignore their model matrix
-        model_mat = nullptr;
-    }
-    else if (drawable->isState(LLDrawable::ANIMATED_CHILD))
-    {
-        model_mat = &drawable->getWorldMatrix();
-    }
-    else if (drawable->isActive())
-    {
-        model_mat = &drawable->getRenderMatrix();
+        mergeFaceIntoDrawInfo(info, facep, index, mat_state);
     }
     else
     {
-        model_mat = &(drawable->getRegion()->mRenderMatrix);
+        info = createDrawInfoForFace(
+            draw_vec, facep, type, index, mat_state,
+            fullbright, bump, shiny, std::move(tex_mat), model_mat);
     }
 
-    //drawable->getVObj()->setDebugText(llformat("%d", drawable->isState(LLDrawable::ANIMATED_CHILD)));
-
-    const LLTextureEntry* te = facep->getTextureEntry();
-    U8 bump = (type == LLRenderPass::PASS_BUMP || type == LLRenderPass::PASS_POST_BUMP) ? te->getBumpmap() : 0;
-    U8 shiny = te->getShiny();
-
-    LLViewerTexture* tex = facep->getTexture();
-
-    U8 index = facep->getTextureIndex();
-
-    LLMaterial* mat = nullptr;
-
-    LLUUID mat_id;
-
-    auto* gltf_mat = (LLFetchedGLTFMaterial*)te->getGLTFRenderMaterial();
-    llassert(gltf_mat == nullptr || dynamic_cast<LLFetchedGLTFMaterial*>(te->getGLTFRenderMaterial()) != nullptr);
-
-    if (gltf_mat != nullptr)
-    {
-        mat_id = gltf_mat->getHash(); // TODO: cache this hash
-        if (!facep->hasMedia() || (tex && tex->getType() != LLViewerTexture::MEDIA_TEXTURE))
-        { // no media texture, face texture will be unused
-            tex = nullptr;
-        }
-    }
-    else
-    {
-        mat = te->getMaterialParams().get();
-        if (mat)
-        {
-            mat_id = te->getMaterialParams()->getHash();
-        }
-    }
-
-    bool batchable = false;
-
-    U32 shader_mask = 0xFFFFFFFF; //no shader
-
-    if(mat && mat->isEmpty() && mat->getDiffuseAlphaMode() == LLMaterial::DIFFUSE_ALPHA_MODE_BLEND)
-    {
-        mat = nullptr;
-    }
-
-    if (mat)
-    {
-        bool is_alpha = (facep->getPoolType() == LLDrawPool::POOL_ALPHA) || (te->getColor().mV[3] < 0.999f);
-        if (type == LLRenderPass::PASS_ALPHA)
-        {
-            shader_mask = mat->getShaderMask(LLMaterial::DIFFUSE_ALPHA_MODE_BLEND, is_alpha);
-        }
-        else
-        {
-            shader_mask = mat->getShaderMask(LLMaterial::DIFFUSE_ALPHA_MODE_DEFAULT, is_alpha);
-        }
-    }
-
-    if (index < FACE_DO_NOT_BATCH_TEXTURES && idx >= 0)
-    {
-        if (mat || gltf_mat || draw_vec[idx]->mMaterial)
-        { //can't batch textures when materials are present (yet)
-            batchable = false;
-        }
-        else if (index < draw_vec[idx]->mTextureList.size())
-        {
-            if (draw_vec[idx]->mTextureList[index].isNull())
-            {
-                batchable = true;
-                draw_vec[idx]->mTextureList[index] = tex;
-            }
-            else if (draw_vec[idx]->mTextureList[index] == tex)
-            { //this face's texture index can be used with this batch
-                batchable = true;
-            }
-        }
-        else
-        { //texture list can be expanded to fit this texture index
-            batchable = true;
-        }
-    }
-
-    LLDrawInfo* info = idx >= 0 ? draw_vec[idx] : nullptr;
-
-    if (info &&
-        info->mVertexBuffer == facep->getVertexBuffer() &&
-        info->mEnd == facep->getGeomIndex()-1 &&
-        (LLPipeline::sTextureBindTest || draw_vec[idx]->mTexture == tex || batchable) &&
-#if LL_DARWIN
-        info->mEnd - draw_vec[idx]->mStart + facep->getGeomCount() <= (U32) gGLManager.mGLMaxVertexRange &&
-        info->mCount + facep->getIndicesCount() <= (U32) gGLManager.mGLMaxIndexRange &&
-#endif
-        info->mMaterialID == mat_id &&
-        info->mFullbright == fullbright &&
-        info->mBump == bump &&
-        (!mat || (info->mShiny == shiny)) && // need to break batches when a material is shared, but legacy settings are different
-        info->mTextureMatrix == tex_mat &&
-        info->mModelMatrix == model_mat &&
-        info->mShaderMask == shader_mask &&
-        info->mAvatar == facep->mAvatar &&
-        info->getSkinHash() == facep->getSkinHash())
-    {
-        info->mCount += facep->getIndicesCount();
-        info->mEnd += facep->getGeomCount();
-
-        if (index < FACE_DO_NOT_BATCH_TEXTURES && index >= info->mTextureList.size())
-        {
-            info->mTextureList.resize(index+1);
-            info->mTextureList[index] = tex;
-        }
-        info->validate();
-    }
-    else
-    {
-        U32 start = facep->getGeomIndex();
-        U32 end = start + facep->getGeomCount()-1;
-        U32 offset = facep->getIndicesStart();
-        U32 count = facep->getIndicesCount();
-        LLPointer<LLDrawInfo> draw_info = new LLDrawInfo(start,end,count,offset, tex,
-            facep->getVertexBuffer(), fullbright, bump);
-
-        info = draw_info;
-
-        draw_vec.push_back(draw_info);
-        // <FS:Beq> Transfer the last use of this local owner without an extra reference-count pair.
-        // draw_info->mTextureMatrix = tex_mat;
-        draw_info->mTextureMatrix = std::move(tex_mat);
-        // </FS:Beq>
-        draw_info->mModelMatrix = model_mat;
-
-        draw_info->mBump  = bump;
-        draw_info->mShiny = shiny;
-
-        static const float alpha[4] =
-        {
-            0.00f,
-            0.25f,
-            0.5f,
-            0.75f
-        };
-        float spec = alpha[shiny & TEM_SHINY_MASK];
-        LLVector4 specColor(spec, spec, spec, spec);
-        draw_info->mSpecColor = specColor;
-        draw_info->mEnvIntensity = spec;
-        draw_info->mSpecularMap = NULL;
-        draw_info->mMaterial = mat;
-        draw_info->mGLTFMaterial = gltf_mat;
-        draw_info->mShaderMask = shader_mask;
-        draw_info->mAvatar = facep->mAvatar;
-        draw_info->mSkinInfo = facep->mSkinInfo;
-
-        if (gltf_mat)
-        {
-            // just remember the material ID, render pools will reference the GLTF material
-            draw_info->mMaterialID = mat_id;
-        }
-        else if (mat)
-        {
-            draw_info->mMaterialID = mat_id;
-
-            // We have a material.  Update our draw info accordingly.
-
-            if (!mat->getSpecularID().isNull())
-            {
-                LLVector4 specColor;
-                specColor.mV[0] = mat->getSpecularLightColor().mV[0] * (1.f / 255.f);
-                specColor.mV[1] = mat->getSpecularLightColor().mV[1] * (1.f / 255.f);
-                specColor.mV[2] = mat->getSpecularLightColor().mV[2] * (1.f / 255.f);
-                specColor.mV[3] = mat->getSpecularLightExponent() * (1.f / 255.f);
-                draw_info->mSpecColor = specColor;
-                draw_info->mEnvIntensity = mat->getEnvironmentIntensity() * (1.f / 255.f);
-                draw_info->mSpecularMap = facep->getViewerObject()->getTESpecularMap(facep->getTEOffset());
-            }
-
-            draw_info->mAlphaMaskCutoff = mat->getAlphaMaskCutoff() * (1.f / 255.f);
-            draw_info->mDiffuseAlphaMode = mat->getDiffuseAlphaMode();
-            draw_info->mNormalMap = facep->getViewerObject()->getTENormalMap(facep->getTEOffset());
-        }
-        else
-        {
-            if (type == LLRenderPass::PASS_GRASS)
-            {
-                draw_info->mAlphaMaskCutoff = 0.5f;
-            }
-            else
-            {
-                draw_info->mAlphaMaskCutoff = 0.33f;
-            }
-        }
-
-        // if (type == LLRenderPass::PASS_ALPHA) // always populate the draw_info ptr
-        { //for alpha sorting
-            facep->setDrawInfo(draw_info);
-        }
-
-        if (index < FACE_DO_NOT_BATCH_TEXTURES)
-        { //initialize texture list for texture batching
-            draw_info->mTextureList.resize(index+1);
-            draw_info->mTextureList[index] = tex;
-        }
-        draw_info->validate();
-    }
-
-    llassert(info->mGLTFMaterial == nullptr || (info->mVertexBuffer->getTypeMask() & LLVertexBuffer::MAP_TANGENT) != 0);
-    llassert(type != LLPipeline::RENDER_TYPE_PASS_GLTF_PBR || info->mGLTFMaterial != nullptr);
-    llassert(type != LLPipeline::RENDER_TYPE_PASS_GLTF_PBR_RIGGED || info->mGLTFMaterial != nullptr);
-    llassert(type != LLPipeline::RENDER_TYPE_PASS_GLTF_PBR_ALPHA_MASK || info->mGLTFMaterial != nullptr);
-    llassert(type != LLPipeline::RENDER_TYPE_PASS_GLTF_PBR_ALPHA_MASK_RIGGED || info->mGLTFMaterial != nullptr);
-
-    llassert(type != LLRenderPass::PASS_BUMP || (info->mVertexBuffer->getTypeMask() & LLVertexBuffer::MAP_TANGENT) != 0);
-    llassert(type != LLRenderPass::PASS_NORMSPEC || info->mNormalMap.notNull());
-    llassert(type != LLRenderPass::PASS_SPECMAP || (info->mVertexBuffer->getTypeMask() & LLVertexBuffer::MAP_TEXCOORD2) != 0);
+    validateRegisteredDrawInfo(info, type);
 }
 
 void LLVolumeGeometryManager::getGeometry(LLSpatialGroup* group)
@@ -5973,6 +5952,565 @@ static inline void add_face(T*** list, U32* count, T* face)
         }
     }
 }
+
+namespace
+{
+
+struct FaceBuckets
+{
+    LLFace*** mFullbrightFaces = nullptr;
+    LLFace*** mBumpFaces = nullptr;
+    LLFace*** mSimpleFaces = nullptr;
+    LLFace*** mAlphaFaces = nullptr;
+    LLFace*** mNormFaces = nullptr;
+    LLFace*** mSpecFaces = nullptr;
+    LLFace*** mNormSpecFaces = nullptr;
+    LLFace*** mPbrFaces = nullptr;
+
+    U32 mFullbrightCount[2] = { 0, 0 };
+    U32 mBumpCount[2] = { 0, 0 };
+    U32 mSimpleCount[2] = { 0, 0 };
+    U32 mAlphaCount[2] = { 0, 0 };
+    U32 mNormCount[2] = { 0, 0 };
+    U32 mSpecCount[2] = { 0, 0 };
+    U32 mNormSpecCount[2] = { 0, 0 };
+    U32 mPbrCount[2] = { 0, 0 };
+
+    bool mEmissive = false;
+    bool mHasPbrAlpha = false;
+};
+
+bool isMeshReadyForRebuild(const LLVOVolume* vobj)
+{
+    if ((vobj->getVolume() && !vobj->getVolume()->isMeshAssetLoaded()) || !gMeshRepo.meshRezEnabled())
+    {
+        // Waiting for asset to fetch
+        return false;
+    }
+
+    if (!vobj->getSkinInfo() && !vobj->isSkinInfoUnavaliable())
+    {
+        // Waiting for skin info to fetch
+        return false;
+    }
+
+    return true;
+}
+
+bool isVolumeSkippedBySAP(const LLVOVolume* vobj)
+{
+    if (!enableVolumeSAPProtection())
+    {
+        return false;
+    }
+
+    static LLCachedControl<F32> volume_sa_thresh(gSavedSettings, "RenderVolumeSAThreshold");
+    static LLCachedControl<F32> sculpt_sa_thresh(gSavedSettings, "RenderSculptSAThreshold");
+    static LLCachedControl<F32> volume_sa_max_frame(gSavedSettings, "RenderVolumeSAFrameMax");
+    const F32 max_for_this_vol = vobj->isSculpted() ? sculpt_sa_thresh : volume_sa_thresh;
+
+    if (vobj->mVolumeSurfaceArea > max_for_this_vol)
+    {
+        LLPipeline::sVolumeSAFrame += vobj->mVolumeSurfaceArea;
+        if (LLPipeline::sVolumeSAFrame > volume_sa_max_frame)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+void resolveDrawableRigging(
+    LLVOVolume* vobj,
+    bool is_mesh,
+    LLVOAvatar*& out_avatar,
+    const LLMeshSkinInfo*& out_skin_info,
+    bool& out_rigged)
+{
+    out_avatar = nullptr;
+    out_skin_info = is_mesh ? vobj->getSkinInfo() : nullptr;
+
+    if (out_skin_info)
+    {
+        out_avatar = vobj->isAnimatedObject() ? vobj->getControlAvatar() : vobj->getAvatar();
+    }
+
+    if (out_avatar != nullptr)
+    {
+        out_avatar->addAttachmentOverridesForObject(vobj, nullptr, false);
+    }
+
+    // Standard rigged mesh attachments:
+    const bool is_animated = vobj->isAnimatedObject();
+    out_rigged = !is_animated && out_skin_info && vobj->isAttachment();
+    // Animated objects. Have to check for isRiggedMesh() to
+    // exclude static objects in animated object linksets.
+    if (!out_rigged && is_animated && vobj->isRiggedMesh())
+    {
+        if (LLControlAvatar* cav = vobj->getControlAvatar())
+        {
+            out_rigged = cav->mPlaying;
+        }
+    }
+}
+
+void updateDrawableTextureAnimFlags(const LLVOVolume* vobj, LLDrawable* drawablep)
+{
+    const S32 num_faces = drawablep->getNumFaces();
+    const bool anim_active = (vobj->mTextureAnimp != nullptr) && (vobj->mTexAnimMode != 0);
+    const S32 anim_face = anim_active ? vobj->mTextureAnimp->mFace : -2;
+    const S32 num_tes = static_cast<S32>(vobj->getNumTEs());
+
+    for (S32 i = 0; i < num_faces; ++i)
+    {
+        LLFace* facep = drawablep->getFace(i);
+        if (!facep)
+        {
+            continue;
+        }
+
+        const bool should_anim = anim_active && (i < num_tes) && (anim_face <= -1 || i == anim_face);
+        if (should_anim)
+        {
+            facep->setState(LLFace::TEXTURE_ANIM);
+        }
+        else if (facep->isState(LLFace::TEXTURE_ANIM))
+        {
+            facep->clearState(LLFace::TEXTURE_ANIM);
+        }
+    }
+}
+
+void bindFacePBRTextures(LLFace* facep, LLFetchedGLTFMaterial* gltf_mat)
+{
+    // tell texture streaming system to ignore blinn-phong textures
+    // except the special case of the diffuse map containing a
+    // media texture that will be reused for swapping on to the pbr face
+    if (!facep->hasMedia())
+    {
+        facep->setTexture(LLRender::DIFFUSE_MAP, nullptr);
+    }
+    facep->setTexture(LLRender::NORMAL_MAP, nullptr);
+    facep->setTexture(LLRender::SPECULAR_MAP, nullptr);
+
+    // let texture streaming system know about PBR textures
+    facep->setTexture(LLRender::BASECOLOR_MAP, gltf_mat->mBaseColorTexture);
+    facep->setTexture(LLRender::GLTF_NORMAL_MAP, gltf_mat->mNormalTexture);
+    facep->setTexture(LLRender::METALLIC_ROUGHNESS_MAP, gltf_mat->mMetallicRoughnessTexture);
+    facep->setTexture(LLRender::EMISSIVE_MAP, gltf_mat->mEmissiveTexture);
+}
+
+void updateFaceRiggedState(
+    LLFace* facep,
+    bool rigged,
+    const LLMeshSkinInfo* skin_info,
+    LLVOAvatar* avatar,
+    bool& any_rigged_face)
+{
+    if (rigged)
+    {
+        if (!facep->isState(LLFace::RIGGED))
+        { // completely reset vertex buffer
+            facep->clearVertexBuffer();
+        }
+
+        facep->setState(LLFace::RIGGED);
+        facep->mSkinInfo = skin_info;
+        facep->mAvatar = avatar;
+        any_rigged_face = true;
+    }
+    else if (facep->isState(LLFace::RIGGED))
+    {
+        // face is not rigged but used to be, remove from rigged face pool
+        if (LLDrawPoolAvatar* pool = static_cast<LLDrawPoolAvatar*>(facep->getPool()))
+        {
+            pool->removeFace(facep);
+        }
+        facep->clearState(LLFace::RIGGED);
+        facep->mAvatar = nullptr;
+        facep->mSkinInfo = nullptr;
+    }
+}
+
+void finalizeDrawableRiggedState(LLDrawable* drawablep, LLVOVolume* vobj, bool any_rigged_face)
+{
+    if (any_rigged_face)
+    {
+        if (!drawablep->isState(LLDrawable::RIGGED))
+        {
+            drawablep->setState(LLDrawable::RIGGED);
+            LLDrawable* root = drawablep->getRoot();
+            if (root != drawablep)
+            {
+                root->setState(LLDrawable::RIGGED_CHILD);
+            }
+
+            // first time this drawable is being marked as rigged,
+            // do another LoD update to use avatar bounding box
+            vobj->updateLOD();
+        }
+    }
+    else
+    {
+        drawablep->clearState(LLDrawable::RIGGED);
+        vobj->updateRiggedVolume(false);
+    }
+}
+
+void classifyAlphaFaceBucket(
+    LLFace* facep,
+    LLVOVolume* vobj,
+    LLDrawable* drawablep,
+    const LLTextureEntry* te,
+    const LLFetchedGLTFMaterial* gltf_mat,
+    FaceBuckets& buckets)
+{
+    if (facep->canRenderAsMask())
+    { // can be treated as alpha mask
+        add_face(buckets.mSimpleFaces, buckets.mSimpleCount, facep);
+        return;
+    }
+
+    static LLCachedControl<bool> render_reflection_object(gSavedSettings, "RenderReflectionProbeShowTransparent", false);
+    const bool is_pbr = (gltf_mat != nullptr);
+    const F32 alpha = is_pbr
+        ? gltf_mat->mBaseColor.mV[3]
+        : (te ? te->getColor().mV[3] : 1.f);
+
+    if (alpha > 0.f || (te && te->getGlow() > 0.f))
+    { // only treat as alpha in the pipeline if < 100% transparent
+        drawablep->setState(LLDrawable::HAS_ALPHA);
+        add_face(buckets.mAlphaFaces, buckets.mAlphaCount, facep);
+        if (is_pbr)
+        {
+            buckets.mHasPbrAlpha = true;
+        }
+    }
+    else if ((LLDrawPoolAlpha::sShowDebugAlpha && (render_reflection_object || !vobj->isReflectionProbe())) ||
+             (gPipeline.sRenderHighlight && !drawablep->getParent() &&
+              // only root objects are highlighted with red color in this case
+              drawablep->getVObj() && drawablep->getVObj()->flagScripted() &&
+              (LLPipeline::getRenderScriptedBeacons() ||
+               (LLPipeline::getRenderScriptedTouchBeacons() && drawablep->getVObj()->flagHandleTouch()))))
+    { // draw the transparent face for debugging purposes using a custom texture
+        add_face(buckets.mAlphaFaces, buckets.mAlphaCount, facep);
+        if (is_pbr)
+        {
+            buckets.mHasPbrAlpha = true;
+        }
+    }
+}
+
+void classifyOpaqueFaceBucket(
+    LLFace* facep,
+    LLDrawable* drawablep,
+    const LLTextureEntry* te,
+    FaceBuckets& buckets)
+{
+    if (drawablep->isState(LLDrawable::REBUILD_VOLUME))
+    {
+        facep->mLastUpdateTime = gFrameTimeSeconds;
+    }
+
+    if (!te)
+    { // no texture entry
+        facep->setState(LLFace::FULLBRIGHT);
+        add_face(buckets.mFullbrightFaces, buckets.mFullbrightCount, facep);
+        return;
+    }
+
+    LLGLTFMaterial* gltf_mat = te->getGLTFRenderMaterial();
+    if (gltf_mat != nullptr)
+    {
+        if (gltf_mat->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_BLEND &&
+            gltf_mat->mBaseColor.mV[3] == 0.0f &&
+            !LLDrawPoolAlpha::sShowDebugAlpha)
+        {
+            return;
+        }
+        add_face(buckets.mPbrFaces, buckets.mPbrCount, facep);
+        return;
+    }
+
+    if (LLMaterial* mat = te->getMaterialParams().get())
+    {
+        const bool has_normal_or_bump = mat->getNormalID().notNull() ||
+            (te->getBumpmap() && (te->getBumpmap() < 18));
+        const bool has_spec = mat->getSpecularID().notNull();
+
+        if (has_normal_or_bump && has_spec)
+        { // has normal and specular maps (needs texcoord1, texcoord2, and tangent)
+            add_face(buckets.mNormSpecFaces, buckets.mNormSpecCount, facep);
+        }
+        else if (has_normal_or_bump)
+        { // has normal map (needs texcoord1 and tangent)
+            add_face(buckets.mNormFaces, buckets.mNormCount, facep);
+        }
+        else if (has_spec)
+        { // has specular map but no normal map, needs texcoord2
+            add_face(buckets.mSpecFaces, buckets.mSpecCount, facep);
+        }
+        else
+        { // has neither specular map nor normal map, only needs texcoord0
+            add_face(buckets.mSimpleFaces, buckets.mSimpleCount, facep);
+        }
+        return;
+    }
+
+    if (te->getBumpmap())
+    { // needs normal + tangent
+        add_face(buckets.mBumpFaces, buckets.mBumpCount, facep);
+    }
+    else if (te->getShiny() || !te->getFullbright())
+    { // needs normal
+        add_face(buckets.mSimpleFaces, buckets.mSimpleCount, facep);
+    }
+    else
+    { // doesn't need normal
+        facep->setState(LLFace::FULLBRIGHT);
+        add_face(buckets.mFullbrightFaces, buckets.mFullbrightCount, facep);
+    }
+}
+
+void classifyFaceBucket(
+    LLFace* facep,
+    LLVOVolume* vobj,
+    LLDrawable* drawablep,
+    const LLTextureEntry* te,
+    LLFetchedGLTFMaterial* gltf_mat,
+    FaceBuckets& buckets)
+{
+    LLViewerTexture* tex = facep->getTexture();
+    const bool is_pbr = (gltf_mat != nullptr);
+
+    if (te && te->getGlow() > 0.f)
+    {
+        buckets.mEmissive = true;
+    }
+
+    const bool force_simple = (facep->getPixelArea() < FORCE_SIMPLE_RENDER_AREA);
+    U32 type = gPipeline.getPoolTypeFromTE(te, tex);
+    if (is_pbr && gltf_mat->mAlphaMode != LLGLTFMaterial::ALPHA_MODE_BLEND)
+    {
+        type = LLDrawPool::POOL_GLTF_PBR;
+    }
+    else if (type != LLDrawPool::POOL_ALPHA && force_simple)
+    {
+        type = LLDrawPool::POOL_SIMPLE;
+    }
+    facep->setPoolType(type);
+
+    if (vobj->isHUDAttachment() && !is_pbr)
+    {
+        facep->setState(LLFace::FULLBRIGHT);
+    }
+
+    if (type == LLDrawPool::POOL_ALPHA)
+    {
+        classifyAlphaFaceBucket(facep, vobj, drawablep, te, gltf_mat, buckets);
+    }
+    else
+    {
+        classifyOpaqueFaceBucket(facep, drawablep, te, buckets);
+    }
+}
+
+void prepareDrawableFaces(
+    LLDrawable* drawablep,
+    LLSpatialGroup* group,
+    FaceBuckets& buckets,
+    U32& cur_total,
+    U32 max_total)
+{
+    if (!drawablep || drawablep->isDead() || drawablep->isState(LLDrawable::FORCE_INVISIBLE))
+    {
+        return;
+    }
+
+    LLVOVolume* vobj = drawablep->getVOVolume();
+    if (!vobj || vobj->isDead() || vobj->mGLTFAsset)
+    {
+        return;
+    }
+
+    // HACK -- brute force this check every time a drawable gets rebuilt
+    const S32 num_tex = llmin(static_cast<S32>(vobj->getNumTEs()), drawablep->getNumFaces());
+    for (S32 i = 0; i < num_tex; ++i)
+    {
+        vobj->updateTEMaterialTextures(i);
+    }
+
+    // apply any pending material overrides
+    gGLTFMaterialList.applyQueuedOverrides(vobj);
+
+    const bool is_mesh = vobj->isMesh();
+    if (is_mesh && !isMeshReadyForRebuild(vobj))
+    {
+        return;
+    }
+
+    if (LLVolume* volume = vobj->getVolume())
+    {
+        const LLVector3& scale = vobj->getScale();
+        group->mSurfaceArea += volume->getSurfaceArea() * llmax(llmax(scale.mV[0], scale.mV[1]), scale.mV[2]);
+    }
+
+    vobj->updateControlAvatar();
+
+    if (isVolumeSkippedBySAP(vobj))
+    {
+        return;
+    }
+
+    vobj->updateTextureVirtualSize(true);
+    vobj->preRebuild();
+
+    drawablep->clearState(LLDrawable::HAS_ALPHA);
+
+    LLVOAvatar* avatar = nullptr;
+    const LLMeshSkinInfo* skinInfo = nullptr;
+    bool rigged = false;
+    resolveDrawableRigging(vobj, is_mesh, avatar, skinInfo, rigged);
+    updateDrawableTextureAnimFlags(vobj, drawablep);
+
+    bool any_rigged_face = false;
+
+    for (S32 i = 0; i < drawablep->getNumFaces(); ++i)
+    {
+        LLFace* facep = drawablep->getFace(i);
+        if (!facep)
+        {
+            continue;
+        }
+
+        const LLTextureEntry* te = facep->getTextureEntry();
+        LLFetchedGLTFMaterial* gltf_mat = te ? static_cast<LLFetchedGLTFMaterial*>(te->getGLTFRenderMaterial()) : nullptr;
+        if (gltf_mat != nullptr)
+        {
+            bindFacePBRTextures(facep, gltf_mat);
+        }
+
+        // ALWAYS null out vertex buffer on rebuild -- if the face lands in a render
+        // batch, it will recover its vertex buffer reference from the spatial group
+        facep->setVertexBuffer(nullptr);
+
+        // sum up face verts and indices
+        drawablep->updateFaceSize(i);
+
+        updateFaceRiggedState(facep, rigged, skinInfo, avatar, any_rigged_face);
+
+        if (cur_total > max_total || facep->getIndicesCount() <= 0 || facep->getGeomCount() <= 0)
+        {
+            facep->clearVertexBuffer();
+            continue;
+        }
+
+        if (facep->hasGeometry())
+        {
+            cur_total += facep->getGeomCount();
+            classifyFaceBucket(facep, vobj, drawablep, te, gltf_mat, buckets);
+        }
+        else
+        { // face has no renderable geometry
+            facep->clearVertexBuffer();
+        }
+    }
+
+    finalizeDrawableRiggedState(drawablep, vobj, any_rigged_face);
+}
+
+U32 dispatchGenDrawInfo(
+    LLVolumeGeometryManager* mgr,
+    LLSpatialGroup* group,
+    const FaceBuckets& buckets)
+{
+    U32 simple_mask = LLVertexBuffer::MAP_TEXCOORD0 | LLVertexBuffer::MAP_NORMAL | LLVertexBuffer::MAP_VERTEX | LLVertexBuffer::MAP_COLOR;
+    U32 alpha_mask = simple_mask | 0x80000000; // hack to give alpha verts their own VBO
+    U32 bump_mask = LLVertexBuffer::MAP_TEXCOORD0 | LLVertexBuffer::MAP_TEXCOORD1 | LLVertexBuffer::MAP_NORMAL | LLVertexBuffer::MAP_VERTEX | LLVertexBuffer::MAP_COLOR;
+    U32 fullbright_mask = LLVertexBuffer::MAP_TEXCOORD0 | LLVertexBuffer::MAP_VERTEX | LLVertexBuffer::MAP_COLOR;
+
+    U32 norm_mask = simple_mask | LLVertexBuffer::MAP_TEXCOORD1 | LLVertexBuffer::MAP_TANGENT;
+    U32 normspec_mask = norm_mask | LLVertexBuffer::MAP_TEXCOORD2;
+    U32 spec_mask = simple_mask | LLVertexBuffer::MAP_TEXCOORD2;
+
+    U32 pbr_mask = LLVertexBuffer::MAP_TEXCOORD0 | LLVertexBuffer::MAP_NORMAL | LLVertexBuffer::MAP_VERTEX | LLVertexBuffer::MAP_COLOR | LLVertexBuffer::MAP_TANGENT;
+
+    if (buckets.mEmissive)
+    { // emissive faces are present, include emissive byte to preserve batching
+        simple_mask |= LLVertexBuffer::MAP_EMISSIVE;
+        alpha_mask |= LLVertexBuffer::MAP_EMISSIVE;
+        bump_mask |= LLVertexBuffer::MAP_EMISSIVE;
+        fullbright_mask |= LLVertexBuffer::MAP_EMISSIVE;
+        norm_mask |= LLVertexBuffer::MAP_EMISSIVE;
+        normspec_mask |= LLVertexBuffer::MAP_EMISSIVE;
+        spec_mask |= LLVertexBuffer::MAP_EMISSIVE;
+        pbr_mask |= LLVertexBuffer::MAP_EMISSIVE;
+    }
+
+    const bool batch_textures = LLViewerShaderMgr::instance()->getShaderLevel(LLViewerShaderMgr::SHADER_OBJECT) > 1;
+
+    // add extra vertex data for deferred rendering (not necessarily for batching textures)
+    if (batch_textures)
+    {
+        bump_mask |= LLVertexBuffer::MAP_TANGENT;
+        simple_mask |= LLVertexBuffer::MAP_TEXTURE_INDEX;
+        alpha_mask |= LLVertexBuffer::MAP_TEXTURE_INDEX | LLVertexBuffer::MAP_TANGENT | LLVertexBuffer::MAP_TEXCOORD1 | LLVertexBuffer::MAP_TEXCOORD2;
+        fullbright_mask |= LLVertexBuffer::MAP_TEXTURE_INDEX;
+    }
+    else if (buckets.mHasPbrAlpha)
+    {
+        alpha_mask |= LLVertexBuffer::MAP_TANGENT;
+    }
+
+    struct PassDescriptor
+    {
+        U32 mMask;
+        LLFace*** mFaces;
+        const U32* mCounts;
+        bool mAlphaSort;
+        bool mAllowTexBatch;
+    };
+
+    const PassDescriptor passes[] =
+    {
+        { simple_mask,     buckets.mSimpleFaces,     buckets.mSimpleCount,     false, batch_textures },
+        { fullbright_mask, buckets.mFullbrightFaces, buckets.mFullbrightCount, false, batch_textures },
+        { alpha_mask,      buckets.mAlphaFaces,      buckets.mAlphaCount,      true,  batch_textures },
+        { bump_mask,       buckets.mBumpFaces,       buckets.mBumpCount,       false, false          },
+        { norm_mask,       buckets.mNormFaces,       buckets.mNormCount,       false, false          },
+        { spec_mask,       buckets.mSpecFaces,       buckets.mSpecCount,       false, false          },
+        { normspec_mask,   buckets.mNormSpecFaces,   buckets.mNormSpecCount,   false, false          },
+        { pbr_mask,        buckets.mPbrFaces,        buckets.mPbrCount,        false, false          },
+    };
+
+    U32 geometryBytes = 0;
+    U32 extra_mask = LLVertexBuffer::MAP_TEXTURE_INDEX;
+    bool rigged = false;
+
+    for (int i = 0; i < 2; ++i) // two sets, static and rigged
+    {
+        for (const PassDescriptor& pass : passes)
+        {
+            geometryBytes += mgr->genDrawInfo(
+                group,
+                pass.mMask | extra_mask,
+                pass.mFaces[i],
+                pass.mCounts[i],
+                pass.mAlphaSort,
+                pass.mAllowTexBatch,
+                rigged);
+        }
+
+        // for rigged set, add weights and disable alpha sorting (rigged items use depth buffer)
+        extra_mask |= LLVertexBuffer::MAP_WEIGHT4;
+        rigged = true;
+    }
+
+    return geometryBytes;
+}
+
+} // anonymous namespace
 
 void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
 {
@@ -6003,19 +6541,9 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
     group->mBuilt = 1.f;
 
     LLSpatialBridge* bridge = group->getSpatialPartition()->asBridge();
-    LLViewerObject *vobj = NULL;
-    LLVOVolume *vol_obj = NULL;
-
-    if (bridge)
-    {
-        vobj = bridge->mDrawable->getVObj();
-        vol_obj = dynamic_cast<LLVOVolume*>(vobj);
-    }
-    // <FS:Beq> option to reduce the number of complexity updates
-    // if (vol_obj)
-    static LLCachedControl< bool >aggressiveComplexityUpdates(gSavedSettings, "FSEnableAggressiveComplexityUpdates", false);
+    LLVOVolume* vol_obj = (bridge && bridge->mDrawable) ? dynamic_cast<LLVOVolume*>(bridge->mDrawable->getVObj().get()) : nullptr;
+    static LLCachedControl<bool> aggressiveComplexityUpdates(gSavedSettings, "FSEnableAggressiveComplexityUpdates", false);
     if (aggressiveComplexityUpdates && vol_obj)
-    // </FS:Beq>
     {
         vol_obj->updateVisualComplexity();
     }
@@ -6023,517 +6551,47 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
     group->mGeometryBytes = 0;
     group->mSurfaceArea = 0;
 
-    //cache object box size since it might be used for determining visibility
+    // cache object box size since it might be used for determining visibility
     const LLVector4a* bounds = group->getObjectBounds();
     group->mObjectBoxSize = bounds[1].getLength3().getF32();
 
     group->clearDrawMap();
 
-    U32 fullbright_count[2] = { 0 };
-    U32 bump_count[2] = { 0 };
-    U32 simple_count[2] = { 0 };
-    U32 alpha_count[2] = { 0 };
-    U32 norm_count[2] = { 0 };
-    U32 spec_count[2] = { 0 };
-    U32 normspec_count[2] = { 0 };
-    U32 pbr_count[2] = { 0 };
+    FaceBuckets buckets;
+    buckets.mFullbrightFaces = sFullbrightFaces;
+    buckets.mBumpFaces = sBumpFaces;
+    buckets.mSimpleFaces = sSimpleFaces;
+    buckets.mAlphaFaces = sAlphaFaces;
+    buckets.mNormFaces = sNormFaces;
+    buckets.mSpecFaces = sSpecFaces;
+    buckets.mNormSpecFaces = sNormSpecFaces;
+    buckets.mPbrFaces = sPbrFaces;
 
-    static LLCachedControl<S32> max_vbo_size(gSavedSettings, "RenderMaxVBOSize", 512);
     static LLCachedControl<S32> max_node_size(gSavedSettings, "RenderMaxNodeSize", 65536);
-    U32 max_vertices = (max_vbo_size * 1024)/LLVertexBuffer::calcVertexSize(group->getSpatialPartition()->mVertexDataMask);
-    U32 max_total = (max_node_size * 1024) / LLVertexBuffer::calcVertexSize(group->getSpatialPartition()->mVertexDataMask);
-    max_vertices = llmin(max_vertices, (U32) 65535);
-
+    const U32 max_total = (max_node_size * 1024) / LLVertexBuffer::calcVertexSize(group->getSpatialPartition()->mVertexDataMask);
     U32 cur_total = 0;
-
-    bool emissive = false;
-
-    //Determine if we've received skininfo that contains an
-    //alternate bind matrix - if it does then apply the translational component
-    //to the joints of the avatar.
-#if 0
-    bool pelvisGotSet = false;
-#endif
 
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_VOLUME("rebuildGeom - face list");
 
-        //get all the faces into a list
+        // get all the faces into a list
         for (LLSpatialGroup::element_iter drawable_iter = group->getDataBegin();
              drawable_iter != group->getDataEnd(); ++drawable_iter)
         {
-            LLDrawable* drawablep = (LLDrawable*)(*drawable_iter)->getDrawable();
-
-            if (!drawablep || drawablep->isDead() || drawablep->isState(LLDrawable::FORCE_INVISIBLE) )
-            {
-                continue;
-            }
-
-            LLVOVolume* vobj = drawablep->getVOVolume();
-
-            if (!vobj || vobj->isDead() || vobj->mGLTFAsset)
-            {
-                continue;
-            }
-
-            // HACK -- brute force this check every time a drawable gets rebuilt
-            S32 num_tex = llmin(vobj->getNumTEs(), drawablep->getNumFaces());
-            for (S32 i = 0; i < num_tex; ++i)
-            {
-                vobj->updateTEMaterialTextures(i);
-            }
-
-            // apply any pending material overrides
-            gGLTFMaterialList.applyQueuedOverrides(vobj);
-
-            bool is_mesh = vobj->isMesh();
-            if (is_mesh)
-            {
-                if ((vobj->getVolume() && !vobj->getVolume()->isMeshAssetLoaded())
-                    || !gMeshRepo.meshRezEnabled())
-                {
-                    // Waiting for asset to fetch
-                    continue;
-                }
-
-                if (!vobj->getSkinInfo() && !vobj->isSkinInfoUnavaliable())
-                {
-                     // Waiting for skin info to fetch
-                     continue;
-                }
-            }
-
-            LLVolume* volume = vobj->getVolume();
-            if (volume)
-            {
-                const LLVector3& scale = vobj->getScale();
-                group->mSurfaceArea += volume->getSurfaceArea() * llmax(llmax(scale.mV[0], scale.mV[1]), scale.mV[2]);
-            }
-
-            vobj->updateControlAvatar();
-
-            //<FS:Beq> Pointless. We already checked this and have used it.
-            //llassert_always(vobj);
-
-            // <FS:AO> Z's protection auto-derender code
-            if (enableVolumeSAPProtection())
-            {
-                static LLCachedControl<F32> volume_sa_thresh(gSavedSettings, "RenderVolumeSAThreshold");
-                static LLCachedControl<F32> sculpt_sa_thresh(gSavedSettings, "RenderSculptSAThreshold");
-                static LLCachedControl<F32> volume_sa_max_frame(gSavedSettings, "RenderVolumeSAFrameMax");
-                F32 max_for_this_vol = (vobj->isSculpted()) ? sculpt_sa_thresh : volume_sa_thresh;
-
-                if (vobj->mVolumeSurfaceArea > max_for_this_vol)
-                {
-                    LLPipeline::sVolumeSAFrame += vobj->mVolumeSurfaceArea;
-                    if (LLPipeline::sVolumeSAFrame > volume_sa_max_frame)
-                    {
-                        continue;
-                    }
-                }
-            }
-            // </FS:AO>
-
-            vobj->updateTextureVirtualSize(true);
-            vobj->preRebuild();
-
-            drawablep->clearState(LLDrawable::HAS_ALPHA);
-
-            LLVOAvatar* avatar = nullptr;
-            const LLMeshSkinInfo* skinInfo = nullptr;
-            if (is_mesh)
-            {
-                skinInfo = vobj->getSkinInfo();
-            }
-
-            if (skinInfo)
-            {
-                if (vobj->isAnimatedObject())
-                {
-                    avatar = vobj->getControlAvatar();
-                }
-                else
-                {
-                    avatar = vobj->getAvatar();
-                }
-            }
-
-            if (avatar != nullptr)
-            {
-                avatar->addAttachmentOverridesForObject(vobj, NULL, false);
-            }
-
-            // Standard rigged mesh attachments:
-            bool is_animated = vobj->isAnimatedObject();
-            bool rigged = !is_animated && skinInfo && vobj->isAttachment();
-            // Animated objects. Have to check for isRiggedMesh() to
-            // exclude static objects in animated object linksets.
-            if (!rigged && is_animated && vobj->isRiggedMesh())
-            {
-                LLControlAvatar* cav = vobj->getControlAvatar();
-                if (cav)
-                {
-                    rigged = cav->mPlaying;
-                }
-            }
-
-            bool any_rigged_face = false;
-
-            //for each face
-            for (S32 i = 0; i < drawablep->getNumFaces(); i++)
-            {
-                LLFace* facep = drawablep->getFace(i);
-                if (!facep)
-                {
-                    continue;
-                }
-
-                LLFetchedGLTFMaterial* gltf_mat = nullptr;
-                const LLTextureEntry* te = facep->getTextureEntry();
-                if (te)
-                {
-                    gltf_mat = (LLFetchedGLTFMaterial*)te->getGLTFRenderMaterial();
-                } // if not te, continue?
-                bool is_pbr = gltf_mat != nullptr;
-
-                if (is_pbr)
-                {
-                    // tell texture streaming system to ignore blinn-phong textures
-                    // except the special case of the diffuse map containing a
-                    // media texture that will be reused for swapping on to the pbr face
-                    if (!facep->hasMedia())
-                    {
-                        facep->setTexture(LLRender::DIFFUSE_MAP, nullptr);
-                    }
-                    facep->setTexture(LLRender::NORMAL_MAP, nullptr);
-                    facep->setTexture(LLRender::SPECULAR_MAP, nullptr);
-
-                    // let texture streaming system know about PBR textures
-                    facep->setTexture(LLRender::BASECOLOR_MAP, gltf_mat->mBaseColorTexture);
-                    facep->setTexture(LLRender::GLTF_NORMAL_MAP, gltf_mat->mNormalTexture);
-                    facep->setTexture(LLRender::METALLIC_ROUGHNESS_MAP, gltf_mat->mMetallicRoughnessTexture);
-                    facep->setTexture(LLRender::EMISSIVE_MAP, gltf_mat->mEmissiveTexture);
-                }
-
-                //ALWAYS null out vertex buffer on rebuild -- if the face lands in a render
-                // batch, it will recover its vertex buffer reference from the spatial group
-                facep->setVertexBuffer(NULL);
-
-                //sum up face verts and indices
-                drawablep->updateFaceSize(i);
-
-                if (rigged)
-                {
-                    if (!facep->isState(LLFace::RIGGED))
-                    { //completely reset vertex buffer
-                        facep->clearVertexBuffer();
-                    }
-
-                    facep->setState(LLFace::RIGGED);
-                    facep->mSkinInfo = skinInfo;// <FS:Beq/> be defensive about UAF with skinInfo during LocalMesh
-                    facep->mAvatar = avatar;
-                    any_rigged_face = true;
-                }
-                else
-                {
-                    if (facep->isState(LLFace::RIGGED))
-                    {
-                        //face is not rigged but used to be, remove from rigged face pool
-                        LLDrawPoolAvatar* pool = (LLDrawPoolAvatar*)facep->getPool();
-                        if (pool)
-                        {
-                            pool->removeFace(facep);
-                        }
-                        facep->clearState(LLFace::RIGGED);
-                        facep->mAvatar = NULL;
-                        facep->mSkinInfo = NULL;
-                    }
-                }
-
-                if (cur_total > max_total || facep->getIndicesCount() <= 0 || facep->getGeomCount() <= 0)
-                {
-                    facep->clearVertexBuffer();
-                    continue;
-                }
-
-                if (facep->hasGeometry())
-                {
-                    cur_total += facep->getGeomCount();
-
-                    LLViewerTexture* tex = facep->getTexture();
-
-                    if (te && te->getGlow() > 0.f)
-                    {
-                        emissive = true;
-                    }
-
-                    if (facep->isState(LLFace::TEXTURE_ANIM))
-                    {
-                        if (!vobj->mTexAnimMode)
-                        {
-                            facep->clearState(LLFace::TEXTURE_ANIM);
-                        }
-                    }
-
-                    bool force_simple = (facep->getPixelArea() < FORCE_SIMPLE_RENDER_AREA);
-                    U32 type = gPipeline.getPoolTypeFromTE(te, tex);
-                    if (is_pbr && gltf_mat && gltf_mat->mAlphaMode != LLGLTFMaterial::ALPHA_MODE_BLEND)
-                    {
-                        type = LLDrawPool::POOL_GLTF_PBR;
-                    }
-                    else
-                    if (type != LLDrawPool::POOL_ALPHA && force_simple)
-                    {
-                        type = LLDrawPool::POOL_SIMPLE;
-                    }
-                    facep->setPoolType(type);
-
-                    if (vobj->isHUDAttachment() && !is_pbr)
-                    {
-                        facep->setState(LLFace::FULLBRIGHT);
-                    }
-
-                    if (vobj->mTextureAnimp && vobj->mTexAnimMode)
-                    {
-                        if (vobj->mTextureAnimp->mFace <= -1)
-                        {
-                            S32 face;
-                            for (face = 0; face < vobj->getNumTEs(); face++)
-                            {
-                                LLFace * facep = drawablep->getFace(face);
-                                if (facep)
-                                {
-                                    facep->setState(LLFace::TEXTURE_ANIM);
-                                }
-                            }
-                        }
-                        else if (vobj->mTextureAnimp->mFace < vobj->getNumTEs())
-                        {
-                            LLFace * facep = drawablep->getFace(vobj->mTextureAnimp->mFace);
-                            if (facep)
-                            {
-                                facep->setState(LLFace::TEXTURE_ANIM);
-                            }
-                        }
-                    }
-
-                    if (type == LLDrawPool::POOL_ALPHA)
-                    {
-                        if (facep->canRenderAsMask())
-                        { //can be treated as alpha mask
-                            add_face(sSimpleFaces, simple_count, facep);
-                        }
-                        else
-                        {
-                            static LLCachedControl<bool> render_reflection_object(gSavedSettings, "RenderReflectionProbeShowTransparent", false);
-                            F32 alpha;
-                            if (is_pbr)
-                            {
-                                alpha = gltf_mat ? gltf_mat->mBaseColor.mV[3] : 1.0f;
-                            }
-                            else
-                            {
-                                // <FS:ND> Even more crash avoidance ...
-                                //alpha = te->getColor().mV[3];
-                                alpha = te ? te->getColor().mV[3] : 1.f;
-                            }
-                            // <FS:ND> Even more crash avoidance ...
-                            //if (alpha > 0.f || te->getGlow() > 0.f)
-                            if (alpha > 0.f || (te && te->getGlow() > 0.f))
-                            { //only treat as alpha in the pipeline if < 100% transparent
-                                drawablep->setState(LLDrawable::HAS_ALPHA);
-                                add_face(sAlphaFaces, alpha_count, facep);
-                            }
-                            else if ((LLDrawPoolAlpha::sShowDebugAlpha && (render_reflection_object || !vobj->isReflectionProbe())) ||
-                                (gPipeline.sRenderHighlight && !drawablep->getParent() &&
-                                //only root objects are highlighted with red color in this case
-                                drawablep->getVObj() && drawablep->getVObj()->flagScripted() &&
-                                (LLPipeline::getRenderScriptedBeacons() ||
-                                (LLPipeline::getRenderScriptedTouchBeacons() && drawablep->getVObj()->flagHandleTouch()))))
-                            { //draw the transparent face for debugging purposes using a custom texture
-                                add_face(sAlphaFaces, alpha_count, facep);
-                            }
-                        }
-                    }
-                    else
-                    {
-                        if (drawablep->isState(LLDrawable::REBUILD_VOLUME))
-                        {
-                            facep->mLastUpdateTime = gFrameTimeSeconds;
-                        }
-
-                        if (te)
-                        {
-                            LLGLTFMaterial* gltf_mat = te->getGLTFRenderMaterial();
-
-                            if (gltf_mat != nullptr || (te->getMaterialParams().notNull()))
-                            {
-                                if (gltf_mat != nullptr)
-                                {
-                                    // In theory, we should never actually get here with alpha blending.
-                                    // How this is supposed to work is we check if the surface is alpha blended, and we assign it to the
-                                    // alpha draw pool. For rigged meshes, this apparently may not happen consistently. For now, just
-                                    // discard it here if the alpha is 0 (fully transparent) to achieve parity with blinn-phong materials in
-                                    // function.
-                                    bool should_render = true;
-                                    if (gltf_mat->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_BLEND)
-                                    {
-                                        if (gltf_mat->mBaseColor.mV[3] == 0.0f && !LLDrawPoolAlpha::sShowDebugAlpha)
-                                        {
-                                            should_render = false;
-                                        }
-                                    }
-                                    if (should_render)
-                                    {
-                                        add_face(sPbrFaces, pbr_count, facep);
-                                    }
-                                }
-                                else
-                                {
-                                    LLMaterial* mat = te->getMaterialParams().get();
-                                    if (mat->getNormalID().notNull() || // <-- has a normal map, needs tangents
-                                        (te->getBumpmap() && (te->getBumpmap() < 18))) // <-- has an emboss bump map, needs tangents
-                                    {
-                                        if (mat->getSpecularID().notNull())
-                                        { //has normal and specular maps (needs texcoord1, texcoord2, and tangent)
-                                            add_face(sNormSpecFaces, normspec_count, facep);
-                                        }
-                                        else
-                                        { //has normal map (needs texcoord1 and tangent)
-                                            add_face(sNormFaces, norm_count, facep);
-                                        }
-                                    }
-                                    else if (mat->getSpecularID().notNull())
-                                    { //has specular map but no normal map, needs texcoord2
-                                        add_face(sSpecFaces, spec_count, facep);
-                                    }
-                                    else
-                                    { //has neither specular map nor normal map, only needs texcoord0
-                                        add_face(sSimpleFaces, simple_count, facep);
-                                    }
-                                }
-                            }
-                            else if (te->getBumpmap())
-                            { //needs normal + tangent
-                                add_face(sBumpFaces, bump_count, facep);
-                            }
-                            else if (te->getShiny() || !te->getFullbright())
-                            { //needs normal
-                                add_face(sSimpleFaces, simple_count, facep);
-                            }
-                            else
-                            { //doesn't need normal
-                                facep->setState(LLFace::FULLBRIGHT);
-                                add_face(sFullbrightFaces, fullbright_count, facep);
-                            }
-                        }
-                        else // no texture entry
-                        {
-                            facep->setState(LLFace::FULLBRIGHT);
-                            add_face(sFullbrightFaces, fullbright_count, facep);
-                        }
-                    }
-                }
-                else
-                {   //face has no renderable geometry
-                    facep->clearVertexBuffer();
-                }
-            }
-
-            if (any_rigged_face)
-            {
-                if (!drawablep->isState(LLDrawable::RIGGED))
-                {
-                    drawablep->setState(LLDrawable::RIGGED);
-                    LLDrawable* root = drawablep->getRoot();
-                    if (root != drawablep)
-                    {
-                        root->setState(LLDrawable::RIGGED_CHILD);
-                    }
-
-                    //first time this is drawable is being marked as rigged,
-                    // do another LoD update to use avatar bounding box
-                    vobj->updateLOD();
-                }
-            }
-            else
-            {
-                drawablep->clearState(LLDrawable::RIGGED);
-                vobj->updateRiggedVolume(false);
-            }
+            LLDrawable* drawablep = static_cast<LLDrawable*>((*drawable_iter)->getDrawable());
+            prepareDrawableFaces(drawablep, group, buckets, cur_total, max_total);
         }
     }
 
-    //PROCESS NON-ALPHA FACES
-    U32 simple_mask = LLVertexBuffer::MAP_TEXCOORD0 | LLVertexBuffer::MAP_NORMAL | LLVertexBuffer::MAP_VERTEX | LLVertexBuffer::MAP_COLOR;
-    U32 alpha_mask = simple_mask | 0x80000000; //hack to give alpha verts their own VBO
-    U32 bump_mask = LLVertexBuffer::MAP_TEXCOORD0 | LLVertexBuffer::MAP_TEXCOORD1 | LLVertexBuffer::MAP_NORMAL | LLVertexBuffer::MAP_VERTEX | LLVertexBuffer::MAP_COLOR;
-    U32 fullbright_mask = LLVertexBuffer::MAP_TEXCOORD0 | LLVertexBuffer::MAP_VERTEX | LLVertexBuffer::MAP_COLOR;
+    group->mGeometryBytes = dispatchGenDrawInfo(this, group, buckets);
 
-    U32 norm_mask = simple_mask | LLVertexBuffer::MAP_TEXCOORD1 | LLVertexBuffer::MAP_TANGENT;
-    U32 normspec_mask = norm_mask | LLVertexBuffer::MAP_TEXCOORD2;
-    U32 spec_mask = simple_mask | LLVertexBuffer::MAP_TEXCOORD2;
-
-    U32 pbr_mask = LLVertexBuffer::MAP_TEXCOORD0 | LLVertexBuffer::MAP_NORMAL | LLVertexBuffer::MAP_VERTEX | LLVertexBuffer::MAP_COLOR | LLVertexBuffer::MAP_TANGENT;
-
-    if (emissive)
-    { //emissive faces are present, include emissive byte to preserve batching
-        simple_mask = simple_mask | LLVertexBuffer::MAP_EMISSIVE;
-        alpha_mask = alpha_mask | LLVertexBuffer::MAP_EMISSIVE;
-        bump_mask = bump_mask | LLVertexBuffer::MAP_EMISSIVE;
-        fullbright_mask = fullbright_mask | LLVertexBuffer::MAP_EMISSIVE;
-        norm_mask = norm_mask | LLVertexBuffer::MAP_EMISSIVE;
-        normspec_mask = normspec_mask | LLVertexBuffer::MAP_EMISSIVE;
-        spec_mask = spec_mask | LLVertexBuffer::MAP_EMISSIVE;
-        pbr_mask = pbr_mask | LLVertexBuffer::MAP_EMISSIVE;
-    }
-
-    bool batch_textures = LLViewerShaderMgr::instance()->getShaderLevel(LLViewerShaderMgr::SHADER_OBJECT) > 1;
-
-    // add extra vertex data for deferred rendering (not necessarily for batching textures)
-    if (batch_textures)
+    // drawables have been rebuilt, clear rebuild status
+    for (LLSpatialGroup::element_iter drawable_iter = group->getDataBegin(); drawable_iter != group->getDataEnd(); ++drawable_iter)
     {
-        bump_mask = bump_mask | LLVertexBuffer::MAP_TANGENT;
-        simple_mask = simple_mask | LLVertexBuffer::MAP_TEXTURE_INDEX;
-        alpha_mask = alpha_mask | LLVertexBuffer::MAP_TEXTURE_INDEX | LLVertexBuffer::MAP_TANGENT | LLVertexBuffer::MAP_TEXCOORD1 | LLVertexBuffer::MAP_TEXCOORD2;
-        fullbright_mask = fullbright_mask | LLVertexBuffer::MAP_TEXTURE_INDEX;
-    }
-
-    group->mGeometryBytes = 0;
-
-    U32 geometryBytes = 0;
-
-    // generate render batches for static geometry
-    U32 extra_mask = LLVertexBuffer::MAP_TEXTURE_INDEX;
-    bool alpha_sort = true;
-    bool rigged = false;
-    for (int i = 0; i < 2; ++i) //two sets, static and rigged)
-    {
-        geometryBytes += genDrawInfo(group, simple_mask | extra_mask, sSimpleFaces[i], simple_count[i], false, batch_textures, rigged);
-        geometryBytes += genDrawInfo(group, fullbright_mask | extra_mask, sFullbrightFaces[i], fullbright_count[i], false, batch_textures, rigged);
-        geometryBytes += genDrawInfo(group, alpha_mask | extra_mask, sAlphaFaces[i], alpha_count[i], alpha_sort, batch_textures, rigged);
-        geometryBytes += genDrawInfo(group, bump_mask | extra_mask, sBumpFaces[i], bump_count[i], false, false, rigged);
-        geometryBytes += genDrawInfo(group, norm_mask | extra_mask, sNormFaces[i], norm_count[i], false, false, rigged);
-        geometryBytes += genDrawInfo(group, spec_mask | extra_mask, sSpecFaces[i], spec_count[i], false, false, rigged);
-        geometryBytes += genDrawInfo(group, normspec_mask | extra_mask, sNormSpecFaces[i], normspec_count[i], false, false, rigged);
-        geometryBytes += genDrawInfo(group, pbr_mask | extra_mask, sPbrFaces[i], pbr_count[i], false, false, rigged);
-
-        // for rigged set, add weights and disable alpha sorting (rigged items use depth buffer)
-        extra_mask |= LLVertexBuffer::MAP_WEIGHT4;
-        rigged = true;
-    }
-
-    group->mGeometryBytes = geometryBytes;
-
-    {
-        //drawables have been rebuilt, clear rebuild status
-        for (LLSpatialGroup::element_iter drawable_iter = group->getDataBegin(); drawable_iter != group->getDataEnd(); ++drawable_iter)
+        LLDrawable* drawablep = static_cast<LLDrawable*>((*drawable_iter)->getDrawable());
+        if (drawablep)
         {
-            LLDrawable* drawablep = (LLDrawable*)(*drawable_iter)->getDrawable();
-            if(drawablep)
-            {
-                drawablep->clearState(LLDrawable::REBUILD_ALL);
-            }
+            drawablep->clearState(LLDrawable::REBUILD_ALL);
         }
     }
 
@@ -6552,11 +6610,6 @@ void LLVolumeGeometryManager::rebuildMesh(LLSpatialGroup* group)
             LL_PROFILE_ZONE_NAMED_CATEGORY_VOLUME("rebuildMesh - gen draw info");
 
             group->mBuilt = 1.f;
-
-            static std::vector<LLVertexBuffer*> locked_buffer;
-            locked_buffer.resize(0);
-
-            U32 buffer_count = 0;
 
             for (LLSpatialGroup::element_iter drawable_iter = group->getDataBegin(); drawable_iter != group->getDataEnd(); ++drawable_iter)
             {
@@ -6625,10 +6678,23 @@ void LLVolumeGeometryManager::rebuildMesh(LLSpatialGroup* group)
 
 struct CompareBatchBreaker
 {
-    bool operator()(const LLFace* const& lhs, const LLFace* const& rhs)
+    bool operator()(const LLFace* const& lhs, const LLFace* const& rhs) const
     {
         const LLTextureEntry* lte = lhs->getTextureEntry();
         const LLTextureEntry* rte = rhs->getTextureEntry();
+
+        if (!lte || !rte)
+        {
+            if (lte != rte)
+            {
+                return lte == nullptr;
+            }
+            if (lhs->getTexture() != rhs->getTexture())
+            {
+                return lhs->getTexture() < rhs->getTexture();
+            }
+            return lhs->getDrawOrderIndex() < rhs->getDrawOrderIndex();
+        }
 
         if (lte->getBumpmap() != rte->getBumpmap())
         {
@@ -6660,24 +6726,679 @@ struct CompareBatchBreaker
 
 struct CompareBatchBreakerRigged
 {
-    bool operator()(const LLFace* const& lhs, const LLFace* const& rhs)
+    bool operator()(const LLFace* const& lhs, const LLFace* const& rhs) const
     {
         if (lhs->mAvatar != rhs->mAvatar)
         {
             return lhs->mAvatar < rhs->mAvatar;
         }
-        else if (lhs->mSkinInfo->mHash != rhs->mSkinInfo->mHash)
+
+        const U64 lhs_skin = lhs->mSkinInfo ? lhs->mSkinInfo->mHash : 0;
+        const U64 rhs_skin = rhs->mSkinInfo ? rhs->mSkinInfo->mHash : 0;
+        if (lhs_skin != rhs_skin)
         {
-            return lhs->mSkinInfo->mHash < rhs->mSkinInfo->mHash;
+            return lhs_skin < rhs_skin;
+        }
+
+        // "inherit" non-rigged behavior
+        CompareBatchBreaker comp;
+        return comp(lhs, rhs);
+    }
+};
+
+namespace
+{
+
+void sortFacesForBatching(LLFace** faces, U32 face_count, bool distance_sort, bool rigged)
+{
+    LL_PROFILE_ZONE_NAMED_CATEGORY_VOLUME("genDrawInfo - sort");
+
+    if (rigged)
+    {
+        if (!distance_sort) // <--- alpha "sort" rigged faces by maintaining original draw order
+        {
+            // sort faces by things that break batches, including avatar and mesh id
+            std::sort(faces, faces + face_count, CompareBatchBreakerRigged());
+        }
+    }
+    else if (!distance_sort)
+    {
+        // sort faces by things that break batches, not including avatar and mesh id
+        std::sort(faces, faces + face_count, CompareBatchBreaker());
+    }
+    else
+    {
+        // sort faces by distance
+        std::sort(faces, faces + face_count, LLFace::CompareDistanceGreater());
+    }
+}
+
+bool isFaceVolumeUnique(const LLFace* facep)
+{
+    LLViewerObject* vobj = facep->getViewerObject();
+    LLVolume* vol = vobj ? vobj->getVolume() : nullptr;
+    return vol && vol->isUnique();
+}
+
+struct BatchMetrics
+{
+    U32 mIndexCount = 0;
+    U32 mGeomCount = 0;
+    bool mFlexi = false;
+};
+
+LLFace** collectTexturedBatch(
+    LLFace** face_iter,
+    LLFace** end_faces,
+    U32 max_vertices,
+    S32 texture_index_channels,
+    bool distance_sort,
+    BatchMetrics& metrics)
+{
+    constexpr U32 MAX_TEXTURE_COUNT = 32;
+    LLViewerTexture* texture_list[MAX_TEXTURE_COUNT] = {};
+    U32 texture_count = 0;
+
+    LLFace* facep = *face_iter;
+    LLViewerTexture* tex = facep->getTexture();
+    LLFace** i = face_iter + 1;
+
+    U8 cur_tex = 0;
+    facep->setTextureIndex(cur_tex);
+    texture_list[texture_count++] = tex;
+
+    if (!can_batch_texture(facep))
+    {
+        facep->setTextureIndex(0);
+        return i;
+    }
+
+    const U32 max_channels = (texture_index_channels > 0)
+        ? llmin(static_cast<U32>(texture_index_channels), MAX_TEXTURE_COUNT)
+        : 0u;
+
+    while (i != end_faces)
+    {
+        facep = *i;
+
+        if (!can_batch_texture(facep))
+        { // face is bump mapped or has an animated texture matrix -- can't
+          // batch more than 1 texture at a time
+            facep->setTextureIndex(0);
+            break;
+        }
+
+        LLViewerTexture* face_tex = facep->getTexture();
+        if (face_tex != tex)
+        {
+            U32 next_tex = cur_tex;
+            if (distance_sort)
+            { // textures might be out of order, see if texture exists in current batch
+                bool found = false;
+                for (U32 tex_idx = 0; tex_idx < texture_count; ++tex_idx)
+                {
+                    if (face_tex == texture_list[tex_idx])
+                    {
+                        next_tex = tex_idx;
+                        found = true;
+                        break;
+                    }
+                }
+
+                if (!found)
+                {
+                    next_tex = texture_count;
+                }
+            }
+            else
+            {
+                next_tex = static_cast<U32>(cur_tex) + 1u;
+            }
+
+            if (next_tex >= max_channels)
+            { // cut batches when index channels are depleted
+                break;
+            }
+
+            cur_tex = static_cast<U8>(next_tex);
+            tex = face_tex;
+
+            // only add to the batch if this is a new texture
+            if (next_tex == texture_count && texture_count < MAX_TEXTURE_COUNT)
+            {
+                texture_list[texture_count++] = tex;
+            }
+        }
+
+        if (metrics.mGeomCount + facep->getGeomCount() > max_vertices)
+        { // cut batches on geom count too big
+            break;
+        }
+
+        ++i;
+        metrics.mFlexi = metrics.mFlexi || isFaceVolumeUnique(facep);
+        metrics.mIndexCount += facep->getIndicesCount();
+        metrics.mGeomCount += facep->getGeomCount();
+
+        facep->setTextureIndex(cur_tex);
+    }
+
+    return i;
+}
+
+LLFace** collectUntexturedBatch(
+    LLFace** face_iter,
+    LLFace** end_faces,
+    U32 max_vertices,
+    bool distance_sort,
+    BatchMetrics& metrics)
+{
+    LLFace* first_face = *face_iter;
+    LLViewerTexture* tex = first_face->getTexture();
+    const LLTextureEntry* te = first_face->getTextureEntry();
+    const LLMaterialID mat_id = te ? te->getMaterialID() : LLMaterialID::null;
+
+    LLFace** i = face_iter + 1;
+    while (i != end_faces &&
+           (LLPipeline::sTextureBindTest ||
+            distance_sort ||
+            ((*i)->getTexture() == tex)))
+    {
+        LLFace* facep = *i;
+        const LLTextureEntry* next_te = facep->getTextureEntry();
+        const LLMaterialID next_mat_id = next_te ? next_te->getMaterialID() : LLMaterialID::null;
+        if (next_mat_id != mat_id)
+        {
+            break;
+        }
+
+        // face has no texture index
+        facep->mDrawInfo = nullptr;
+        facep->setTextureIndex(FACE_DO_NOT_BATCH_TEXTURES);
+
+        if (metrics.mGeomCount + facep->getGeomCount() > max_vertices)
+        { // cut batches on geom count too big
+            break;
+        }
+
+        ++i;
+        metrics.mIndexCount += facep->getIndicesCount();
+        metrics.mGeomCount += facep->getGeomCount();
+        metrics.mFlexi = metrics.mFlexi || isFaceVolumeUnique(facep);
+    }
+
+    return i;
+}
+
+LLFace** collectBatchFaces(
+    LLFace** face_iter,
+    LLFace** end_faces,
+    U32 max_vertices,
+    S32 texture_index_channels,
+    bool distance_sort,
+    bool batch_textures,
+    BatchMetrics& metrics)
+{
+    LL_PROFILE_ZONE_NAMED_CATEGORY_VOLUME("genDrawInfo - face size");
+
+    LLFace* facep = *face_iter;
+    metrics.mIndexCount = facep->getIndicesCount();
+    metrics.mGeomCount = facep->getGeomCount();
+    metrics.mFlexi = metrics.mFlexi || isFaceVolumeUnique(facep);
+
+    if (batch_textures)
+    {
+        return collectTexturedBatch(face_iter, end_faces, max_vertices, texture_index_channels, distance_sort, metrics);
+    }
+    return collectUntexturedBatch(face_iter, end_faces, max_vertices, distance_sort, metrics);
+}
+
+LLPointer<LLVertexBuffer> allocateBatchVertexBuffer(
+    U32 mask,
+    U32 geom_count,
+    U32 index_count,
+    bool rigged,
+    bool hud_group,
+    bool allow_static_mega,
+    bool flexi)
+{
+    LL_PROFILE_ZONE_NAMED_CATEGORY_VOLUME("genDrawInfo - allocate");
+
+    LLPointer<LLVertexBuffer> buffer = new LLVertexBuffer(mask);
+    if (rigged && !hud_group && !flexi && geom_count > 0 && geom_count <= 65535 && index_count > 0)
+    {
+        buffer->enableMegaArena(LLVertexBuffer::MEGA_RIGGED);
+    }
+    else if (allow_static_mega && !flexi && geom_count > 0 && geom_count <= 65535 && index_count > 0)
+    {
+        buffer->enableMegaArena(LLVertexBuffer::MEGA_STATIC);
+    }
+    if (!buffer->allocateBuffer(geom_count, index_count))
+    {
+        LL_WARNS() << "Failed to allocate group Vertex Buffer to "
+                   << geom_count << " vertices and "
+                   << index_count << " indices" << LL_ENDL;
+        return nullptr;
+    }
+    return buffer;
+}
+
+void uploadFaceGeometry(LLFace* facep, U16 index_offset)
+{
+    // for debugging, set last time face was updated vs moved
+    facep->updateRebuildFlags();
+
+    // copy face geometry into vertex buffer
+    LLDrawable* drawablep = facep->getDrawable();
+    LLVOVolume* vobj = drawablep->getVOVolume();
+    LLVolume* volume = vobj->getVolume();
+
+    if (drawablep->isState(LLDrawable::ANIMATED_CHILD))
+    {
+        vobj->updateRelativeXform(true);
+    }
+
+    const U32 te_idx = facep->getTEOffset();
+    if (!facep->getGeometryVolume(*volume, te_idx,
+        vobj->getRelativeXform(), vobj->getRelativeXformInvTrans(), index_offset, true))
+    {
+        LL_WARNS() << "Failed to get geometry for face!" << LL_ENDL;
+    }
+
+    if (drawablep->isState(LLDrawable::ANIMATED_CHILD))
+    {
+        vobj->updateRelativeXform(false);
+    }
+}
+
+void registerMaterialPassFace(
+    LLVolumeGeometryManager* mgr,
+    LLSpatialGroup* group,
+    LLFace* facep,
+    LLMaterial* mat,
+    bool is_alpha,
+    bool distance_sort)
+{
+    static const U32 pass[] =
+    {
+        LLRenderPass::PASS_MATERIAL,
+        LLRenderPass::PASS_ALPHA, //LLRenderPass::PASS_MATERIAL_ALPHA,
+        LLRenderPass::PASS_MATERIAL_ALPHA_MASK,
+        LLRenderPass::PASS_MATERIAL_ALPHA_EMISSIVE,
+        LLRenderPass::PASS_SPECMAP,
+        LLRenderPass::PASS_ALPHA, //LLRenderPass::PASS_SPECMAP_BLEND,
+        LLRenderPass::PASS_SPECMAP_MASK,
+        LLRenderPass::PASS_SPECMAP_EMISSIVE,
+        LLRenderPass::PASS_NORMMAP,
+        LLRenderPass::PASS_ALPHA, //LLRenderPass::PASS_NORMMAP_BLEND,
+        LLRenderPass::PASS_NORMMAP_MASK,
+        LLRenderPass::PASS_NORMMAP_EMISSIVE,
+        LLRenderPass::PASS_NORMSPEC,
+        LLRenderPass::PASS_ALPHA, //LLRenderPass::PASS_NORMSPEC_BLEND,
+        LLRenderPass::PASS_NORMSPEC_MASK,
+        LLRenderPass::PASS_NORMSPEC_EMISSIVE,
+    };
+
+    U32 alpha_mode = mat->getDiffuseAlphaMode();
+    if (!distance_sort && alpha_mode == LLMaterial::DIFFUSE_ALPHA_MODE_BLEND)
+    { // HACK - this should never happen, but sometimes we get a material that thinks it has alpha blending when it ought not
+        alpha_mode = LLMaterial::DIFFUSE_ALPHA_MODE_NONE;
+    }
+    U32 shader_mask = mat->getShaderMask(alpha_mode, is_alpha);
+
+    const U32 vb_mask = facep->getVertexBuffer()->getTypeMask();
+
+    // HACK - this should also never happen, but sometimes we get here and the material thinks it has a specmap now
+    // even though it didn't appear to have a specmap when the face was added to the list of faces
+    if ((shader_mask & 0x4) && !(vb_mask & LLVertexBuffer::MAP_TEXCOORD2))
+    {
+        shader_mask &= ~0x4;
+    }
+
+    llassert(shader_mask < sizeof(pass) / sizeof(U32));
+    shader_mask = llmin(shader_mask, static_cast<U32>(sizeof(pass) / sizeof(U32) - 1));
+
+    // if this is going into alpha pool, distance sort MUST be true
+    llassert(pass[shader_mask] == LLRenderPass::PASS_ALPHA ? distance_sort : true);
+    mgr->registerFace(group, facep, pass[shader_mask]);
+}
+
+void registerBlinnPhongMaterialFace(
+    LLVolumeGeometryManager* mgr,
+    LLSpatialGroup* group,
+    LLFace* facep,
+    const LLTextureEntry* te,
+    LLMaterial* mat,
+    U32 mask,
+    bool is_alpha,
+    bool blinn_phong_opaque,
+    bool blinn_phong_transparent,
+    bool use_legacy_bump,
+    bool distance_sort)
+{
+    bool material_pass = false;
+
+    // do NOT use 'fullbright' for this logic or you risk sending
+    // things without normals down the materials pipeline and will
+    // render poorly if not crash NORSPEC-240,314
+    if (te->getFullbright())
+    {
+        if (mat->getDiffuseAlphaMode() == LLMaterial::DIFFUSE_ALPHA_MODE_MASK)
+        {
+            mgr->registerFace(group, facep, blinn_phong_opaque ? LLRenderPass::PASS_FULLBRIGHT_ALPHA_MASK : LLRenderPass::PASS_ALPHA);
+        }
+        else if (is_alpha)
+        {
+            mgr->registerFace(group, facep, LLRenderPass::PASS_ALPHA);
+        }
+        else if (mat->getEnvironmentIntensity() > 0 || te->getShiny() > 0)
+        {
+            material_pass = true;
         }
         else
         {
-            // "inherit" non-rigged behavior
-            CompareBatchBreaker comp;
-            return comp(lhs, rhs);
+            mgr->registerFace(group, facep, blinn_phong_opaque ? LLRenderPass::PASS_FULLBRIGHT : LLRenderPass::PASS_ALPHA);
         }
     }
+    else if (blinn_phong_transparent)
+    {
+        mgr->registerFace(group, facep, LLRenderPass::PASS_ALPHA);
+    }
+    else if (use_legacy_bump)
+    {
+        llassert(mask & LLVertexBuffer::MAP_TANGENT);
+        // we have a material AND legacy bump settings, but no normal map
+        mgr->registerFace(group, facep, LLRenderPass::PASS_BUMP);
+    }
+    else
+    {
+        material_pass = true;
+    }
+
+    if (material_pass)
+    {
+        registerMaterialPassFace(mgr, group, facep, mat, is_alpha, distance_sort);
+    }
+}
+
+void registerHudMaterialFace(
+    LLVolumeGeometryManager* mgr,
+    LLSpatialGroup* group,
+    LLFace* facep,
+    const LLTextureEntry* te,
+    LLMaterial* mat,
+    bool fullbright,
+    bool can_be_shiny,
+    bool& is_alpha)
+{
+    U8 mode = mat->getDiffuseAlphaMode();
+    is_alpha = (is_alpha || (mode == LLMaterial::DIFFUSE_ALPHA_MODE_BLEND));
+
+    if (is_alpha)
+    {
+        mode = LLMaterial::DIFFUSE_ALPHA_MODE_BLEND;
+    }
+
+    if (mode == LLMaterial::DIFFUSE_ALPHA_MODE_MASK)
+    {
+        mgr->registerFace(group, facep, fullbright ? LLRenderPass::PASS_FULLBRIGHT_ALPHA_MASK : LLRenderPass::PASS_ALPHA_MASK);
+    }
+    else if (is_alpha)
+    {
+        mgr->registerFace(group, facep, LLRenderPass::PASS_ALPHA);
+    }
+    else if (gPipeline.shadersLoaded() && te->getShiny() && can_be_shiny)
+    {
+        mgr->registerFace(group, facep, fullbright ? LLRenderPass::PASS_FULLBRIGHT_SHINY : LLRenderPass::PASS_SHINY);
+    }
+    else
+    {
+        mgr->registerFace(group, facep, fullbright ? LLRenderPass::PASS_FULLBRIGHT : LLRenderPass::PASS_SIMPLE);
+    }
+}
+
+void registerLegacyShinyFace(
+    LLVolumeGeometryManager* mgr,
+    LLSpatialGroup* group,
+    LLFace* facep,
+    const LLTextureEntry* te,
+    LLViewerTexture* tex,
+    U32 mask,
+    bool hud_group,
+    bool fullbright,
+    bool use_legacy_bump)
+{
+    if (tex && tex->getPrimaryFormat() == GL_ALPHA)
+    { // invisiprim+shiny
+        if (!facep->getViewerObject()->isAttachment() && !facep->getViewerObject()->isRiggedMesh())
+        {
+            mgr->registerFace(group, facep, LLRenderPass::PASS_INVISI_SHINY);
+            mgr->registerFace(group, facep, LLRenderPass::PASS_INVISIBLE);
+        }
+    }
+    else if (!hud_group)
+    { // deferred rendering
+        if (te->getFullbright())
+        { // register in post deferred fullbright shiny pass
+            mgr->registerFace(group, facep, LLRenderPass::PASS_FULLBRIGHT_SHINY);
+            if (te->getBumpmap())
+            { // register in post deferred bump pass
+                mgr->registerFace(group, facep, LLRenderPass::PASS_POST_BUMP);
+            }
+        }
+        else if (use_legacy_bump)
+        { // register in deferred bump pass
+            llassert(mask & LLVertexBuffer::MAP_TANGENT);
+            mgr->registerFace(group, facep, LLRenderPass::PASS_BUMP);
+        }
+        else
+        { // register in deferred simple pass (deferred simple includes shiny)
+            llassert(mask & LLVertexBuffer::MAP_NORMAL);
+            mgr->registerFace(group, facep, LLRenderPass::PASS_SIMPLE);
+        }
+    }
+    else if (fullbright)
+    { // not deferred, register in standard fullbright shiny pass
+        mgr->registerFace(group, facep, LLRenderPass::PASS_FULLBRIGHT_SHINY);
+    }
+    else
+    { // not deferred or fullbright, register in standard shiny pass
+        mgr->registerFace(group, facep, LLRenderPass::PASS_SHINY);
+    }
+}
+
+void registerLegacyPassFace(
+    LLVolumeGeometryManager* mgr,
+    LLSpatialGroup* group,
+    LLFace* facep,
+    const LLTextureEntry* te,
+    LLViewerTexture* tex,
+    U32 mask,
+    bool hud_group,
+    bool fullbright,
+    bool bake_sunlight,
+    bool is_alpha,
+    bool can_be_shiny,
+    bool use_legacy_bump)
+{
+    if (is_alpha)
+    {
+        if (facep->getFaceColor().mV[3] <= 0.f)
+        { // 100% transparent, don't render unless we're highlighting transparent
+            LL_PROFILE_ZONE_NAMED_CATEGORY_VOLUME("facep->alpha -> invisible");
+            mgr->registerFace(group, facep, LLRenderPass::PASS_ALPHA_INVISIBLE);
+        }
+        else if (facep->canRenderAsMask() && !hud_group)
+        {
+            const bool mask_fullbright = (te && te->getFullbright()) || LLPipeline::sNoAlpha;
+            mgr->registerFace(group, facep, mask_fullbright ? LLRenderPass::PASS_FULLBRIGHT_ALPHA_MASK : LLRenderPass::PASS_ALPHA_MASK);
+        }
+        else
+        {
+            mgr->registerFace(group, facep, LLRenderPass::PASS_ALPHA);
+        }
+        return;
+    }
+
+    if (gPipeline.shadersLoaded() && te && te->getShiny() && can_be_shiny)
+    {
+        registerLegacyShinyFace(mgr, group, facep, te, tex, mask, hud_group, fullbright, use_legacy_bump);
+        return;
+    }
+
+    // not alpha and not shiny
+    if (tex && tex->getPrimaryFormat() == GL_ALPHA)
+    { // invisiprim
+        if (!facep->getViewerObject()->isAttachment() && !facep->getViewerObject()->isRiggedMesh())
+        {
+            mgr->registerFace(group, facep, LLRenderPass::PASS_INVISIBLE);
+        }
+    }
+    else if (fullbright || bake_sunlight)
+    { // fullbright
+        mgr->registerFace(group, facep, LLRenderPass::PASS_FULLBRIGHT);
+        if (!hud_group && use_legacy_bump)
+        { // if this is the deferred render and a bump map is present, register in post deferred bump
+            mgr->registerFace(group, facep, LLRenderPass::PASS_POST_BUMP);
+        }
+    }
+    else if (use_legacy_bump)
+    { // non-shiny or fullbright deferred bump
+        llassert(mask & LLVertexBuffer::MAP_TANGENT);
+        mgr->registerFace(group, facep, LLRenderPass::PASS_BUMP);
+    }
+    else
+    { // all around simple
+        llassert(mask & LLVertexBuffer::MAP_NORMAL);
+        mgr->registerFace(group, facep, LLRenderPass::PASS_SIMPLE);
+    }
+
+    if (!gPipeline.shadersLoaded() && te && te->getShiny())
+    { // shiny as an extra pass when shaders are disabled
+        mgr->registerFace(group, facep, LLRenderPass::PASS_SHINY);
+    }
+}
+
+struct FaceRenderContext
+{
+    const LLTextureEntry* mTE = nullptr;
+    LLGLTFMaterial* mGLTFMat = nullptr;
+    LLMaterial* mMat = nullptr;
+    LLViewerTexture* mTex = nullptr;
+    bool mFullbright = false;
+    bool mIsAlpha = false;
+    bool mCanBeShiny = false;
+    bool mUseLegacyBump = false;
+    bool mBlinnPhongOpaque = true;
+    bool mBlinnPhongTransparent = false;
 };
+
+FaceRenderContext buildFaceRenderContext(const LLFace* facep, U32 mask, bool hud_group)
+{
+    FaceRenderContext ctx;
+    ctx.mFullbright = facep->isState(LLFace::FULLBRIGHT) || ((mask & LLVertexBuffer::MAP_NORMAL) == 0);
+    ctx.mTE = facep->getTextureEntry();
+    ctx.mGLTFMat = ctx.mTE ? ctx.mTE->getGLTFRenderMaterial() : nullptr;
+
+    if (hud_group && ctx.mGLTFMat == nullptr)
+    { // all hud attachments are fullbright
+        ctx.mFullbright = true;
+    }
+
+    ctx.mTex = facep->getTexture();
+    ctx.mIsAlpha = (facep->getPoolType() == LLDrawPool::POOL_ALPHA);
+
+    // ignore traditional material if GLTF material is present
+    if (ctx.mGLTFMat == nullptr && ctx.mTE)
+    {
+        ctx.mMat = ctx.mTE->getMaterialParams().get();
+        ctx.mCanBeShiny = true;
+        if (ctx.mMat)
+        {
+            const U8 mode = ctx.mMat->getDiffuseAlphaMode();
+            ctx.mCanBeShiny = (mode == LLMaterial::DIFFUSE_ALPHA_MODE_NONE ||
+                               mode == LLMaterial::DIFFUSE_ALPHA_MODE_EMISSIVE);
+        }
+    }
+
+    const F32 blinn_phong_alpha = ctx.mTE ? ctx.mTE->getColor().mV[3] : 1.f;
+    ctx.mUseLegacyBump = ctx.mTE && ctx.mTE->getBumpmap() && (ctx.mTE->getBumpmap() < 18) &&
+                         (!ctx.mMat || ctx.mMat->getNormalID().isNull());
+    ctx.mBlinnPhongOpaque = blinn_phong_alpha >= 0.999f;
+    ctx.mBlinnPhongTransparent = blinn_phong_alpha < 0.999f;
+
+    if (!ctx.mGLTFMat)
+    {
+        ctx.mIsAlpha |= ctx.mBlinnPhongTransparent;
+    }
+
+    return ctx;
+}
+
+void registerFaceToRenderPass(
+    LLVolumeGeometryManager* mgr,
+    LLSpatialGroup* group,
+    LLFace* facep,
+    U32 mask,
+    bool hud_group,
+    bool distance_sort,
+    bool bake_sunlight,
+    bool force_simple)
+{
+    FaceRenderContext ctx = buildFaceRenderContext(facep, mask, hud_group);
+
+    if (ctx.mGLTFMat)
+    { // all other parameters ignored if gltf material is present
+        if (ctx.mGLTFMat->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_BLEND)
+        {
+            mgr->registerFace(group, facep, LLRenderPass::PASS_ALPHA);
+            ctx.mIsAlpha = true;
+        }
+        else if (ctx.mGLTFMat->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_MASK)
+        {
+            mgr->registerFace(group, facep, LLRenderPass::PASS_GLTF_PBR_ALPHA_MASK);
+        }
+        else
+        {
+            mgr->registerFace(group, facep, LLRenderPass::PASS_GLTF_PBR);
+        }
+    }
+    else if (ctx.mMat && !hud_group)
+    {
+        registerBlinnPhongMaterialFace(
+            mgr, group, facep, ctx.mTE, ctx.mMat, mask, ctx.mIsAlpha,
+            ctx.mBlinnPhongOpaque, ctx.mBlinnPhongTransparent, ctx.mUseLegacyBump, distance_sort);
+    }
+    else if (ctx.mMat)
+    {
+        registerHudMaterialFace(mgr, group, facep, ctx.mTE, ctx.mMat, ctx.mFullbright, ctx.mCanBeShiny, ctx.mIsAlpha);
+    }
+    else
+    {
+        registerLegacyPassFace(
+            mgr, group, facep, ctx.mTE, ctx.mTex, mask, hud_group,
+            ctx.mFullbright, bake_sunlight, ctx.mIsAlpha, ctx.mCanBeShiny, ctx.mUseLegacyBump);
+    }
+
+    if (!ctx.mIsAlpha && hud_group)
+    {
+        llassert((mask & LLVertexBuffer::MAP_NORMAL) || ctx.mFullbright);
+        facep->setPoolType(ctx.mFullbright ? LLDrawPool::POOL_FULLBRIGHT : LLDrawPool::POOL_SIMPLE);
+
+        if (!force_simple && ctx.mUseLegacyBump)
+        {
+            llassert(mask & LLVertexBuffer::MAP_TANGENT);
+            mgr->registerFace(group, facep, LLRenderPass::PASS_BUMP);
+        }
+    }
+
+    if (!ctx.mIsAlpha && LLPipeline::sRenderGlow && ctx.mTE && ctx.mTE->getGlow() > 0.f)
+    {
+        mgr->registerFace(group, facep, ctx.mGLTFMat ? LLRenderPass::PASS_GLTF_GLOW : LLRenderPass::PASS_GLOW);
+    }
+}
+
+} // anonymous namespace
 
 U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace** faces, U32 face_count, bool distance_sort, bool batch_textures, bool rigged)
 {
@@ -6685,229 +7406,40 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
 
     U32 geometryBytes = 0;
 
-    //calculate maximum number of vertices to store in a single buffer
+    // calculate maximum number of vertices to store in a single buffer
     static LLCachedControl<S32> max_vbo_size(gSavedSettings, "RenderMaxVBOSize", 512);
-    U32 max_vertices = (max_vbo_size * 1024)/LLVertexBuffer::calcVertexSize(group->getSpatialPartition()->mVertexDataMask);
-    max_vertices = llmin(max_vertices, (U32) 65535);
+    U32 max_vertices = (max_vbo_size * 1024) / LLVertexBuffer::calcVertexSize(group->getSpatialPartition()->mVertexDataMask);
+    max_vertices = llmin(max_vertices, static_cast<U32>(65535));
 
-    {
-        LL_PROFILE_ZONE_NAMED_CATEGORY_VOLUME("genDrawInfo - sort");
+    sortFacesForBatching(faces, face_count, distance_sort, rigged);
 
-        if (rigged)
-        {
-            if (!distance_sort) // <--- alpha "sort" rigged faces by maintaining original draw order
-            {
-                //sort faces by things that break batches, including avatar and mesh id
-                std::sort(faces, faces + face_count, CompareBatchBreakerRigged());
-            }
-        }
-        else if (!distance_sort)
-        {
-            //sort faces by things that break batches, not including avatar and mesh id
-            std::sort(faces, faces + face_count, CompareBatchBreaker());
-        }
-        else
-        {
-            //sort faces by distance
-            std::sort(faces, faces+face_count, LLFace::CompareDistanceGreater());
-        }
-    }
-
-    bool hud_group = group->isHUDGroup() ;
+    const bool hud_group = group->isHUDGroup();
     static LLCachedControl<bool> sUseStaticMegaArena(gSavedSettings, "RenderUseStaticMegaArena", true);
     const bool allow_static_mega = !rigged && !hud_group && !distance_sort
         && !group->getSpatialPartition()->asBridge()
         && sUseStaticMegaArena
         && gGLManager.mHasRiggedSSBO;
+
     LLFace** face_iter = faces;
-    LLFace** end_faces = faces+face_count;
-
+    LLFace** end_faces = faces + face_count;
     LLSpatialGroup::buffer_map_t buffer_map;
-
-    LLViewerTexture* last_tex = NULL;
-
-    S32 texture_index_channels = (allow_static_mega && gGLManager.mHasBindlessTexture) ? 1 : LLGLSLShader::sIndexedTextureChannels;
-
+    const S32 texture_index_channels = (allow_static_mega && gGLManager.mHasBindlessTexture) ? 1 : LLGLSLShader::sIndexedTextureChannels;
     bool flexi = false;
 
     while (face_iter != end_faces)
     {
-        //pull off next face
-        LLFace* facep = *face_iter;
-        LLViewerTexture* tex = facep->getTexture();
-        const LLTextureEntry* te = facep->getTextureEntry();
-        LLMaterialPtr mat = te->getMaterialParams();
-        LLMaterialID matId = te->getMaterialID();
+        const bool bake_sunlight = LLPipeline::sBakeSunlight && (*face_iter)->getDrawable()->isStatic();
 
-        // if (distance_sort)
-        // {
-        //  tex = NULL;
-        // }
+        BatchMetrics batch;
+        batch.mFlexi = flexi;
+        LLFace** batch_end = collectBatchFaces(
+            face_iter, end_faces, max_vertices, texture_index_channels,
+            distance_sort, batch_textures, batch);
+        flexi = batch.mFlexi;
 
-        if (last_tex != tex)
-        {
-            last_tex = tex;
-        }
-
-        bool bake_sunlight = LLPipeline::sBakeSunlight && facep->getDrawable()->isStatic();
-
-        U32 index_count = facep->getIndicesCount();
-        U32 geom_count = facep->getGeomCount();
-
-        flexi = flexi || facep->getViewerObject()->getVolume()->isUnique();
-
-        //sum up vertices needed for this render batch
-        LLFace** i = face_iter;
-        ++i;
-
-        const U32 MAX_TEXTURE_COUNT = 32;
-        LLViewerTexture* texture_list[MAX_TEXTURE_COUNT];
-
-        U32 texture_count = 0;
-
-        {
-            LL_PROFILE_ZONE_NAMED_CATEGORY_VOLUME("genDrawInfo - face size");
-            if (batch_textures)
-            {
-                U8 cur_tex = 0;
-                facep->setTextureIndex(cur_tex);
-                if (texture_count < MAX_TEXTURE_COUNT && tex) // <FS:Beq/> [FIRE-34534] guard additional cases of tex == null
-                {
-                    texture_list[texture_count++] = tex;
-                }
-
-                if (can_batch_texture(facep))
-                { //populate texture_list with any textures that can be batched
-                  //move i to the next unbatchable face
-                    while (i != end_faces)
-                    {
-                        facep = *i;
-
-                        if (!can_batch_texture(facep))
-                        { //face is bump mapped or has an animated texture matrix -- can't
-                            //batch more than 1 texture at a time
-                            facep->setTextureIndex(0);
-                            break;
-                        }
-
-                        if (facep->getTexture() != tex)
-                        {
-                            if (distance_sort)
-                            { //textures might be out of order, see if texture exists in current batch
-                                bool found = false;
-                                for (U32 tex_idx = 0; tex_idx < texture_count; ++tex_idx)
-                                {
-                                    if (facep->getTexture() == texture_list[tex_idx])
-                                    {
-                                        cur_tex = tex_idx;
-                                        found = true;
-                                        break;
-                                    }
-                                }
-
-                                if (!found)
-                                {
-                                    cur_tex = texture_count;
-                                }
-                            }
-                            else
-                            {
-                                cur_tex++;
-                            }
-
-                            if (cur_tex >= texture_index_channels)
-                            { //cut batches when index channels are depleted
-                                break;
-                            }
-
-                            tex = facep->getTexture();
-
-                            // <FS:Beq> Quick hack test of proper batching logic
-                            // if (texture_count < MAX_TEXTURE_COUNT)
-                            // only add to the batch if this is a new texture
-                            if (cur_tex == texture_count && texture_count < MAX_TEXTURE_COUNT && tex) // <FS:Beq/> [FIRE-34534] guard additional cases of tex == null
-                            // </FS:Beq>
-                            {
-                                texture_list[texture_count++] = tex;
-                            }
-                        }
-
-                        if (geom_count + facep->getGeomCount() > max_vertices)
-                        { //cut batches on geom count too big
-                            break;
-                        }
-
-                        ++i;
-
-                        flexi = flexi || facep->getViewerObject()->getVolume()->isUnique();
-
-                        index_count += facep->getIndicesCount();
-                        geom_count += facep->getGeomCount();
-
-                        facep->setTextureIndex(cur_tex);
-                    }
-                }
-                else
-                {
-                    facep->setTextureIndex(0);
-                }
-
-                tex = texture_list[0];
-            }
-            else
-            {
-                while (i != end_faces &&
-                    (LLPipeline::sTextureBindTest ||
-                        (distance_sort ||
-                            ((*i)->getTexture() == tex))))
-                {
-                    facep = *i;
-                    const LLTextureEntry* nextTe = facep->getTextureEntry();
-                    if (nextTe->getMaterialID() != matId)
-                    {
-                        break;
-                    }
-
-                    //face has no texture index
-                    facep->mDrawInfo = NULL;
-                    facep->setTextureIndex(FACE_DO_NOT_BATCH_TEXTURES);
-
-                    if (geom_count + facep->getGeomCount() > max_vertices)
-                    { //cut batches on geom count too big
-                        break;
-                    }
-
-                    ++i;
-                    index_count += facep->getIndicesCount();
-                    geom_count += facep->getGeomCount();
-
-                    flexi = flexi || facep->getViewerObject()->getVolume()->isUnique();
-                }
-            }
-        }
-
-        //create vertex buffer
-        LLPointer<LLVertexBuffer> buffer;
-
-        {
-            LL_PROFILE_ZONE_NAMED_CATEGORY_VOLUME("genDrawInfo - allocate");
-            buffer = new LLVertexBuffer(mask);
-            if (rigged && !hud_group && !flexi && geom_count > 0 && geom_count <= 65535 && index_count > 0)
-            {
-                buffer->enableMegaArena(LLVertexBuffer::MEGA_RIGGED);
-            }
-            else if (allow_static_mega && !flexi && geom_count > 0 && geom_count <= 65535 && index_count > 0)
-            {
-                buffer->enableMegaArena(LLVertexBuffer::MEGA_STATIC);
-            }
-            if(!buffer->allocateBuffer(geom_count, index_count))
-            {
-                LL_WARNS() << "Failed to allocate group Vertex Buffer to "
-                    << geom_count << " vertices and "
-                    << index_count << " indices" << LL_ENDL;
-                buffer = NULL;
-            }
-        }
+        LLPointer<LLVertexBuffer> buffer = allocateBatchVertexBuffer(
+            mask, batch.mGeomCount, batch.mIndexCount,
+            rigged, hud_group, allow_static_mega, flexi);
 
         if (buffer)
         {
@@ -6915,15 +7447,12 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
             buffer_map[mask][*face_iter].push_back(buffer);
         }
 
-        //add face geometry
-
         U32 indices_index = 0;
         U16 index_offset = 0;
 
-        while (face_iter < i)
+        while (face_iter < batch_end)
         {
-            //update face indices for new buffer
-            facep = *face_iter;
+            LLFace* facep = *face_iter;
 
             if (buffer.isNull())
             {
@@ -6933,6 +7462,7 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
                 ++face_iter;
                 continue;
             }
+
             facep->setIndicesIndex(indices_index);
             facep->setGeomIndex(index_offset);
             facep->setVertexBuffer(buffer);
@@ -6942,383 +7472,13 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
                 LL_ERRS() << "Invalid texture index." << LL_ENDL;
             }
 
-            {
-                //for debugging, set last time face was updated vs moved
-                facep->updateRebuildFlags();
-
-                { //copy face geometry into vertex buffer
-                    LLDrawable* drawablep = facep->getDrawable();
-                    LLVOVolume* vobj = drawablep->getVOVolume();
-                    LLVolume* volume = vobj->getVolume();
-
-                    if (drawablep->isState(LLDrawable::ANIMATED_CHILD))
-                    {
-                        vobj->updateRelativeXform(true);
-                    }
-
-                    U32 te_idx = facep->getTEOffset();
-
-                    if (!facep->getGeometryVolume(*volume, te_idx,
-                        vobj->getRelativeXform(), vobj->getRelativeXformInvTrans(), index_offset,true))
-                    {
-                        LL_WARNS() << "Failed to get geometry for face!" << LL_ENDL;
-                    }
-
-                    if (drawablep->isState(LLDrawable::ANIMATED_CHILD))
-                    {
-                        vobj->updateRelativeXform(false);
-                    }
-                }
-            }
+            uploadFaceGeometry(facep, index_offset);
 
             index_offset += facep->getGeomCount();
             indices_index += facep->getIndicesCount();
 
-            //append face to appropriate render batch
-
-            bool force_simple = facep->getPixelArea() < FORCE_SIMPLE_RENDER_AREA;
-            bool fullbright = facep->isState(LLFace::FULLBRIGHT);
-            if ((mask & LLVertexBuffer::MAP_NORMAL) == 0)
-            { //paranoia check to make sure GL doesn't try to read non-existant normals
-                fullbright = true;
-            }
-
-            const LLTextureEntry* te = facep->getTextureEntry();
-            LLGLTFMaterial* gltf_mat = te->getGLTFRenderMaterial();
-
-            if (hud_group && gltf_mat == nullptr)
-            { //all hud attachments are fullbright
-                fullbright = true;
-            }
-
-            tex = facep->getTexture();
-
-            bool is_alpha = facep->getPoolType() == LLDrawPool::POOL_ALPHA;
-
-            LLMaterial* mat = nullptr;
-            bool can_be_shiny = false;
-
-            // ignore traditional material if GLTF material is present
-            if (gltf_mat == nullptr)
-            {
-                mat = te->getMaterialParams().get();
-
-                can_be_shiny = true;
-                if (mat)
-                {
-                    U8 mode = mat->getDiffuseAlphaMode();
-                    can_be_shiny = mode == LLMaterial::DIFFUSE_ALPHA_MODE_NONE ||
-                        mode == LLMaterial::DIFFUSE_ALPHA_MODE_EMISSIVE;
-                }
-            }
-
-            F32 blinn_phong_alpha = te->getColor().mV[3];
-            bool use_legacy_bump = te->getBumpmap() && (te->getBumpmap() < 18) && (!mat || mat->getNormalID().isNull());
-            bool blinn_phong_opaque = blinn_phong_alpha >= 0.999f;
-            bool blinn_phong_transparent = blinn_phong_alpha < 0.999f;
-
-            if (!gltf_mat)
-            {
-                is_alpha |= blinn_phong_transparent;
-            }
-
-            if (gltf_mat || (mat && !hud_group))
-            {
-                bool material_pass = false;
-
-                if (gltf_mat)
-                { // all other parameters ignored if gltf material is present
-                    if (gltf_mat->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_BLEND)
-                    {
-                        registerFace(group, facep, LLRenderPass::PASS_ALPHA);
-                        is_alpha = true;
-                    }
-                    else if (gltf_mat->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_MASK)
-                    {
-                        registerFace(group, facep, LLRenderPass::PASS_GLTF_PBR_ALPHA_MASK);
-                    }
-                    else
-                    {
-                        registerFace(group, facep, LLRenderPass::PASS_GLTF_PBR);
-                    }
-                }
-                else
-                // do NOT use 'fullbright' for this logic or you risk sending
-                // things without normals down the materials pipeline and will
-                // render poorly if not crash NORSPEC-240,314
-                //
-                if (te->getFullbright())
-                {
-                    if (mat->getDiffuseAlphaMode() == LLMaterial::DIFFUSE_ALPHA_MODE_MASK)
-                    {
-                        if (blinn_phong_opaque)
-                        {
-                            registerFace(group, facep, LLRenderPass::PASS_FULLBRIGHT_ALPHA_MASK);
-                        }
-                        else
-                        {
-                            registerFace(group, facep, LLRenderPass::PASS_ALPHA);
-                        }
-                    }
-                    else if (is_alpha)
-                    {
-                        registerFace(group, facep, LLRenderPass::PASS_ALPHA);
-                    }
-                    else
-                    {
-                        if (mat->getEnvironmentIntensity() > 0 || te->getShiny() > 0)
-                        {
-                            material_pass = true;
-                        }
-                        else
-                        {
-                            if (blinn_phong_opaque)
-                            {
-                                registerFace(group, facep, LLRenderPass::PASS_FULLBRIGHT);
-                            }
-                            else
-                            {
-                                registerFace(group, facep, LLRenderPass::PASS_ALPHA);
-                            }
-                        }
-                    }
-                }
-                else if (blinn_phong_transparent)
-                {
-                    registerFace(group, facep, LLRenderPass::PASS_ALPHA);
-                }
-                else if (use_legacy_bump)
-                {
-                    llassert(mask & LLVertexBuffer::MAP_TANGENT);
-                    // we have a material AND legacy bump settings, but no normal map
-                    registerFace(group, facep, LLRenderPass::PASS_BUMP);
-                }
-                else
-                {
-                    material_pass = true;
-                }
-
-                if (material_pass)
-                {
-                    static const U32 pass[] =
-                    {
-                        LLRenderPass::PASS_MATERIAL,
-                        LLRenderPass::PASS_ALPHA, //LLRenderPass::PASS_MATERIAL_ALPHA,
-                        LLRenderPass::PASS_MATERIAL_ALPHA_MASK,
-                        LLRenderPass::PASS_MATERIAL_ALPHA_EMISSIVE,
-                        LLRenderPass::PASS_SPECMAP,
-                        LLRenderPass::PASS_ALPHA, //LLRenderPass::PASS_SPECMAP_BLEND,
-                        LLRenderPass::PASS_SPECMAP_MASK,
-                        LLRenderPass::PASS_SPECMAP_EMISSIVE,
-                        LLRenderPass::PASS_NORMMAP,
-                        LLRenderPass::PASS_ALPHA, //LLRenderPass::PASS_NORMMAP_BLEND,
-                        LLRenderPass::PASS_NORMMAP_MASK,
-                        LLRenderPass::PASS_NORMMAP_EMISSIVE,
-                        LLRenderPass::PASS_NORMSPEC,
-                        LLRenderPass::PASS_ALPHA, //LLRenderPass::PASS_NORMSPEC_BLEND,
-                        LLRenderPass::PASS_NORMSPEC_MASK,
-                        LLRenderPass::PASS_NORMSPEC_EMISSIVE,
-                    };
-
-                    U32 alpha_mode = mat->getDiffuseAlphaMode();
-                    if (!distance_sort && alpha_mode == LLMaterial::DIFFUSE_ALPHA_MODE_BLEND)
-                    { // HACK - this should never happen, but sometimes we get a material that thinks it has alpha blending when it ought not
-                        alpha_mode = LLMaterial::DIFFUSE_ALPHA_MODE_NONE;
-                    }
-                    U32 mask = mat->getShaderMask(alpha_mode, is_alpha);
-
-                    U32 vb_mask = facep->getVertexBuffer()->getTypeMask();
-
-                    // HACK - this should also never happen, but sometimes we get here and the material thinks it has a specmap now
-                    // even though it didn't appear to have a specmap when the face was added to the list of faces
-                    if ((mask & 0x4) && !(vb_mask & LLVertexBuffer::MAP_TEXCOORD2))
-                    {
-                        mask &= ~0x4;
-                    }
-
-                    llassert(mask < sizeof(pass)/sizeof(U32));
-
-                    mask = llmin(mask, (U32)(sizeof(pass)/sizeof(U32)-1));
-
-                    // if this is going into alpha pool, distance sort MUST be true
-                    llassert(pass[mask] == LLRenderPass::PASS_ALPHA ? distance_sort : true);
-                    registerFace(group, facep, pass[mask]);
-                }
-            }
-            else if (mat)
-            {
-                U8 mode = mat->getDiffuseAlphaMode();
-
-                is_alpha = (is_alpha || (mode == LLMaterial::DIFFUSE_ALPHA_MODE_BLEND));
-
-                if (is_alpha)
-                {
-                    mode = LLMaterial::DIFFUSE_ALPHA_MODE_BLEND;
-                }
-
-                if (mode == LLMaterial::DIFFUSE_ALPHA_MODE_MASK)
-                {
-                    registerFace(group, facep, fullbright ? LLRenderPass::PASS_FULLBRIGHT_ALPHA_MASK : LLRenderPass::PASS_ALPHA_MASK);
-                }
-                else if (is_alpha )
-                {
-                    registerFace(group, facep, LLRenderPass::PASS_ALPHA);
-                }
-                else if (gPipeline.shadersLoaded()
-                    && te->getShiny()
-                    && can_be_shiny)
-                {
-                    registerFace(group, facep, fullbright ? LLRenderPass::PASS_FULLBRIGHT_SHINY : LLRenderPass::PASS_SHINY);
-                }
-                else
-                {
-                    registerFace(group, facep, fullbright ? LLRenderPass::PASS_FULLBRIGHT : LLRenderPass::PASS_SIMPLE);
-                }
-            }
-            else if (is_alpha)
-            {
-                // can we safely treat this as an alpha mask?
-                if (facep->getFaceColor().mV[3] <= 0.f)
-                { //100% transparent, don't render unless we're highlighting transparent
-                    LL_PROFILE_ZONE_NAMED_CATEGORY_VOLUME("facep->alpha -> invisible");
-                    registerFace(group, facep, LLRenderPass::PASS_ALPHA_INVISIBLE);
-                }
-                else if (facep->canRenderAsMask() && !hud_group)
-                {
-                    if (te->getFullbright() || LLPipeline::sNoAlpha)
-                    {
-                        registerFace(group, facep, LLRenderPass::PASS_FULLBRIGHT_ALPHA_MASK);
-                    }
-                    else
-                    {
-                        registerFace(group, facep, LLRenderPass::PASS_ALPHA_MASK);
-                    }
-                }
-                else
-                {
-                    registerFace(group, facep, LLRenderPass::PASS_ALPHA);
-                }
-            }
-            else if (gPipeline.shadersLoaded()
-                && te->getShiny()
-                && can_be_shiny)
-            { //shiny
-                if (tex && tex->getPrimaryFormat() == GL_ALPHA)
-                { //invisiprim+shiny
-                    if (!facep->getViewerObject()->isAttachment() && !facep->getViewerObject()->isRiggedMesh())
-                    {
-                        registerFace(group, facep, LLRenderPass::PASS_INVISI_SHINY);
-                        registerFace(group, facep, LLRenderPass::PASS_INVISIBLE);
-                    }
-                }
-                else if (!hud_group)
-                { //deferred rendering
-                    if (te->getFullbright())
-                    { //register in post deferred fullbright shiny pass
-                        registerFace(group, facep, LLRenderPass::PASS_FULLBRIGHT_SHINY);
-                        if (te->getBumpmap())
-                        { //register in post deferred bump pass
-                            registerFace(group, facep, LLRenderPass::PASS_POST_BUMP);
-                        }
-                    }
-                    else if (use_legacy_bump)
-                    { //register in deferred bump pass
-                        llassert(mask& LLVertexBuffer::MAP_TANGENT);
-                        registerFace(group, facep, LLRenderPass::PASS_BUMP);
-                    }
-                    else
-                    { //register in deferred simple pass (deferred simple includes shiny)
-                        llassert(mask & LLVertexBuffer::MAP_NORMAL);
-                        registerFace(group, facep, LLRenderPass::PASS_SIMPLE);
-                    }
-                }
-                else if (fullbright)
-                {   //not deferred, register in standard fullbright shiny pass
-                    registerFace(group, facep, LLRenderPass::PASS_FULLBRIGHT_SHINY);
-                }
-                else
-                { //not deferred or fullbright, register in standard shiny pass
-                    registerFace(group, facep, LLRenderPass::PASS_SHINY);
-                }
-            }
-            else
-            { //not alpha and not shiny
-                if (!is_alpha && tex && tex->getPrimaryFormat() == GL_ALPHA)
-                { //invisiprim
-                    if (!facep->getViewerObject()->isAttachment() && !facep->getViewerObject()->isRiggedMesh())
-                    {
-                        registerFace(group, facep, LLRenderPass::PASS_INVISIBLE);
-                    }
-                }
-                else if (fullbright || bake_sunlight)
-                { //fullbright
-                    if (mat && mat->getDiffuseAlphaMode() == LLMaterial::DIFFUSE_ALPHA_MODE_MASK)
-                    {
-                        registerFace(group, facep, LLRenderPass::PASS_FULLBRIGHT_ALPHA_MASK);
-                    }
-                    else
-                    {
-                        registerFace(group, facep, LLRenderPass::PASS_FULLBRIGHT);
-                    }
-                    if (!hud_group && use_legacy_bump)
-                    { //if this is the deferred render and a bump map is present, register in post deferred bump
-                        registerFace(group, facep, LLRenderPass::PASS_POST_BUMP);
-                    }
-                }
-                else
-                {
-                    if (use_legacy_bump)
-                    { //non-shiny or fullbright deferred bump
-                        llassert(mask& LLVertexBuffer::MAP_TANGENT);
-                        registerFace(group, facep, LLRenderPass::PASS_BUMP);
-                    }
-                    else
-                    { //all around simple
-                        llassert(mask & LLVertexBuffer::MAP_NORMAL);
-                        if (mat && mat->getDiffuseAlphaMode() == LLMaterial::DIFFUSE_ALPHA_MODE_MASK)
-                        { //material alpha mask can be respected in non-deferred
-                            registerFace(group, facep, LLRenderPass::PASS_ALPHA_MASK);
-                        }
-                        else
-                        {
-                            registerFace(group, facep, LLRenderPass::PASS_SIMPLE);
-                        }
-                    }
-                }
-
-
-                if (!gPipeline.shadersLoaded() &&
-                    !is_alpha &&
-                    te->getShiny())
-                { //shiny as an extra pass when shaders are disabled
-                    registerFace(group, facep, LLRenderPass::PASS_SHINY);
-                }
-            }
-
-            //not sure why this is here, and looks like it might cause bump mapped objects to get rendered redundantly -- davep 5/11/2010
-            if (!is_alpha && hud_group)
-            {
-                llassert((mask & LLVertexBuffer::MAP_NORMAL) || fullbright);
-                facep->setPoolType((fullbright) ? LLDrawPool::POOL_FULLBRIGHT : LLDrawPool::POOL_SIMPLE);
-
-                if (!force_simple && use_legacy_bump)
-                {
-                    llassert(mask & LLVertexBuffer::MAP_TANGENT);
-                    registerFace(group, facep, LLRenderPass::PASS_BUMP);
-                }
-            }
-
-            if (!is_alpha && LLPipeline::sRenderGlow && te->getGlow() > 0.f)
-            {
-                if (gltf_mat)
-                {
-                    registerFace(group, facep, LLRenderPass::PASS_GLTF_GLOW);
-                }
-                else
-                {
-                    registerFace(group, facep, LLRenderPass::PASS_GLOW);
-                }
-            }
+            const bool force_simple = facep->getPixelArea() < FORCE_SIMPLE_RENDER_AREA;
+            registerFaceToRenderPass(this, group, facep, mask, hud_group, distance_sort, bake_sunlight, force_simple);
 
             ++face_iter;
         }
@@ -7335,16 +7495,6 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
 
 void LLVolumeGeometryManager::addGeometryCount(LLSpatialGroup* group, U32& vertex_count, U32& index_count)
 {
-    //for each drawable
-    for (LLSpatialGroup::element_iter drawable_iter = group->getDataBegin(); drawable_iter != group->getDataEnd(); ++drawable_iter)
-    {
-        LLDrawable* drawablep = (LLDrawable*)(*drawable_iter)->getDrawable();
-
-        if (!drawablep || drawablep->isDead())
-        {
-            continue;
-        }
-    }
 }
 
 void LLGeometryManager::addGeometryCount(LLSpatialGroup* group, U32 &vertex_count, U32 &index_count)

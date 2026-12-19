@@ -197,7 +197,7 @@ namespace
         {
             // convert to C++ styled exception
             char integer_string[512];
-            sprintf(integer_string, "SEH, code: %lu\n", GetExceptionCode());
+            snprintf(integer_string, sizeof(integer_string), "SEH, code: %lu\n", GetExceptionCode());
             throw std::exception(integer_string);
         }
     }

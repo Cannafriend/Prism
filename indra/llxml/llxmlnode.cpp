@@ -29,6 +29,8 @@
 
 #include <iostream>
 #include <map>
+#include <memory>
+#include <random>
 
 #include "llxmlnode.h"
 
@@ -52,7 +54,7 @@ thread_local std::string LLXMLNode::sLastXMLFileError;
 
 LLXMLNode::LLXMLNode() :
     mID(""),
-    mParser(NULL),
+    mParser(nullptr),
     mIsAttribute(false),
     mVersionMajor(0),
     mVersionMinor(0),
@@ -61,20 +63,20 @@ LLXMLNode::LLXMLNode() :
     mType(TYPE_CONTAINER),
     mEncoding(ENCODING_DEFAULT),
     mLineNumber(-1),
-    mParent(NULL),
-    mChildren(NULL),
+    mParent(nullptr),
+    mChildren(nullptr),
     mAttributes(),
-    mPrev(NULL),
-    mNext(NULL),
-    mName(NULL),
+    mPrev(nullptr),
+    mNext(nullptr),
+    mName(nullptr),
     mValue(""),
-    mDefault(NULL)
+    mDefault(nullptr)
 {
 }
 
 LLXMLNode::LLXMLNode(const char* name, bool is_attribute) :
     mID(""),
-    mParser(NULL),
+    mParser(nullptr),
     mIsAttribute(is_attribute),
     mVersionMajor(0),
     mVersionMinor(0),
@@ -83,20 +85,20 @@ LLXMLNode::LLXMLNode(const char* name, bool is_attribute) :
     mType(TYPE_CONTAINER),
     mEncoding(ENCODING_DEFAULT),
     mLineNumber(-1),
-    mParent(NULL),
-    mChildren(NULL),
+    mParent(nullptr),
+    mChildren(nullptr),
     mAttributes(),
-    mPrev(NULL),
-    mNext(NULL),
+    mPrev(nullptr),
+    mNext(nullptr),
     mValue(""),
-    mDefault(NULL)
+    mDefault(nullptr)
 {
     mName = gStringTable.addStringEntry(name);
 }
 
 LLXMLNode::LLXMLNode(LLStringTableEntry* name, bool is_attribute) :
     mID(""),
-    mParser(NULL),
+    mParser(nullptr),
     mIsAttribute(is_attribute),
     mVersionMajor(0),
     mVersionMinor(0),
@@ -105,14 +107,14 @@ LLXMLNode::LLXMLNode(LLStringTableEntry* name, bool is_attribute) :
     mType(TYPE_CONTAINER),
     mEncoding(ENCODING_DEFAULT),
     mLineNumber(-1),
-    mParent(NULL),
-    mChildren(NULL),
+    mParent(nullptr),
+    mChildren(nullptr),
     mAttributes(),
-    mPrev(NULL),
-    mNext(NULL),
+    mPrev(nullptr),
+    mNext(nullptr),
     mName(name),
     mValue(""),
-    mDefault(NULL)
+    mDefault(nullptr)
 {
 }
 
@@ -127,12 +129,12 @@ LLXMLNode::LLXMLNode(const LLXMLNode& rhs) :
     mType(rhs.mType),
     mEncoding(rhs.mEncoding),
     mLineNumber(0),
-    mParser(NULL),
-    mParent(NULL),
-    mChildren(NULL),
+    mParser(nullptr),
+    mParent(nullptr),
+    mChildren(nullptr),
     mAttributes(),
-    mPrev(NULL),
-    mNext(NULL),
+    mPrev(nullptr),
+    mNext(nullptr),
     mName(rhs.mName),
     mValue(rhs.mValue),
     mDefault(rhs.mDefault)
@@ -177,30 +179,30 @@ LLXMLNode::~LLXMLNode()
              iter != mChildren->map.end(); ++iter)
         {
             LLXMLNodePtr child = iter->second;
-            child->mParent = NULL;
-            child->mNext = NULL;
-            child->mPrev = NULL;
+            child->mParent = nullptr;
+            child->mNext = nullptr;
+            child->mPrev = nullptr;
         }
         mChildren->map.clear();
-        mChildren->head = NULL;
-        mChildren->tail = NULL;
-        mChildren = NULL;
+        mChildren->head = nullptr;
+        mChildren->tail = nullptr;
+        mChildren = nullptr;
     }
     for (LLXMLAttribList::iterator iter = mAttributes.begin();
          iter != mAttributes.end(); ++iter)
     {
         LLXMLNodePtr attr = iter->second;
-        attr->mParent = NULL;
-        attr->mNext = NULL;
-        attr->mPrev = NULL;
+        attr->mParent = nullptr;
+        attr->mNext = nullptr;
+        attr->mPrev = nullptr;
     }
-    llassert(mParent == NULL);
-    mDefault = NULL;
+    llassert(mParent == nullptr);
+    mDefault = nullptr;
 }
 
 bool LLXMLNode::isNull()
 {
-    return (mName == NULL);
+    return (mName == nullptr);
 }
 
 // protected
@@ -215,7 +217,7 @@ bool LLXMLNode::removeChild(LLXMLNode *target_child)
         LLXMLAttribList::iterator children_itr = mAttributes.find(target_child->mName);
         if (children_itr != mAttributes.end())
         {
-            target_child->mParent = NULL;
+            target_child->mParent = nullptr;
             mAttributes.erase(children_itr);
             return true;
         }
@@ -241,13 +243,13 @@ bool LLXMLNode::removeChild(LLXMLNode *target_child)
                 if (prev.notNull()) prev->mNext = next;
                 if (next.notNull()) next->mPrev = prev;
 
-                target_child->mPrev = NULL;
-                target_child->mNext = NULL;
-                target_child->mParent = NULL;
+                target_child->mPrev = nullptr;
+                target_child->mNext = nullptr;
+                target_child->mParent = nullptr;
                 mChildren->map.erase(children_itr);
                 if (mChildren->map.empty())
                 {
-                    mChildren = NULL;
+                    mChildren = nullptr;
                 }
                 return true;
             }
@@ -266,7 +268,7 @@ bool LLXMLNode::removeChild(LLXMLNode *target_child)
 
 void LLXMLNode::addChild(LLXMLNodePtr& new_child)
 {
-    if (new_child->mParent != NULL)
+    if (new_child->mParent != nullptr)
     {
         if (new_child->mParent == this)
         {
@@ -341,10 +343,10 @@ void LLXMLNode::setParent(LLXMLNodePtr& new_parent)
     }
     else
     {
-        if (mParent != NULL)
+        if (mParent != nullptr)
         {
             LLXMLNodePtr old_parent = mParent;
-            mParent = NULL;
+            mParent = nullptr;
             old_parent->removeChild(this);
         }
     }
@@ -353,9 +355,9 @@ void LLXMLNode::setParent(LLXMLNodePtr& new_parent)
 
 void LLXMLNode::updateDefault()
 {
-    if (mParent != NULL && !mParent->mDefault.isNull())
+    if (mParent != nullptr && !mParent->mDefault.isNull())
     {
-        mDefault = NULL;
+        mDefault = nullptr;
 
         // Find default value in parent's default tree
         if (!mParent->mDefault.isNull())
@@ -390,7 +392,7 @@ void XMLCALL StartXMLNode(void *userData,
     // Set the parent-child relationship with the current active node
     LLXMLNode* parent = (LLXMLNode *)userData;
 
-    if (NULL == parent)
+    if (nullptr == parent)
     {
         LL_WARNS() << "parent (userData) is NULL; aborting function" << LL_ENDL;
         return;
@@ -405,7 +407,7 @@ void XMLCALL StartXMLNode(void *userData,
 
     // Parse attributes
     U32 pos = 0;
-    while (atts[pos] != NULL)
+    while (atts[pos] != nullptr)
     {
         std::string attr_name = atts[pos];
         std::string attr_value = atts[pos+1];
@@ -716,7 +718,7 @@ bool LLXMLNode::parseBuffer(
     sLastXMLFileError.clear();
 
     // Init
-    XML_Parser my_parser = XML_ParserCreate(NULL);
+    XML_Parser my_parser = XML_ParserCreate(nullptr);
     XML_SetElementHandler(my_parser, StartXMLNode, EndXMLNode);
     XML_SetCharacterDataHandler(my_parser, XMLData);
 
@@ -751,7 +753,7 @@ bool LLXMLNode::parseBuffer(
     {
         sLastXMLFileError = "Parse failure - wrong number of top-level nodes xml.";
         LL_WARNS() << sLastXMLFileError << LL_ENDL;
-        node = NULL;
+        node = nullptr;
         return false;
     }
 
@@ -772,7 +774,7 @@ bool LLXMLNode::parseStream(
 {
     sLastXMLFileError.clear();
     // Init
-    XML_Parser my_parser = XML_ParserCreate(NULL);
+    XML_Parser my_parser = XML_ParserCreate(nullptr);
     XML_SetElementHandler(my_parser, StartXMLNode, EndXMLNode);
     XML_SetCharacterDataHandler(my_parser, XMLData);
 
@@ -812,7 +814,7 @@ bool LLXMLNode::parseStream(
 
     if (!success)
     {
-        node = NULL;
+        node = nullptr;
         return false;
     }
 
@@ -820,7 +822,7 @@ bool LLXMLNode::parseStream(
     {
         sLastXMLFileError = "Parse failure - wrong number of top-level nodes xml.";
         LL_WARNS() << sLastXMLFileError << LL_ENDL;
-        node = NULL;
+        node = nullptr;
         return false;
     }
 
@@ -885,7 +887,7 @@ bool LLXMLNode::getLayeredXMLNode(LLXMLNodePtr& root,
         return false;
     }
 
-    if (!LLXMLNode::parseFile(filename, root, NULL))
+    if (!LLXMLNode::parseFile(filename, root, nullptr))
     {
         LL_WARNS() << "Problem reading UI description file: " << filename << " " << errno << LL_ENDL;
         return false;
@@ -905,7 +907,7 @@ bool LLXMLNode::getLayeredXMLNode(LLXMLNodePtr& root,
             continue;
         }
 
-        if (!LLXMLNode::parseFile(layer_filename, updateRoot, NULL))
+        if (!LLXMLNode::parseFile(layer_filename, updateRoot, nullptr))
         {
             LL_WARNS() << "Problem reading localized UI description file: " << layer_filename << LL_ENDL;
             return false;
@@ -1171,7 +1173,7 @@ void LLXMLNode::scrubToTree(LLXMLNode *tree)
         while (itor != mChildren->map.end())
         {
             LLXMLNodePtr child = itor->second;
-            LLXMLNodePtr child_tree = NULL;
+            LLXMLNodePtr child_tree = nullptr;
             // Look for this child in the default's children
             bool found = false;
             LLXMLChildList::iterator itor2 = tree->mChildren->map.begin();
@@ -1223,7 +1225,7 @@ bool LLXMLNode::getChild(const LLStringTableEntry* name, LLXMLNodePtr& node, boo
     {
         return mDefault->getChild(name, node, false);
     }
-    node = NULL;
+    node = nullptr;
     return false;
 }
 
@@ -1444,7 +1446,7 @@ bool LLXMLNode::getAttributeString(const char* name, std::string& value )
 
 LLXMLNodePtr LLXMLNode::getRoot()
 {
-    if (mParent == NULL)
+    if (mParent == nullptr)
     {
         return this;
     }
@@ -1475,7 +1477,7 @@ const char *LLXMLNode::parseInteger(const char *str, U64 *dest, bool *is_negativ
 
     str = skipWhitespace(str);
 
-    if (str[0] == 0) return NULL;
+    if (str[0] == 0) return nullptr;
 
     if (encoding == ENCODING_DECIMAL || encoding == ENCODING_DEFAULT)
     {
@@ -1530,7 +1532,7 @@ const char *LLXMLNode::parseInteger(const char *str, U64 *dest, bool *is_negativ
             }
             else
             {
-                return NULL;
+                return nullptr;
             }
             ++str;
         }
@@ -1538,7 +1540,7 @@ const char *LLXMLNode::parseInteger(const char *str, U64 *dest, bool *is_negativ
         *dest = ret;
         return str;
     }
-    return NULL;
+    return nullptr;
 }
 
 // 25 elements - decimal expansions of 1/(2^n), multiplied by 10 each iteration
@@ -1569,7 +1571,7 @@ const char *LLXMLNode::parseFloat(const char *str, F64 *dest, U32 precision, Enc
 {
     str = skipWhitespace(str);
 
-    if (str[0] == 0) return NULL;
+    if (str[0] == 0) return nullptr;
 
     if (encoding == ENCODING_DECIMAL || encoding == ENCODING_DEFAULT)
     {
@@ -1700,7 +1702,7 @@ const char *LLXMLNode::parseFloat(const char *str, F64 *dest, U32 precision, Enc
             U64 exp;
             bool is_negative;
             str = parseInteger(str, &exp, &is_negative, 64, ENCODING_DECIMAL);
-            if (str == NULL)
+            if (str == nullptr)
             {
                 exp = 1;
             }
@@ -1711,7 +1713,7 @@ const char *LLXMLNode::parseFloat(const char *str, F64 *dest, U32 precision, Enc
         if (str == base_str)
         {
             // no digits parsed
-            return NULL;
+            return nullptr;
         }
         else
         {
@@ -1738,11 +1740,11 @@ const char *LLXMLNode::parseFloat(const char *str, F64 *dest, U32 precision, Enc
             *dest = *(F64 *)&bytes_dest;
             break;
         default:
-            return NULL;
+            return nullptr;
         }
         return str;
     }
-    return NULL;
+    return nullptr;
 }
 
 U32 LLXMLNode::getBoolValue(U32 expected_length, bool *array)
@@ -1817,7 +1819,7 @@ U32 LLXMLNode::getByteValue(U32 expected_length, U8 *array, Encoding encoding)
         U64 value;
         bool is_negative;
         value_string = parseInteger(value_string, &value, &is_negative, 8, encoding);
-        if (value_string == NULL)
+        if (value_string == nullptr)
         {
             break;
         }
@@ -1869,7 +1871,7 @@ U32 LLXMLNode::getIntValue(U32 expected_length, S32 *array, Encoding encoding)
         U64 value;
         bool is_negative;
         value_string = parseInteger(value_string, &value, &is_negative, 32, encoding);
-        if (value_string == NULL)
+        if (value_string == nullptr)
         {
             break;
         }
@@ -1923,7 +1925,7 @@ U32 LLXMLNode::getUnsignedValue(U32 expected_length, U32 *array, Encoding encodi
         U64 value;
         bool is_negative;
         value_string = parseInteger(value_string, &value, &is_negative, 32, encoding);
-        if (value_string == NULL)
+        if (value_string == nullptr)
         {
             break;
         }
@@ -1977,7 +1979,7 @@ U32 LLXMLNode::getLongValue(U32 expected_length, U64 *array, Encoding encoding)
         U64 value;
         bool is_negative;
         value_string = parseInteger(value_string, &value, &is_negative, 64, encoding);
-        if (value_string == NULL)
+        if (value_string == nullptr)
         {
             break;
         }
@@ -2029,7 +2031,7 @@ U32 LLXMLNode::getFloatValue(U32 expected_length, F32 *array, Encoding encoding)
     {
         F64 value;
         value_string = parseFloat(value_string, &value, 32, encoding);
-        if (value_string == NULL)
+        if (value_string == nullptr)
         {
             break;
         }
@@ -2074,7 +2076,7 @@ U32 LLXMLNode::getDoubleValue(U32 expected_length, F64 *array, Encoding encoding
     {
         F64 value;
         value_string = parseFloat(value_string, &value, 64, encoding);
-        if (value_string == NULL)
+        if (value_string == nullptr)
         {
             break;
         }
@@ -2666,7 +2668,7 @@ void LLXMLNode::findDefault(LLXMLNode *defaults_list)
             }
         }
     }
-    mDefault = NULL;
+    mDefault = nullptr;
 }
 
 bool LLXMLNode::deleteChildren(const std::string& name)
@@ -2764,8 +2766,17 @@ U32 LLXMLNode::getChildCount() const
 
 U32 get_rand(U32 max_value)
 {
-    U32 random_num = rand() + ((U32)rand() << 16);
-    return (random_num % max_value);
+    if (max_value == 0)
+    {
+        return 0;
+    }
+    static thread_local std::unique_ptr<std::mt19937> sRng;
+    if (!sRng)
+    {
+        sRng = std::make_unique<std::mt19937>(std::random_device{}());
+    }
+    std::uniform_int_distribution<U32> dist(0, max_value - 1);
+    return dist(*sRng);
 }
 
 LLXMLNode *get_rand_node(LLXMLNode *node)
@@ -3239,7 +3250,7 @@ bool LLXMLNode::performUnitTest(std::string &error_buffer)
 
 LLXMLNodePtr LLXMLNode::getFirstChild() const
 {
-    if (mChildren.isNull()) return NULL;
+    if (mChildren.isNull()) return nullptr;
     LLXMLNodePtr ret = mChildren->head;
     return ret;
 }

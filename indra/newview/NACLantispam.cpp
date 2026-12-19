@@ -48,7 +48,7 @@ void NACLAntiSpamQueueEntry::updateEntryAmount()
 
 void NACLAntiSpamQueueEntry::updateEntryTime()
 {
-    mEntryTime = (U32)time(NULL);
+    mEntryTime = (U32)time(nullptr);
 }
 
 void NACLAntiSpamQueueEntry::setBlocked()
@@ -581,7 +581,7 @@ EAntispamCheckResult NACLAntiSpamRegistry::checkGlobalEntry(const LLUUID& source
         }
 
         U32 eTime = it->second->getEntryTime();
-        U32 currentTime = (U32)time(NULL);
+        U32 currentTime = (U32)time(nullptr);
         if ((currentTime - eTime) <= mGlobalTime)
         {
             it->second->updateEntryAmount();

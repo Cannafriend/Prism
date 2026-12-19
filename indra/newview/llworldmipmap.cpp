@@ -164,7 +164,7 @@ LLPointer<LLViewerFetchedTexture> LLWorldMipmap::getObjectsTile(U32 grid_x, U32 
         else
         {
             // Return with NULL if not found and we're not trying to load
-            return NULL;
+            return nullptr;
         }
     }
 
@@ -173,7 +173,7 @@ LLPointer<LLViewerFetchedTexture> LLWorldMipmap::getObjectsTile(U32 grid_x, U32 
     if (img->isMissingAsset())
     {
         // Return NULL if asset missing
-        return NULL;
+        return nullptr;
     }
     else
     {

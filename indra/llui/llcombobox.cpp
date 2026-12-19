@@ -87,7 +87,7 @@ LLComboBox::Params::Params()
 
 LLComboBox::LLComboBox(const LLComboBox::Params& p)
 :   LLUICtrl(p),
-    mTextEntry(NULL),
+    mTextEntry(nullptr),
     mTextEntryTentative(p.show_text_as_tentative),
     mForceDisableFulltextSearch(p.force_disable_fulltext_search), // <FS:Ansariel> Allow fulltext search in comboboxes
     mHasAutocompletedText(false),
@@ -690,7 +690,7 @@ void* LLComboBox::getCurrentUserdata()
     {
         return item->getUserdata();
     }
-    return NULL;
+    return nullptr;
 }
 
 

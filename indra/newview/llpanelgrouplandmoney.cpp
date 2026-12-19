@@ -247,15 +247,15 @@ LLPanelGroupLandMoney::impl::impl(LLPanelGroupLandMoney& panel)
     mNeedsSendGroupLandRequest = true;
     mNeedsApply = false;
 
-    mYourContributionEditorp = NULL;
-    mMapButtonp = NULL;
-    mGroupParcelsp = NULL;
-    mGroupOverLimitTextp = NULL;
-    mGroupOverLimitIconp = NULL;
+    mYourContributionEditorp = nullptr;
+    mMapButtonp = nullptr;
+    mGroupParcelsp = nullptr;
+    mGroupOverLimitTextp = nullptr;
+    mGroupOverLimitIconp = nullptr;
 
-    mMoneySalesTabEHp    = NULL;
-    mMoneyPlanningTabEHp = NULL;
-    mMoneyDetailsTabEHp  = NULL;
+    mMoneySalesTabEHp    = nullptr;
+    mMoneyPlanningTabEHp = nullptr;
+    mMoneyDetailsTabEHp  = nullptr;
 }
 
 LLPanelGroupLandMoney::impl::~impl()
@@ -315,7 +315,7 @@ bool LLPanelGroupLandMoney::impl::applyContribution()
     }
 
     // get new contribution and compare to available
-    S32 new_contribution = atoi(mYourContributionEditorp->getText().c_str());
+    S32 new_contribution = static_cast<S32>(llclamp<long long>(std::strtoll(mYourContributionEditorp->getText().c_str(), nullptr, 10), S32_MIN, S32_MAX));
 
     if( new_contribution != your_contribution &&
         new_contribution >= 0 &&
@@ -390,7 +390,7 @@ void LLPanelGroupLandMoney::impl::contributionCommitCallback(LLUICtrl* ctrl,
         int your_contribution = 0;
         int new_contribution = 0;
 
-        new_contribution= atoi(editorp->getText().c_str());
+        new_contribution = static_cast<int>(llclamp<long long>(std::strtoll(editorp->getText().c_str(), nullptr, 10), S32_MIN, S32_MAX));
         your_contribution = self->getStoredContribution();
 
         //reset their junk data to be "good" data to us
@@ -637,7 +637,7 @@ void LLPanelGroupLandMoney::update(LLGroupChange gc)
         {
             eh = get_if_there(LLGroupMoneyTabEventHandler::sTabsToHandlers,
                               panelp,
-                              (LLGroupMoneyTabEventHandler*)NULL);
+                              (LLGroupMoneyTabEventHandler*)nullptr);
             if ( eh ) eh->onClickTab();
         }
     }
@@ -1350,8 +1350,8 @@ LLGroupMoneyPlanningTabEventHandler::LLGroupMoneyPlanningTabEventHandler(LLTextE
                                                                          LLTabContainer* tab_containerp,
                                                                          LLPanel* panelp,
                                                                          const std::string& loading_text)
-    : LLGroupMoneyTabEventHandler(NULL,
-                                  NULL,
+    : LLGroupMoneyTabEventHandler(nullptr,
+                                  nullptr,
                                   text_editorp,
                                   tab_containerp,
                                   panelp,
@@ -1656,7 +1656,7 @@ void LLPanelGroupLandMoney::setGroupID(const LLUUID& id)
         earlierp = getChild<LLButton>("earlier_sales_button", true);
         laterp = getChild<LLButton>("later_sales_button", true);
         panelp = getChild<LLPanel>("group_money_sales_tab", true);
-        if(mImplementationp->mMoneySalesTabEHp == NULL)
+        if(mImplementationp->mMoneySalesTabEHp == nullptr)
             mImplementationp->mMoneySalesTabEHp = new LLGroupMoneySalesTabEventHandler(earlierp,laterp,textp,tabcp,panelp,loading_text);
         mImplementationp->mMoneySalesTabEHp->setGroupID(mGroupID);
     }

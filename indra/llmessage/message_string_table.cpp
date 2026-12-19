@@ -27,6 +27,7 @@
 #include "linden_common.h"
 
 #include "llerror.h"
+#include "llstring.h"
 #include "message.h"
 
 inline U32  message_hash_my_string(const char *str)
@@ -73,8 +74,7 @@ char* LLMessageStringTable::getString(const char *str)
         }
     }
     // not found, so add!
-    strncpy(mString[hash_value], str, MESSAGE_MAX_STRINGS_LENGTH);  /* Flawfinder: ignore */
-    mString[hash_value][MESSAGE_MAX_STRINGS_LENGTH - 1] = 0;
+    LLStringUtil::copy(mString[hash_value], str, MESSAGE_MAX_STRINGS_LENGTH);
     mEmpty[hash_value] = false;
     mUsed++;
     if (mUsed >= MESSAGE_NUMBER_OF_HASH_BUCKETS - 1)

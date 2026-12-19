@@ -44,12 +44,12 @@ bool LLScriptLibrary::loadLibrary(const std::string& filename)
         return false;
     }
     LL_INFOS() << "Loading script library at: " << filename << LL_ENDL;
-    for (LLXMLNode* pNode = xml_root->getFirstChild(); pNode != NULL; pNode = pNode->getNextSibling())
+    for (LLXMLNode* pNode = xml_root->getFirstChild(); pNode != nullptr; pNode = pNode->getNextSibling())
     {
         if (pNode->hasName("functions"))
         {
             std::string function;
-            for (LLXMLNode* pStringNode = pNode->getFirstChild(); pStringNode != NULL; pStringNode = pStringNode->getNextSibling())
+            for (LLXMLNode* pStringNode = pNode->getFirstChild(); pStringNode != nullptr; pStringNode = pStringNode->getNextSibling())
             {
                 if (!pStringNode->getAttributeString("name", function) ||
                     !pStringNode->hasName("function"))

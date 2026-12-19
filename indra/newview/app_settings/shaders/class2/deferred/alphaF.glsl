@@ -43,19 +43,6 @@ uniform sampler2D diffuseMap;
 #endif
 
 #if defined(HAS_RIGGED_BINDLESS) && !defined(IS_HUD) && !defined(IS_AVATAR_SKIN) && !defined(FOR_IMPOSTOR)
-struct RiggedDrawData
-{
-    uvec2 diffuseHandle;
-    uvec2 normHandle;
-    uvec2 specHandle;
-    uvec2 pad0;
-    vec4  specColor;
-    vec4  params;
-};
-layout(std430, binding = 1) readonly buffer RiggedDrawDataSSBO
-{
-    RiggedDrawData draw_data[];
-};
 flat in int vary_draw_id;
 #endif
 

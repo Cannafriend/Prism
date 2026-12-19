@@ -31,6 +31,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <memory>
 
 #ifdef WIN32
 #include "llwin32headers.h"
@@ -51,6 +52,9 @@ lang_country_variant_from_envstring(const char *str,
                                     char **variant) {
   int end = 0;
   int start;
+  std::unique_ptr<char[]> lang_buf;
+  std::unique_ptr<char[]> country_buf;
+  std::unique_ptr<char[]> variant_buf;
 
   /* get lang, if any */
   start = end;
@@ -60,14 +64,11 @@ lang_country_variant_from_envstring(const char *str,
   if (start != end) {
     int i;
     int len = end - start;
-    char *s = (char*)malloc(len + 1);
+    lang_buf = std::make_unique<char[]>(static_cast<size_t>(len) + 1);
     for (i=0; i<len; ++i) {
-      s[i] = tolower(str[start + i]);
+      lang_buf[i] = static_cast<char>(tolower(static_cast<unsigned char>(str[start + i])));
     }
-    s[i] = '\0';
-    *lang = s;
-  } else {
-    *lang = NULL;
+    lang_buf[i] = '\0';
   }
 
   if (str[end] && str[end]!=':') { /* not at end of str */
@@ -82,14 +83,11 @@ lang_country_variant_from_envstring(const char *str,
   if (start != end) {
     int i;
     int len = end - start;
-    char *s = (char*)malloc(len + 1);
+    country_buf = std::make_unique<char[]>(static_cast<size_t>(len) + 1);
     for (i=0; i<len; ++i) {
-      s[i] = toupper(str[start + i]);
+      country_buf[i] = static_cast<char>(toupper(static_cast<unsigned char>(str[start + i])));
     }
-    s[i] = '\0';
-    *country = s;
-  } else {
-    *country = NULL;
+    country_buf[i] = '\0';
   }
 
   if (str[end] && str[end]!=':') { /* not at end of str */
@@ -104,23 +102,24 @@ lang_country_variant_from_envstring(const char *str,
   if (start != end) {
     int i;
     int len = end - start;
-    char *s = (char*)malloc(len + 1);
+    variant_buf = std::make_unique<char[]>(static_cast<size_t>(len) + 1);
     for (i=0; i<len; ++i) {
-      s[i] = str[start + i];
+      variant_buf[i] = str[start + i];
     }
-    s[i] = '\0';
-    *variant = s;
-  } else {
-    *variant = NULL;
+    variant_buf[i] = '\0';
   }
+
+  *lang = lang_buf.release();
+  *country = country_buf.release();
+  *variant = variant_buf.release();
 }
 
 
 static int
 accumulate_locstring(const char *str, FL_Locale *l) {
-  char *lang = NULL;
-  char *country = NULL;
-  char *variant = NULL;
+  char *lang = nullptr;
+  char *country = nullptr;
+  char *variant = nullptr;
   if (str) {
     lang_country_variant_from_envstring(str, &lang, &country, &variant);
     if (lang) {
@@ -130,25 +129,28 @@ accumulate_locstring(const char *str, FL_Locale *l) {
       return 1;
     }
   }
-  free(lang); free(country); free(variant);
+  delete[] lang; delete[] country; delete[] variant;
   return 0;
 }
 
 #ifndef LL_WINDOWS
 static int
 accumulate_env(const char *name, FL_Locale *l) {
-  char *env;
-  char *lang = NULL;
-  char *country = NULL;
-  char *variant = NULL;
-  env = getenv(name);
+  char *env = getenv(name);
   if (env) {
     return accumulate_locstring(env, l);
   }
-  free(lang); free(country); free(variant);
   return 0;
 }
 #endif
+
+static char*
+dup_cstr(const char *src) {
+  size_t len = strlen(src);
+  char *s = new char[len + 1];
+  memcpy(s, src, len + 1);
+  return s;
+}
 
 static void
 canonise_fl(FL_Locale *l) {
@@ -156,23 +158,15 @@ canonise_fl(FL_Locale *l) {
   /* en_UK -> en_GB */
   if (l->lang && 0 == strcmp(l->lang, "en")) {
     if (l->country && 0 == strcmp(l->country, "UK")) {
-      free((void*)l->country);
-#ifdef LL_WINDOWS
-      l->country = _strdup("GB");
-#else
-      l->country = strdup("GB");
-#endif
+      delete[] l->country;
+      l->country = dup_cstr("GB");
     }
   }
   /* ja_JA -> ja_JP */
   if (l->lang && 0 == strcmp(l->lang, "ja")) {
     if (l->country && 0 == strcmp(l->country, "JA")) {
-      free((void*)l->country);
-#ifdef LL_WINDOWS
-      l->country = _strdup("JP");
-#else
-      l->country = strdup("JP");
-#endif
+      delete[] l->country;
+      l->country = dup_cstr("JP");
     }
   }
 }
@@ -451,10 +445,7 @@ lcid_to_fl(LCID lcid,
 FL_Success
 FL_FindLocale(FL_Locale **locale, FL_Domain domain) {
   FL_Success success = FL_FAILED;
-  FL_Locale *rtn = (FL_Locale*)malloc(sizeof(FL_Locale));
-  rtn->lang = NULL;
-  rtn->country = NULL;
-  rtn->variant = NULL;
+  FL_Locale *rtn = new FL_Locale{ nullptr, nullptr, nullptr };
 
 #ifdef WIN32
   /* win32 >= mswindows95 */
@@ -510,17 +501,11 @@ FL_FreeLocale(FL_Locale **locale) {
   if (locale) {
     FL_Locale *l = *locale;
     if (l) {
-      if (l->lang) {
-        free((void*)l->lang);
-      }
-      if (l->country) {
-        free((void*)l->country);
-      }
-      if (l->variant) {
-        free((void*)l->variant);
-      }
-      free(l);
-      *locale = NULL;
+      delete[] l->lang;
+      delete[] l->country;
+      delete[] l->variant;
+      delete l;
+      *locale = nullptr;
     }
   }
 }

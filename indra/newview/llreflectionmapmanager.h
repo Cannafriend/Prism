@@ -155,6 +155,8 @@ public:
     // call once at startup to allocate cubemap arrays
     void initReflectionMaps();
 
+    static void touchDefaultProbe(LLReflectionMap* probe);
+
     // True if currently updating a radiance map, false if currently updating an irradiance map
     bool isRadiancePass() { return mRadiancePass; }
 

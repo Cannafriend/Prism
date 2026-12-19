@@ -244,9 +244,9 @@ const std::string LLLocale::SYSTEM_LOCALE("C");
 
 LLLocale::LLLocale(const std::string& locale_string)
 {
-    mPrevLocaleString = setlocale( LC_ALL, NULL );
+    mPrevLocaleString = setlocale( LC_ALL, nullptr );
     char* new_locale_string = setlocale( LC_ALL, locale_string.c_str());
-    if ( new_locale_string == NULL)
+    if ( new_locale_string == nullptr)
     {
         // .c_str() : Workaround for a segfault in g++ < 4.5.3 -Zi
         LL_WARNS() << "Failed to set locale " << locale_string.c_str() << LL_ENDL;

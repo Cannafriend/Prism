@@ -486,7 +486,7 @@ void LLViewerShaderMgr::finalizeShaderList()
 // static
 LLViewerShaderMgr * LLViewerShaderMgr::instance()
 {
-    if(NULL == sInstance)
+    if(nullptr == sInstance)
     {
         sInstance = new LLViewerShaderMgr();
     }
@@ -497,10 +497,10 @@ LLViewerShaderMgr * LLViewerShaderMgr::instance()
 // static
 void LLViewerShaderMgr::releaseInstance()
 {
-    if (sInstance != NULL)
+    if (sInstance != nullptr)
     {
         delete sInstance;
-        sInstance = NULL;
+        sInstance = nullptr;
     }
 }
 
@@ -2637,7 +2637,7 @@ bool LLViewerShaderMgr::loadShadersDeferred()
     {
         gDeferredPostTonemapLegacyGammaCorrectProgram.mName = "Deferred Tonemap Legacy Gamma Post Process";
         gDeferredPostTonemapLegacyGammaCorrectProgram.mFeatures.hasSrgb = true;
-        gDeferredPostTonemapProgram.mFeatures.isDeferred = true;
+        gDeferredPostTonemapLegacyGammaCorrectProgram.mFeatures.isDeferred = true;
         gDeferredPostTonemapLegacyGammaCorrectProgram.mFeatures.hasTonemap = true;
         gDeferredPostTonemapLegacyGammaCorrectProgram.mShaderFiles.clear();
         gDeferredPostTonemapLegacyGammaCorrectProgram.clearPermutations();

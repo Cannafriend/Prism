@@ -101,7 +101,7 @@ LLPreviewTexture::LLPreviewTexture(const LLSD& key)
       mLastWidth(0),
       mAspectRatio(0.f),
       mPreviewToSave(false),
-      mImage(NULL),
+      mImage(nullptr),
       mImageOldBoostLevel(LLGLTexture::BOOST_NONE),
       mShowingButtons(false),
       mDisplayNameCallback(false),
@@ -145,7 +145,7 @@ LLPreviewTexture::~LLPreviewTexture()
         // <FS:Ansariel> Remove NO_DELETE texture state so image gets removed from memory (set by calling setBoostLevel(LLGLTexture::BOOST_PREVIEW))
         mImage->forceActive();
         // </FS:Ansariel>
-        mImage = NULL;
+        mImage = nullptr;
     }
 }
 

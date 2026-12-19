@@ -110,9 +110,9 @@ bool LLSetKeyBindDialog::sRecordKeys = false;
 
 LLSetKeyBindDialog::LLSetKeyBindDialog(const LLSD& key)
     : LLModalDialog(key),
-    pParent(NULL),
+    pParent(nullptr),
     mKeyFilterMask(DEFAULT_KEY_FILTER),
-    pUpdater(NULL),
+    pUpdater(nullptr),
     mLastMaskKey(0),
     mPendingMouseClick(CLICK_NONE),
     mContextConeOpacity(0.f),
@@ -156,13 +156,13 @@ void LLSetKeyBindDialog::onClose(bool app_quiting)
     if (pParent)
     {
         pParent->onCancelKeyBind();
-        pParent = NULL;
+        pParent = nullptr;
     }
     if (pUpdater)
     {
         // Doubleclick timer has't fired, delete it
         delete pUpdater;
-        pUpdater = NULL;
+        pUpdater = nullptr;
     }
     mPendingMouseClick = CLICK_NONE;
     LLModalDialog::onClose(app_quiting);
@@ -328,7 +328,7 @@ bool LLSetKeyBindDialog::handleAnyMouseClick(S32 x, S32 y, MASK mask, EMouseClic
         if (pUpdater && mPendingMouseClick == to_single_click(clicktype))
         {
             delete pUpdater;
-            pUpdater = NULL;
+            pUpdater = nullptr;
             mPendingMouseClick = CLICK_NONE;
         }
 
@@ -374,7 +374,7 @@ bool LLSetKeyBindDialog::handleAnyMouseClick(S32 x, S32 y, MASK mask, EMouseClic
             && ((mKeyFilterMask & ALLOW_MASK_MOUSE) != 0 || mask == 0))
         {
             delete pUpdater;
-            pUpdater = NULL;
+            pUpdater = nullptr;
             mPendingMouseClick = CLICK_NONE;
 
             setKeyBind(double_click, KEY_NONE, mask, pCheckBox->getValue().asBoolean());
@@ -449,7 +449,7 @@ void LLSetKeyBindDialog::onDefault(void* user_data)
     if (self->pParent)
     {
         self->pParent->onDefaultKeyBind(self->pCheckBox->getValue().asBoolean());
-        self->pParent = NULL;
+        self->pParent = nullptr;
     }
     self->closeFloater();
 }
@@ -460,7 +460,7 @@ void LLSetKeyBindDialog::onClickTimeout(void* user_data, EMouseClickType clickty
     LLSetKeyBindDialog* self = (LLSetKeyBindDialog*)user_data;
 
     // timer will delete itself after timeout
-    self->pUpdater = NULL;
+    self->pUpdater = nullptr;
     self->mPendingMouseClick = CLICK_NONE;
 
     self->setKeyBind(clicktype, KEY_NONE, mask, self->pCheckBox->getValue().asBoolean());
@@ -472,7 +472,7 @@ void LLSetKeyBindDialog::setKeyBind(EMouseClickType click, KEY key, MASK mask, b
     if (pParent)
     {
         pParent->onSetKeyBind(click, key, mask, all_modes);
-        pParent = NULL;
+        pParent = nullptr;
     }
 }
 

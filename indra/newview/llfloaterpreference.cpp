@@ -52,8 +52,6 @@
 #include "llfloaterreg.h"
 #include "llfloaterabout.h"
 #include "llfavoritesbar.h"
-#include "llfloaterpreferencesgraphicsadvanced.h"
-#include "llfloaterperformance.h"
 #include "llfloatersidepanelcontainer.h"
 // <FS:Ansariel> [FS communication UI]
 //#include "llfloaterimsession.h"
@@ -2038,11 +2036,11 @@ void LLFloaterPreference::changeExternalEditorPath(const std::vector<std::string
     CFBundleRef chosen_bundle = CFBundleCreate(kCFAllocatorDefault, path_url);                                              // get a handle for the bundle
     CFRelease(path_url);    // [FS:CR] Don't leave a mess clean up our objects after we use them
     LLSD args;
-    if (NULL != chosen_bundle)
+    if (nullptr != chosen_bundle)
     {
         CFDictionaryRef bundleInfoDict = CFBundleGetInfoDictionary(chosen_bundle);                                              // get the bundle's dictionary
         CFRelease(chosen_bundle);   // [FS:CR] Don't leave a mess clean up our objects after we use them
-        if (NULL != bundleInfoDict)
+        if (nullptr != bundleInfoDict)
         {
             CFStringRef executable_cfstr = (CFStringRef)CFDictionaryGetValue(bundleInfoDict, CFSTR("CFBundleExecutable"));  // get the name of the actual executable (e.g. TextEdit or firefox-bin)
             const int max_file_length = 256;                                                                                      // <FS:Beq/> another new complaint from clang
@@ -2800,7 +2798,7 @@ void LLFloaterPreference::refreshUI()
 // <FS:Ansariel> Improved graphics preferences
 void LLFloaterPreference::updateSliderText(LLSliderCtrl* ctrl, LLTextBox* text_box)
 {
-    if (text_box == NULL || ctrl== NULL)
+    if (text_box == nullptr || ctrl== nullptr)
         return;
 
     // get range and points when text should change
@@ -2962,7 +2960,7 @@ bool LLFloaterPreference::loadFromFilename(const std::string& filename, std::map
 {
     LLXMLNodePtr root;
 
-    if (!LLXMLNode::parseFile(filename, root, NULL))
+    if (!LLXMLNode::parseFile(filename, root, nullptr))
     {
         LL_WARNS("Preferences") << "Unable to parse file " << filename << LL_ENDL;
         return false;
@@ -3367,7 +3365,7 @@ void LLFloaterPreference::selectPanel(const LLSD& name)
 {
     LLTabContainer * tab_containerp = getChild<LLTabContainer>("pref core");
     LLPanel * panel = tab_containerp->getPanelByName(name.asStringRef());
-    if (NULL != panel)
+    if (nullptr != panel)
     {
         tab_containerp->selectTabPanel(panel);
     }
@@ -3377,7 +3375,7 @@ void LLFloaterPreference::setPanelVisibility(const LLSD& name, bool visible)
 {
     LLTabContainer * tab_containerp = getChild<LLTabContainer>("pref core");
     LLPanel * panel = tab_containerp->getPanelByName(name.asStringRef());
-    if (NULL != panel)
+    if (nullptr != panel)
     {
         tab_containerp->setTabVisibility(panel, visible);
     }
@@ -4561,7 +4559,7 @@ void LLPanelPreferenceControls::updateTable()
         std::string control = list[i]->getValue();
         if (!control.empty())
         {
-            LLScrollListCell* cell = NULL;
+            LLScrollListCell* cell = nullptr;
 
             S32 num_columns = pControlsTable->getNumColumns();
             for (S32 col = 1; col < num_columns; col++)
@@ -4629,7 +4627,7 @@ void LLPanelPreferenceControls::resetDirtyChilds()
 void LLPanelPreferenceControls::onListCommit()
 {
     LLScrollListItem* item = pControlsTable->getFirstSelected();
-    if (item == NULL)
+    if (item == nullptr)
     {
         return;
     }
@@ -5341,9 +5339,9 @@ static LLPanelInjector<LLPanelPreferenceSkins> t_pref_skins("panel_preference_sk
 
 LLPanelPreferenceSkins::LLPanelPreferenceSkins()
     : LLPanelPreference()
-    , m_pSkinCombo(NULL)
-    , m_pSkinThemeCombo(NULL)
-    , m_pSkinPreview(NULL) // <FS:PP> FIRE-1689: Skins preview image
+    , m_pSkinCombo(nullptr)
+    , m_pSkinThemeCombo(nullptr)
+    , m_pSkinPreview(nullptr) // <FS:PP> FIRE-1689: Skins preview image
 {
     m_Skin = gSavedSettings.getString("SkinCurrent");
     m_SkinTheme = gSavedSettings.getString("SkinCurrentTheme");
@@ -6242,7 +6240,7 @@ static LLPanelInjector<LLPanelPreferenceOpensim> t_pref_opensim("panel_preferenc
 
 #ifdef OPENSIM
 LLPanelPreferenceOpensim::LLPanelPreferenceOpensim() : LLPanelPreference(),
-    mGridListControl(NULL),
+    mGridListControl(nullptr),
     mGridListChangedCallbackConnection(),
     mGridAddedCallbackConnection()
 {

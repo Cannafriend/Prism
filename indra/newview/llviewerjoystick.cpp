@@ -188,12 +188,12 @@ BOOL CALLBACK di8_devices_callback(LPCDIDEVICEINSTANCE device_instance_ptr, LPVO
         {
             LL_DEBUGS("Joystick") << "Found and attempting to use device: " << product_name << LL_ENDL;
             LPDIRECTINPUT8       di8_interface = *((LPDIRECTINPUT8 *)gViewerWindow->getWindow()->getDirectInput8());
-            LPDIRECTINPUTDEVICE8 device = NULL;
+            LPDIRECTINPUTDEVICE8 device = nullptr;
 
             HRESULT status = di8_interface->CreateDevice(
                 device_instance_ptr->guidInstance, // REFGUID rguid,
                 &device,                           // LPDIRECTINPUTDEVICE * lplpDirectInputDevice,
-                NULL                               // LPUNKNOWN pUnkOuter
+                nullptr                               // LPUNKNOWN pUnkOuter
                 );
 
             if (status == DI_OK)
@@ -431,8 +431,8 @@ void LLViewerJoystick::init(bool autoenable)
                 std::string manufacturer = mLastDeviceUUID["manufacturer"].asString();
                 std::string product = mLastDeviceUUID["product"].asString();
 
-                strncpy(mNdofDev->manufacturer, manufacturer.c_str(), sizeof(mNdofDev->manufacturer));
-                strncpy(mNdofDev->product, product.c_str(), sizeof(mNdofDev->product));
+                LLStringUtil::copy(mNdofDev->manufacturer, manufacturer.c_str(), sizeof(mNdofDev->manufacturer));
+                LLStringUtil::copy(mNdofDev->product, product.c_str(), sizeof(mNdofDev->product));
 
                 if (ndof_init_first(mNdofDev, nullptr))
                 {
@@ -449,12 +449,12 @@ void LLViewerJoystick::init(bool autoenable)
 #endif
             if (mDriverState != JDS_INITIALIZED)
             {
-                if (!gViewerWindow->getWindow()->getInputDevices(device_type, osx_callback, win_callback, NULL))
+                if (!gViewerWindow->getWindow()->getInputDevices(device_type, osx_callback, win_callback, nullptr))
             {
                     LL_INFOS("Joystick") << "Failed to gather input devices. Falling back to ndof's init" << LL_ENDL;
                     // Failed to gather devices, init first suitable one
                 mLastDeviceUUID = LLSD();
-                void *preffered_device = NULL;
+                void *preffered_device = nullptr;
                 initDevice(preffered_device);
             }
             }
@@ -531,8 +531,8 @@ void LLViewerJoystick::initDevice(LLSD &guid)
         std::string manufacturer = mLastDeviceUUID["manufacturer"].asString();
         std::string product = mLastDeviceUUID["product"].asString();
 
-        strncpy(mNdofDev->manufacturer, manufacturer.c_str(), sizeof(mNdofDev->manufacturer));
-        strncpy(mNdofDev->product, product.c_str(), sizeof(mNdofDev->product));
+        LLStringUtil::copy(mNdofDev->manufacturer, manufacturer.c_str(), sizeof(mNdofDev->manufacturer));
+        LLStringUtil::copy(mNdofDev->product, product.c_str(), sizeof(mNdofDev->product));
 
         if (ndof_init_first(mNdofDev, nullptr))
         {
@@ -550,11 +550,11 @@ void LLViewerJoystick::initDevice(LLSD &guid)
 
     if (mDriverState != JDS_INITIALIZED)
     {
-        if (!gViewerWindow->getWindow()->getInputDevices(device_type, osx_callback, win_callback, NULL))
+        if (!gViewerWindow->getWindow()->getInputDevices(device_type, osx_callback, win_callback, nullptr))
         {
             LL_INFOS("Joystick") << "Failed to gather input devices. Falling back to ndof's init" << LL_ENDL;
             // Failed to gather devices from window, init first suitable one
-            void *preffered_device = NULL;
+            void *preffered_device = nullptr;
             mLastDeviceUUID = LLSD();
             initDevice(preffered_device);
         }
@@ -584,8 +584,8 @@ bool LLViewerJoystick::initDevice(void * preffered_device /*LPDIRECTINPUTDEVICE8
         std::string manufacturer = mLastDeviceUUID["manufacturer"].asString();
         std::string product = mLastDeviceUUID["product"].asString();
 
-        strncpy(mNdofDev->manufacturer, manufacturer.c_str(), sizeof(mNdofDev->manufacturer));
-        strncpy(mNdofDev->product, product.c_str(), sizeof(mNdofDev->product));
+        LLStringUtil::copy(mNdofDev->manufacturer, manufacturer.c_str(), sizeof(mNdofDev->manufacturer));
+        LLStringUtil::copy(mNdofDev->product, product.c_str(), sizeof(mNdofDev->product));
     }
     else
     {
@@ -593,16 +593,7 @@ bool LLViewerJoystick::initDevice(void * preffered_device /*LPDIRECTINPUTDEVICE8
         mNdofDev->manufacturer[0] = '\0';
     }
 #else
-#ifdef LL_LINUX
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wstringop-truncation"
-#endif
-    strncpy(mNdofDev->product, name.c_str(), sizeof(mNdofDev->product));
-#ifdef LL_LINUX
-#pragma GCC diagnostic pop
-#endif
-
-    mNdofDev->product[ sizeof(mNdofDev->product)-1 ] = 0;
+    LLStringUtil::copy(mNdofDev->product, name.c_str(), sizeof(mNdofDev->product));
     mNdofDev->manufacturer[0] = '\0';
 #endif
 
@@ -684,7 +675,7 @@ void LLViewerJoystick::terminate()
         ndof_libcleanup(); // frees alocated memory in mNdofDev
         sNdofLibInitialized = false;
         mDriverState = JDS_UNINITIALIZED;
-        mNdofDev = NULL;
+        mNdofDev = nullptr;
         mDeviceIs3DConnexion = false;
         LL_INFOS("Joystick") << "Terminated connection with NDOF device." << LL_ENDL;
     }
@@ -696,7 +687,7 @@ void LLViewerJoystick::updateStatus()
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_INPUT;
 #if LIB_NDOF
-    if (mNdofDev != NULL && mDriverState == JDS_INITIALIZED)
+    if (mNdofDev != nullptr && mDriverState == JDS_INITIALIZED)
     {
         ndof_update(mNdofDev);
         // <FS:Zi> FIRE-14344 - Add button preview and allow for more than 6 axes
@@ -1132,7 +1123,7 @@ void LLViewerJoystick::moveAvatar(bool reset)
     F32 val, dom_mov = 0.f;
     U32 dom_axis = Z_I;
 #if LIB_NDOF
-    bool absolute = mNdofDev != NULL && (gSavedSettings.getBOOL("Cursor3D") && mNdofDev->absolute);
+    bool absolute = mNdofDev != nullptr && (gSavedSettings.getBOOL("Cursor3D") && mNdofDev->absolute);
 #else
     bool absolute = false;
 #endif
@@ -1707,7 +1698,7 @@ LLSD LLViewerJoystick::getSessionStatsAsLLSD() const
 bool LLViewerJoystick::isLikeSpaceNavigator() const
 {
 #if LIB_NDOF
-    return (mNdofDev != NULL
+    return (mNdofDev != nullptr
             && isJoystickInitialized()
             && is3DConnexionDevice(mNdofDev->product));
 #else

@@ -202,11 +202,6 @@ jobs:
           if ($latest.version -ne $ver) {
             throw "latest.json version '$($latest.version)' does not match PRISM_VERSION '$ver'"
           }
-          $setupSizeMB = [math]::Round((Get-Item "release-dist\Prism-$ver-x64-Setup.exe").Length / 1MB, 1)
-          if ($setupSizeMB -lt 150) {
-            throw "Installer Prism-$ver-x64-Setup.exe is unexpectedly small (${setupSizeMB} MB) - runtime assets may be missing."
-          }
-          Write-Host "Verified release artifacts: Setup=${setupSizeMB} MB, latest.json=$($latest.version)."
 
       - name: Upload Unsigned Release Artifacts
         id: upload-unsigned

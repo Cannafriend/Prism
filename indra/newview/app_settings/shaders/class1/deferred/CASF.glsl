@@ -2549,13 +2549,7 @@ A_STATIC void CasSetup(
 #ifdef LEGACY_GAMMA
 uniform float gamma;
 
-vec3 legacyGamma(vec3 color)
-{
-    vec3 c = 1. - clamp(color, vec3(0.), vec3(1.));
-    c = 1. - pow(c, vec3(gamma)); // s/b inverted already CPU-side
-
-    return c;
-}
+vec3 legacyGamma(vec3 color, float gamma_val);
 #endif
 
 void main()
@@ -2567,7 +2561,7 @@ void main()
     diff.rgb = linear_to_srgb(diff.rgb);
 
 #ifdef LEGACY_GAMMA
-    diff.rgb = legacyGamma(diff.rgb);
+    diff.rgb = legacyGamma(diff.rgb, gamma);
 #endif
 
     frag_color = diff;

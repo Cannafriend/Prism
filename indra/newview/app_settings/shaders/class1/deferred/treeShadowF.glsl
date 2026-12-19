@@ -35,19 +35,6 @@ uniform sampler2D diffuseMap;
 in vec2 vary_texcoord0;
 
 #if defined(HAS_RIGGED_BINDLESS)
-struct RiggedDrawData
-{
-    uvec2 diffuseHandle;
-    uvec2 normHandle;
-    uvec2 specHandle;
-    uvec2 pad0;
-    vec4  specColor;
-    vec4  params;
-};
-layout(std430, binding = 1) readonly buffer RiggedDrawDataSSBO
-{
-    RiggedDrawData draw_data[];
-};
 flat in int vary_draw_id;
 #endif
 

@@ -31,6 +31,7 @@
 #include "llapp.h"
 #include "lluri.h"
 #include "llsd.h"
+#include <cstdlib>
 #include <iomanip>
 
 #include "lluuid.h"
@@ -671,7 +672,7 @@ U16 LLURI::hostPort() const
             return 21;
         return 0;
     }
-    return atoi(port.c_str());
+    return static_cast<U16>(std::strtol(port.c_str(), nullptr, 10));
 }
 
 std::string LLURI::path() const

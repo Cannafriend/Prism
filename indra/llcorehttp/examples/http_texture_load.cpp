@@ -29,6 +29,7 @@
 #include <iostream>
 #include <cstdio>
 #include <cstdlib>
+#include <random>
 #include <set>
 #include <map>
 #if !defined(WIN32)
@@ -63,7 +64,6 @@ static char url_format[1024] = "http://example.com/some/path?texture_id=%s.textu
 
 #if defined(WIN32)
 
-#define strncpy(_a, _b, _c)         strncpy_s(_a, _b, _c)
 #define strtok_r(_a, _b, _c)        strtok_s(_a, _b, _c)
 
 int getopt(int argc, char * const argv[], const char *optstring);
@@ -170,8 +170,14 @@ int main(int argc, char** argv)
         switch (option)
         {
         case 'u':
-            strncpy(url_format, optarg, sizeof(url_format));
-            url_format[sizeof(url_format) - 1] = '\0';
+            {
+                const size_t len = optarg ? llmin(std::strlen(optarg), sizeof(url_format) - 1) : 0;
+                if (len > 0)
+                {
+                    std::memcpy(url_format, optarg, len);
+                }
+                url_format[len] = '\0';
+            }
             break;
 
         case 'c':
@@ -277,24 +283,24 @@ int main(int argc, char** argv)
     LLCore::HttpRequest::setStaticPolicyOption(LLCore::HttpRequest::PO_CONNECTION_LIMIT,
                                                LLCore::HttpRequest::DEFAULT_POLICY_ID,
                                                concurrency_limit,
-                                               NULL);
+                                               nullptr);
     LLCore::HttpRequest::setStaticPolicyOption(LLCore::HttpRequest::PO_PER_HOST_CONNECTION_LIMIT,
                                                LLCore::HttpRequest::DEFAULT_POLICY_ID,
                                                concurrency_limit,
-                                               NULL);
+                                               nullptr);
     if (pipeline_depth)
     {
         LLCore::HttpRequest::setStaticPolicyOption(LLCore::HttpRequest::PO_PIPELINING_DEPTH,
                                                    LLCore::HttpRequest::DEFAULT_POLICY_ID,
                                                    pipeline_depth,
-                                                   NULL);
+                                                   nullptr);
     }
     if (tracing)
     {
         LLCore::HttpRequest::setStaticPolicyOption(LLCore::HttpRequest::PO_TRACE,
                                                    LLCore::HttpRequest::DEFAULT_POLICY_ID,
                                                    tracing,
-                                                   NULL);
+                                                   nullptr);
     }
     LLCore::HttpRequest::startThread();
 
@@ -437,6 +443,13 @@ namespace
 {
     void NoOpDeletor(LLCore::HttpHandler *)
     { /*NoOp*/ }
+
+    int randomRangeValue()
+    {
+        thread_local std::mt19937 rng(std::random_device{}());
+        std::uniform_int_distribution<int> dist(0, 999999);
+        return dist(rng);
+    }
 }
 
 bool WorkingSet::reload(LLCore::HttpRequest * hr, LLCore::HttpOptions::ptr_t & opt)
@@ -459,10 +472,10 @@ bool WorkingSet::reload(LLCore::HttpRequest * hr, LLCore::HttpOptions::ptr_t & o
 #endif
         int offset(mNoRange
                    ? 0
-                   : (mRandomRange ? ((unsigned long) rand()) % 1000000UL : mAssets[mAt].mOffset));
+                   : (mRandomRange ? randomRangeValue() : mAssets[mAt].mOffset));
         int length(mNoRange
                    ? 0
-                   : (mRandomRange ? ((unsigned long) rand()) % 1000000UL : mAssets[mAt].mLength));
+                   : (mRandomRange ? randomRangeValue() : mAssets[mAt].mLength));
 
         LLCore::HttpHandle handle;
         if (offset || length)
@@ -588,11 +601,11 @@ void WorkingSet::loadAssetUuids(FILE * in)
             token = strtok_r(buffer, " \t\n,", &state);
             if (token)
             {
-                int offset(atoi(token));
+                int offset(static_cast<int>(std::strtol(token, nullptr, 10)));
                 token = strtok_r(buffer, " \t\n,", &state);
                 if (token)
                 {
-                    int length(atoi(token));
+                    int length(static_cast<int>(std::strtol(token, nullptr, 10)));
                     asset.mOffset = offset;
                     asset.mLength = length;
                 }
@@ -651,7 +664,7 @@ int getopt(int argc, char * const argv[], const char *optstring)
         }
         else
         {
-            optarg = NULL;
+            optarg = nullptr;
             ++pos;
         }
         return *thing;
@@ -814,7 +827,7 @@ class Metrics::MetricsImpl
 {
 public:
     MetricsImpl()
-        : mProcFS(NULL),
+        : mProcFS(nullptr),
           mUsecsPerTick(U64L(0))
         {}
 
@@ -824,7 +837,7 @@ public:
             if (mProcFS)
             {
                 fclose(mProcFS);
-                mProcFS = NULL;
+                mProcFS = nullptr;
             }
         }
 
@@ -849,7 +862,7 @@ public:
             }
 
             U64 utime, stime;
-            if (scanProcFS(&utime, &stime, NULL))
+            if (scanProcFS(&utime, &stime, nullptr))
             {
                 metrics->mStartSTime = stime;
                 metrics->mStartUTime = utime;
@@ -863,7 +876,7 @@ public:
     void sample(Metrics * metrics)
         {
             U64 vsz;
-            if (scanProcFS(NULL, NULL, &vsz))
+            if (scanProcFS(nullptr, nullptr, &vsz))
             {
                 metrics->mMaxVSZ = (std::max)(metrics->mMaxVSZ, vsz);
                 metrics->mMinVSZ = (std::min)(metrics->mMinVSZ, vsz);
@@ -874,7 +887,7 @@ public:
     void term(Metrics * metrics)
         {
             U64 utime, stime;
-            if (scanProcFS(&utime, &stime, NULL))
+            if (scanProcFS(&utime, &stime, nullptr))
             {
                 metrics->mEndSTime = stime;
                 metrics->mEndUTime = utime;
@@ -886,7 +899,7 @@ public:
             if (mProcFS)
             {
                 fclose(mProcFS);
-                mProcFS = NULL;
+                mProcFS = nullptr;
             }
         }
 
@@ -986,7 +999,7 @@ Metrics::Metrics()
 Metrics::~Metrics()
 {
     delete mImpl;
-    mImpl = NULL;
+    mImpl = nullptr;
 }
 
 

@@ -32,7 +32,6 @@
 #include "llcombobox.h"
 #include "lliconctrl.h"
 #include "llframetimer.h"
-#include "llfloatergotoline.h"
 #include "lllivefile.h"
 #include "llsyntaxid.h"
 #include "llscripteditor.h"

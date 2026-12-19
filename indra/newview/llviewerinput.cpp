@@ -1297,7 +1297,7 @@ bool LLViewerInput::modeFromString(const std::string& string, S32 *mode)
         return true;
     }
 
-    S32 val = atoi(string.c_str());
+    S32 val = static_cast<S32>(std::strtol(string.c_str(), nullptr, 10));
     if (val >= 0 && val < MODE_COUNT)
     {
         *mode = val;
@@ -1813,7 +1813,7 @@ S32 LLViewerInput::loadBindingsXML(const std::string& filename)
                 // this is only for the file from user_settings
                 LL_INFOS("ViewerInput") << "Updating file " << filename << " to a newer version" << LL_ENDL;
                 LLFILE *fp = LLFile::fopen(filename, LLFILE_MODE("w"));
-                if (fp != NULL)
+                if (fp != nullptr)
                 {
                     LLXMLNode::writeHeaderToFile(fp);
                     output_node->writeToFile(fp);

@@ -701,7 +701,7 @@ void FSPanelFace::onMatTabChange()
     if( auto curr_mat = getCurrentMaterialType(); curr_mat != last_mat )
     {
         LLSelectNode* node = LLSelectMgr::getInstance()->getSelection()->getFirstNode();
-        LLViewerObject* objectp = node ? node->getObject() : NULL;
+        LLViewerObject* objectp = node ? node->getObject() : nullptr;
         if(objectp)
         {
             last_mat = curr_mat;
@@ -1625,7 +1625,7 @@ void FSPanelFace::sendTextureInfo()
 {
     if (mCheckPlanarAlign->getValue().asBoolean())
     {
-        LLFace* last_face = NULL;
+        LLFace* last_face = nullptr;
         bool identical_face =false;
         LLSelectedTE::getFace(last_face, identical_face);
         FSPanelFaceSetAlignedTEFunctor setfunc(this, last_face);
@@ -1643,7 +1643,7 @@ void FSPanelFace::sendTextureInfo()
 
 void FSPanelFace::alignTextureLayer()
 {
-    LLFace* last_face = NULL;
+    LLFace* last_face = nullptr;
     bool identical_face = false;
     LLSelectedTE::getFace(last_face, identical_face);
 
@@ -1660,7 +1660,7 @@ void FSPanelFace::getState()
 void FSPanelFace::updateUI(bool force_set_values /*false*/)
 { //set state of UI to match state of texture entry(ies)  (calls setEnabled, setValue, etc, but NOT setVisible)
     LLSelectNode* node = LLSelectMgr::getInstance()->getSelection()->getFirstNode();
-    LLViewerObject* objectp = node ? node->getObject() : NULL;
+    LLViewerObject* objectp = node ? node->getObject() : nullptr;
 
     if (objectp
         && objectp->getPCode() == LL_PCODE_VOLUME
@@ -4378,7 +4378,7 @@ void FSPanelFace::onCommitMaterialBumpyRot()
     {
         if (mCheckPlanarAlign->getValue().asBoolean())
         {
-            LLFace* last_face = NULL;
+            LLFace* last_face = nullptr;
             bool identical_face = false;
             LLSelectedTE::getFace(last_face, identical_face);
             FSPanelFaceSetAlignedTEFunctor setfunc(this, last_face);
@@ -4403,7 +4403,7 @@ void FSPanelFace::onCommitMaterialShinyRot()
     {
         if (mCheckPlanarAlign->getValue().asBoolean())
         {
-            LLFace* last_face = NULL;
+            LLFace* last_face = nullptr;
             bool identical_face = false;
             LLSelectedTE::getFace(last_face, identical_face);
             FSPanelFaceSetAlignedTEFunctor setfunc(this, last_face);
@@ -4618,7 +4618,7 @@ struct FSPanelFaceSetMediaFunctor : public LLSelectedTEFunctor
         viewer_media_t pMediaImpl;
 
         const LLTextureEntry &tep = object->getTEref(te);
-        const LLMediaEntry* mep = tep.hasMedia() ? tep.getMediaData() : NULL;
+        const LLMediaEntry* mep = tep.hasMedia() ? tep.getMediaData() : nullptr;
         if (mep)
         {
             pMediaImpl = LLViewerMedia::getInstance()->getMediaImplFromTextureID(mep->getMediaID());
@@ -5278,7 +5278,7 @@ void FSPanelFace::onPasteTexture(LLViewerObject* objectp, S32 te)
             if (te_data["te"].has("imageid"))
             {
                 const LLUUID& imageid = te_data["te"]["imageid"].asUUID(); //texture or asset id
-                LLViewerInventoryItem* itemp_res = NULL;
+                LLViewerInventoryItem* itemp_res = nullptr;
 
                 if (te_data["te"].has("imageitemid"))
                 {
@@ -5948,7 +5948,7 @@ void FSPanelFace::LLSelectedTE::getFace(LLFace*& face_to_return, bool& identical
     {
         LLFace* get(LLViewerObject* object, S32 te)
         {
-            return (object->mDrawable) ? object->mDrawable->getFace(te): NULL;
+            return (object->mDrawable) ? object->mDrawable->getFace(te): nullptr;
         }
     } get_te_face_func;
 
@@ -6025,7 +6025,7 @@ void FSPanelFace::LLSelectedTE::getTexId(LLUUID& id, bool& identical)
             {
                 if (te)
                 {
-                    LLViewerTexture* tex = te->getID().notNull() ? gTextureList.findImage(te->getID(), TEX_LIST_STANDARD) : NULL;
+                    LLViewerTexture* tex = te->getID().notNull() ? gTextureList.findImage(te->getID(), TEX_LIST_STANDARD) : nullptr;
                     if(!tex)
                     {
                         tex = LLViewerFetchedTexture::sDefaultImagep;

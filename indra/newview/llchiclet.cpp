@@ -93,11 +93,11 @@ LLSysWellChiclet::Params::Params()
 
 LLSysWellChiclet::LLSysWellChiclet(const Params& p)
     : LLChiclet(p)
-    , mButton(NULL)
+    , mButton(nullptr)
     , mCounter(0)
     , mMaxDisplayedCount(p.max_displayed_count)
     , mIsNewMessagesState(false)
-    , mFlashToLitTimer(NULL)
+    , mFlashToLitTimer(nullptr)
 {
     LLButton::Params button_params = p.button;
     mButton = LLUICtrlFactory::create<LLButton>(button_params);
@@ -224,7 +224,7 @@ LLIMWellChiclet::~LLIMWellChiclet()
     LLIMWellWindow* im_well_window = LLIMWellWindow::findInstance();
     if (im_well_window)
     {
-        im_well_window->setSysWellChiclet(NULL);
+        im_well_window->setSysWellChiclet(nullptr);
     }
 
     LLIMMgr::getInstance()->removeSessionObserver(this);
@@ -395,7 +395,7 @@ void LLNotificationChiclet::createMenu()
     enable_registrar.add("NotificationWellChicletMenu.EnableItem",
         boost::bind(&LLNotificationChiclet::enableMenuItem, this, _2));
 
-    llassert(LLMenuGL::sMenuContainer != NULL);
+    llassert(LLMenuGL::sMenuContainer != nullptr);
     LLContextMenu* menu = LLUICtrlFactory::getInstance()->createFromFile<LLContextMenu>
         ("menu_notification_well_button.xml",
          LLMenuGL::sMenuContainer,
@@ -441,7 +441,7 @@ bool LLNotificationChiclet::ChicletNotificationChannel::filterNotification( LLNo
     {
         // Assume that any offer notification with "getCanBeStored() == true" is the result of RLVa routing it to the notifcation syswell
         /*const*/ LLNotificationsUI::LLScreenChannel* pChannel = LLNotificationsUI::LLChannelManager::instance().getNotificationScreenChannel();
-        /*const*/ LLNotificationsUI::LLToast* pToast = (pChannel) ? pChannel->getToastByNotificationID(notification->getID()) : NULL;
+        /*const*/ LLNotificationsUI::LLToast* pToast = (pChannel) ? pChannel->getToastByNotificationID(notification->getID()) : nullptr;
         displayNotification = (pToast) && (pToast->getCanBeStored());
     }
 // [/SL:KB]
@@ -514,12 +514,12 @@ LLIMChiclet::LLIMChiclet(const LLIMChiclet::Params& p)
 : LLChiclet(p)
 , mShowSpeaker(false)
 , mDefaultWidth(p.rect().getWidth())
-, mNewMessagesIcon(NULL)
+, mNewMessagesIcon(nullptr)
 // <FS:Ansariel> [FS communication UI]
-, mSpeakerCtrl(NULL)
-, mCounterCtrl(NULL)
+, mSpeakerCtrl(nullptr)
+, mCounterCtrl(nullptr)
 // </FS:Ansariel> [FS communication UI]
-, mChicletButton(NULL)
+, mChicletButton(nullptr)
 {
     // <FS:Ansariel> [FS communication UI]
     enableCounterControl(p.enable_counter);
@@ -782,7 +782,7 @@ LLIMP2PChiclet::Params::Params()
 
 LLIMP2PChiclet::LLIMP2PChiclet(const Params& p)
 : LLIMChiclet(p)
-, mChicletIconCtrl(NULL)
+, mChicletIconCtrl(nullptr)
 {
     LLButton::Params button_params = p.chiclet_button;
     mChicletButton = LLUICtrlFactory::create<LLButton>(button_params);
@@ -893,7 +893,7 @@ LLAdHocChiclet::Params::Params()
 
 LLAdHocChiclet::LLAdHocChiclet(const Params& p)
 : LLIMChiclet(p)
-, mChicletIconCtrl(NULL)
+, mChicletIconCtrl(nullptr)
 {
     LLButton::Params button_params = p.chiclet_button;
     mChicletButton = LLUICtrlFactory::create<LLButton>(button_params);
@@ -1012,7 +1012,7 @@ LLIMGroupChiclet::Params::Params()
 LLIMGroupChiclet::LLIMGroupChiclet(const Params& p)
 : LLIMChiclet(p)
 , LLGroupMgrObserver(LLUUID::null)
-, mChicletIconCtrl(NULL)
+, mChicletIconCtrl(nullptr)
 {
     LLButton::Params button_params = p.chiclet_button;
     mChicletButton = LLUICtrlFactory::create<LLButton>(button_params);
@@ -1186,9 +1186,9 @@ LLChicletPanel::Params::Params()
 
 LLChicletPanel::LLChicletPanel(const Params&p)
 : LLPanel(p)
-, mScrollArea(NULL)
-, mLeftScrollButton(NULL)
-, mRightScrollButton(NULL)
+, mScrollArea(nullptr)
+, mLeftScrollButton(nullptr)
+, mRightScrollButton(nullptr)
 , mChicletPadding(p.chiclet_padding)
 , mScrollingOffset(p.scrolling_offset)
 , mScrollButtonHPad(p.scroll_button_hpad)
@@ -1242,7 +1242,7 @@ void LLChicletPanel::onMessageCountChanged(const LLSD& data)
     for (iter = chiclets.begin(); iter != chiclets.end(); iter++)
     {
         LLChiclet* chiclet = *iter;
-        if (chiclet != NULL)
+        if (chiclet != nullptr)
         {
             chiclet->setCounter(unread);
         }
@@ -1264,7 +1264,7 @@ void LLChicletPanel::objectChicletCallback(const LLSD& data)
     for (iter = chiclets.begin(); iter != chiclets.end(); iter++)
     {
         LLIMChiclet* chiclet = dynamic_cast<LLIMChiclet*>(*iter);
-        if (chiclet != NULL)
+        if (chiclet != nullptr)
         {
             // <FS:Ansariel> [FS communication UI]
             if(data.has("unread"))
@@ -1836,7 +1836,7 @@ bool LLChicletPanel::isAnyIMFloaterDoked()
         FSFloaterIM* im_floater = LLFloaterReg::findTypedInstance<FSFloaterIM>(
                 "fs_impanel", (*it)->getSessionId());
         // </FS:Ansariel> [FS communication UI]
-        if (im_floater != NULL && im_floater->getVisible()
+        if (im_floater != nullptr && im_floater->getVisible()
                 && !im_floater->isMinimized() && im_floater->isDocked())
         {
             res = true;
@@ -2009,7 +2009,7 @@ LLScriptChiclet::Params::Params()
 
 LLScriptChiclet::LLScriptChiclet(const Params&p)
  : LLIMChiclet(p)
- , mChicletIconCtrl(NULL)
+ , mChicletIconCtrl(nullptr)
 {
     LLButton::Params button_params = p.chiclet_button;
     mChicletButton = LLUICtrlFactory::create<LLButton>(button_params);
@@ -2093,7 +2093,7 @@ LLInvOfferChiclet::Params::Params()
 
 LLInvOfferChiclet::LLInvOfferChiclet(const Params&p)
  : LLIMChiclet(p)
- , mChicletIconCtrl(NULL)
+ , mChicletIconCtrl(nullptr)
 {
     LLButton::Params button_params = p.chiclet_button;
     mChicletButton = LLUICtrlFactory::create<LLButton>(button_params);

@@ -80,7 +80,7 @@ bool LLPanelAppearanceTab::canTakeOffSelected()
             return false;
 // [/RLVa:KB]
 
-        if (is_worn(NULL, item)) return true;
+        if (is_worn(nullptr, item)) return true;
     }
     return false;
 }

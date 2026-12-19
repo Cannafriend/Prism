@@ -330,7 +330,7 @@ public:
     // set env_mat parameter in given shader
     void setEnvMat(LLGLSLShader& shader);
 
-    void bindReflectionProbes(LLGLSLShader& shader);
+    void bindReflectionProbes(LLGLSLShader& shader, bool use_alpha_pass_cache = false);
     void unbindReflectionProbes(LLGLSLShader& shader);
 
     void renderDeferredLighting();
@@ -372,7 +372,7 @@ public:
     S32  getLightCount() const { return static_cast<S32>(mLights.size()); }
 
     void calcNearbyLights(LLCamera& camera);
-    void setupHWLights();
+    void setupHWLights(bool advance_slots = false);
     void setupAvatarLights(bool for_edit = false);
     void enableLights(U32 mask);
     void enableLightsDynamic();

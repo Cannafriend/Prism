@@ -40,6 +40,7 @@
 #endif
 
 #include "llsdserialize.h"
+#include "llstring.h"
 #include "stringize.h"
 #include "is_approx_equal_fraction.h"
 
@@ -173,8 +174,7 @@ char* ll_print_sd(const LLSD& sd)
     //stream.rdbuf()->pubsetbuf(buffer, bufferSize);
     stream << LLSDOStreamer<LLSDXMLFormatter>(sd);
     stream << std::ends;
-    strncpy(buffer, stream.str().c_str(), bufferSize);
-    buffer[bufferSize - 1] = '\0';
+    LLStringUtil::copy(buffer, stream.str().c_str(), bufferSize);
     return buffer;
 }
 
@@ -184,7 +184,7 @@ char* ll_pretty_print_sd_ptr(const LLSD* sd)
     {
         return ll_pretty_print_sd(*sd);
     }
-    return NULL;
+    return nullptr;
 }
 
 char* ll_pretty_print_sd(const LLSD& sd)
@@ -195,8 +195,7 @@ char* ll_pretty_print_sd(const LLSD& sd)
     //stream.rdbuf()->pubsetbuf(buffer, bufferSize);
     stream << LLSDOStreamer<LLSDXMLFormatter>(sd, LLSDFormatter::OPTIONS_PRETTY);
     stream << std::ends;
-    strncpy(buffer, stream.str().c_str(), bufferSize);
-    buffer[bufferSize - 1] = '\0';
+    LLStringUtil::copy(buffer, stream.str().c_str(), bufferSize);
     return buffer;
 }
 

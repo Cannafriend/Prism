@@ -959,7 +959,7 @@ void applyGlobalOnlineStatusChange(const LLSD& notification, const LLSD& respons
     {
         LLUUID buddy_id = buddy_it->first;
         const LLRelationship* relation = LLAvatarTracker::instance().getBuddyInfo(buddy_id);
-        if (relation == NULL)
+        if (relation == nullptr)
         {
             // Lets have a warning log message instead of having a crash. EXT-4947.
             LL_WARNS() << "Trying to modify rights for non-friend avatar. Skipped." << LL_ENDL;

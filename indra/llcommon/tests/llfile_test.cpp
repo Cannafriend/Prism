@@ -31,6 +31,9 @@
 #include "linden_common.h"
 #include "llfile.h"
 
+#include <random>
+#include <vector>
+
 namespace tut
 {
     static void clear_entire_dir(const std::filesystem::path& dir_path)
@@ -162,10 +165,12 @@ namespace tut
         std::filesystem::path testfile = testdir;
         testfile.append("llfile_test.bin");
 
+        std::mt19937 rng(std::random_device{}());
+        std::uniform_int_distribution<int> dist(0, RAND_MAX);
         int data[numints];
         for (int &t : data)
         {
-            t = rand();
+            t = dist(rng);
         }
 
         std::error_code ec;
@@ -197,12 +202,12 @@ namespace tut
             S64 length = filein.size(ec);
             ensure("LLFile::size() returned wrong size", length == 2 * sizeof(data));
             ensure("error_code from LLFile::size() should not indicate an error", !ec);
-            char* buffer = (char*)malloc(length);
-            S64 bytes  = filein.read(buffer, length, ec);
+            std::vector<char> buffer(static_cast<size_t>(length));
+            S64 bytes  = filein.read(buffer.data(), length, ec);
             ensure("LLFile::read() did not read correctly", bytes == length);
             ensure("error_code from LLFile::read() should not indicate an error", !ec);
-            ensure_memory_matches("LLFile:read() did not read correct data1", data, (U32)sizeof(data), buffer, (U32)sizeof(data));
-            ensure_memory_matches("LLFile:read() did not read correct data2", data, (U32)sizeof(data), buffer + sizeof(data), (U32)sizeof(data));
+            ensure_memory_matches("LLFile:read() did not read correct data1", data, (U32)sizeof(data), buffer.data(), (U32)sizeof(data));
+            ensure_memory_matches("LLFile:read() did not read correct data2", data, (U32)sizeof(data), buffer.data() + sizeof(data), (U32)sizeof(data));
             S64 offset = filein.tell(ec);
             ensure("LLFile::tell() returned a bad offset", offset == length);
             ensure("error_code from LLFile::read() should not indicate an error", !ec);
@@ -210,14 +215,12 @@ namespace tut
             int rc = filein.seek(offset, ec);
             ensure("LLFile::seek() indicated an error", rc == 0);
             ensure("error_code from LLFile::seek() should not indicate an error", !ec);
-            bytes = filein.read(buffer, 2 * sizeof(data), ec);
+            bytes = filein.read(buffer.data(), 2 * sizeof(data), ec);
             ensure("LLFile::read() did not read correctly", bytes == sizeof(data) + offset);
             ensure("error_code from LLFile::read() should not indicate an error", !ec);
-            ensure_memory_matches("LLFile:read() did not read correct data3", (char*)data + offset, (U32)offset, buffer, (U32)offset);
-            ensure_memory_matches("LLFile:read() did not read correct data4", (char*)data, (U32)sizeof(data), buffer + offset, (U32)sizeof(data));
+            ensure_memory_matches("LLFile:read() did not read correct data3", (char*)data + offset, (U32)offset, buffer.data(), (U32)offset);
+            ensure_memory_matches("LLFile:read() did not read correct data4", (char*)data, (U32)sizeof(data), buffer.data() + offset, (U32)sizeof(data));
             filein.close();
-
-            free(buffer);
         }
     }
 

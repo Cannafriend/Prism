@@ -124,7 +124,7 @@ public:
             }
             return true;
         }
-        if (verb == "reportAbuse" && web == NULL)
+        if (verb == "reportAbuse" && web == nullptr)
         {
             LLFloaterReporter::showFromObject(object_id, LLUUID::null);
             return true;

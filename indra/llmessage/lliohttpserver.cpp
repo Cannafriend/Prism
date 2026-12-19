@@ -46,24 +46,25 @@
 #include "llstl.h"
 #include "lltimer.h"
 
+#include <cstdlib>
 #include <sstream>
 
 #include <boost/tokenizer.hpp>
 
 static const char HTTP_VERSION_STR[] = "HTTP/1.0";
 
-static LLIOHTTPServer::timing_callback_t sTimingCallback = NULL;
-static void* sTimingCallbackData = NULL;
+static LLIOHTTPServer::timing_callback_t sTimingCallback = nullptr;
+static void* sTimingCallbackData = nullptr;
 
 class LLHTTPPipe : public LLIOPipe
 {
 public:
     LLHTTPPipe(const LLHTTPNode& node)
         : mNode(node),
-          mResponse(NULL),
+          mResponse(nullptr),
           mState(STATE_INVOKE),
           mChainLock(0),
-          mLockedPump(NULL),
+          mLockedPump(nullptr),
           mStatusCode(0)
         { }
     virtual ~LLHTTPPipe()
@@ -101,7 +102,7 @@ private:
         void nullPipe();
 
     private:
-        Response() : mPipe(NULL) {} // Must be accessed through LLPointer.
+        Response() : mPipe(nullptr) {} // Must be accessed through LLPointer.
         LLHTTPPipe* mPipe;
     };
     friend class Response;
@@ -318,7 +319,7 @@ LLHTTPPipe::Response::~Response()
 
 void LLHTTPPipe::Response::nullPipe()
 {
-    mPipe = NULL;
+    mPipe = nullptr;
 }
 
 // virtual
@@ -398,7 +399,7 @@ void LLHTTPPipe::unlockChain()
     if (mChainLock == 0) { return; }
 
     mLockedPump->clearLock(mChainLock);
-    mLockedPump = NULL;
+    mLockedPump = nullptr;
     mChainLock = 0;
 }
 
@@ -471,7 +472,7 @@ LLIOPipe::EStatus LLHTTPResponseHeader::process_impl(
 
         ostr << HTTP_VERSION_STR << " " << code << " " << message << "\r\n";
 
-        S32 content_length = buffer->countAfter(channels.in(), NULL);
+        S32 content_length = buffer->countAfter(channels.in(), nullptr);
         if(0 < content_length)
         {
             ostr << HTTP_OUT_HEADER_CONTENT_LENGTH << ": " << content_length << "\r\n";
@@ -594,7 +595,7 @@ protected:
 LLHTTPResponder::LLHTTPResponder(const LLHTTPNode& tree, const LLSD& ctx) :
     mBuildContext(ctx),
     mState(STATE_NOTHING),
-    mLastRead(NULL),
+    mLastRead(nullptr),
     mContentLength(0),
     mRootNode(tree)
 {
@@ -766,7 +767,7 @@ LLIOPipe::EStatus LLHTTPResponder::process_impl(
                         break;
                     }
                     char* pos_colon = strchr(buf, ':');
-                    if(NULL == pos_colon)
+                    if(nullptr == pos_colon)
                     {
                         keep_parsing = false;
                         LL_DEBUGS() << "bad header: " << buf << LL_ENDL;
@@ -781,7 +782,7 @@ LLIOPipe::EStatus LLHTTPResponder::process_impl(
                     if(HTTP_IN_HEADER_CONTENT_LENGTH == name)
                     {
                         LL_DEBUGS() << "Content-Length: " << value << LL_ENDL;
-                        mContentLength = atoi(value.c_str());
+                        mContentLength = static_cast<S32>(std::strtol(value.c_str(), nullptr, 10));
                     }
                     else
                     {

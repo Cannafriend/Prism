@@ -74,7 +74,7 @@ void HBXXH64::init()
         {
             XXH3_freeState(state);
         }
-        mState = NULL;
+        mState = nullptr;
         LL_WARNS() << "Failed to initialize state !" << LL_ENDL;
         return;
     }
@@ -158,7 +158,7 @@ void HBXXH64::finalize()
     }
     mDigest = XXH3_64bits_digest((XXH3_state_t*)mState);
     XXH3_freeState((XXH3_state_t*)mState);
-    mState = NULL;
+    mState = nullptr;
 }
 
 U64 HBXXH64::digest() const
@@ -252,7 +252,7 @@ void HBXXH128::init()
         {
             XXH3_freeState(state);
         }
-        mState = NULL;
+        mState = nullptr;
         LL_WARNS() << "Failed to initialize state !" << LL_ENDL;
         return;
     }
@@ -340,7 +340,7 @@ void HBXXH128::finalize()
     std::memcpy(mDigest.mData, &hash.low64, sizeof(hash.low64));
     std::memcpy(mDigest.mData + sizeof(hash.low64), &hash.high64, sizeof(hash.high64));
     XXH3_freeState((XXH3_state_t*)mState);
-    mState = NULL;
+    mState = nullptr;
 }
 
 const LLUUID& HBXXH128::digest() const

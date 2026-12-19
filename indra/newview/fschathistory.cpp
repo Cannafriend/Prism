@@ -144,7 +144,7 @@ public:
 
     FSChatHistoryHeader()
     :   LLPanel(),
-        mInfoCtrl(NULL),
+        mInfoCtrl(nullptr),
 // [RLVa:KB] - Checked: 2010-04-22 (RLVa-1.2.2a) | Added: RLVa-1.2.0f
         mShowContextMenu(true),
         mShowInfoCtrl(true),
@@ -158,13 +158,13 @@ public:
         mSessionID(),
         mCreationTime(time_corrected()),
         mMinUserNameWidth(0),
-        mUserNameFont(NULL),
-        mUserNameTextBox(NULL),
+        mUserNameFont(nullptr),
+        mUserNameTextBox(nullptr),
         mNeedsTimeBox(true),
-        mTimeBoxTextBox(NULL),
-        mHeaderLayoutStack(NULL),
+        mTimeBoxTextBox(nullptr),
+        mHeaderLayoutStack(nullptr),
         mAvatarNameCacheConnection(),
-        mInsertMentionCallback(NULL),
+        mInsertMentionCallback(),
         mTime(0)
     {}
 
@@ -175,7 +175,7 @@ public:
         LLXMLNodePtr root = getCachedChatHistoryXMLNode(file_name);
         if (root.notNull())
         {
-            pInstance->initPanelXML(root, NULL, NULL, LLPanel::getDefaultParams());
+            pInstance->initPanelXML(root, nullptr, nullptr, LLPanel::getDefaultParams());
             pInstance->setXMLFilename(file_name);
         }
         else
@@ -678,7 +678,7 @@ public:
                 LLIMSpeakerMgr* speaker_mgr = LLIMModel::getInstance()->getSpeakerManager(mSessionID);
                 const LLSpeaker * speakerp = speaker_mgr->findSpeaker(getAvatarId());
 
-                if (NULL != speakerp)
+                if (nullptr != speakerp)
                 {
                     return !speakerp->mModeratorMutedText;
                 }
@@ -1376,7 +1376,7 @@ FSChatHistory::FSChatHistory(const FSChatHistory::Params& p)
     mBottomSeparatorPad(p.bottom_separator_pad),
     mTopHeaderPad(p.top_header_pad),
     mBottomHeaderPad(p.bottom_header_pad),
-    mChatInputLine(NULL),   // <FS_Zi> FIRE-8602: Typing in chat history focuses chat input line
+    mChatInputLine(nullptr),   // <FS_Zi> FIRE-8602: Typing in chat history focuses chat input line
     mIsLastMessageFromLog(false),
     mScrollToBottom(false),
     mUnreadChatSources(0)
@@ -1482,10 +1482,10 @@ LLView* FSChatHistory::getSeparator()
     if (root.isNull())
     {
         LL_WARNS() << "Couldn't parse chat history separator from: " << mMessageSeparatorFilename << LL_ENDL;
-        return NULL;
+        return nullptr;
     }
 
-    LLView* view = LLUICtrlFactory::getInstance()->createFromXML(root, NULL, mMessageSeparatorFilename, LLPanel::child_registry_t::instance(), NULL);
+    LLView* view = LLUICtrlFactory::getInstance()->createFromXML(root, nullptr, mMessageSeparatorFilename, LLPanel::child_registry_t::instance(), nullptr);
     if (view)
     {
         LLPanel* separator = dynamic_cast<LLPanel*>(view);
@@ -1873,7 +1873,7 @@ void FSChatHistory::appendMessage(const LLChat& chat, const LLSD &args, const LL
     else // showing timestamp and name in the expanded mode
     {
         prependNewLineState = false;
-        LLView* view = NULL;
+        LLView* view = nullptr;
         LLInlineViewSegment::Params p;
         p.force_newline = true;
         p.left_pad = mLeftWidgetPad;
@@ -1955,7 +1955,7 @@ void FSChatHistory::appendMessage(const LLChat& chat, const LLSD &args, const LL
     if (chat.mNotifId.notNull())
     {
         LLNotificationPtr notification = LLNotificationsUtil::find(chat.mNotifId);
-        if (notification != NULL)
+        if (notification != nullptr)
         {
             bool create_toast = true;
             if (notification->getName() == "OfferFriendship")

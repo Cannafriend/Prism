@@ -517,7 +517,7 @@ private:
         bool isDescendentOfInventoryFriends(const LLUUID& invItemID)
         {
             LLViewerInventoryItem * item = gInventory.getItem(invItemID);
-            if (NULL == item)
+            if (nullptr == item)
                 return false;
 
             return LLFriendCardsManager::instance().isItemInAnyFriendsList(item);
@@ -586,22 +586,22 @@ public:
 
 LLPanelPeople::LLPanelPeople()
     :   LLPanel(),
-        mTabContainer(NULL),
-        mOnlineFriendList(NULL),
-        mAllFriendList(NULL),
-        mNearbyList(NULL),
-        mRecentList(NULL),
-        mGroupList(NULL),
+        mTabContainer(nullptr),
+        mOnlineFriendList(nullptr),
+        mAllFriendList(nullptr),
+        mNearbyList(nullptr),
+        mRecentList(nullptr),
+        mGroupList(nullptr),
         // [FS:CR] Contact sets
-        mContactSetList(NULL),
-        mContactSetCombo(NULL),
+        mContactSetList(nullptr),
+        mContactSetCombo(nullptr),
         // <FS:Ansariel> Firestorm radar
         //mMiniMap(NULL)
-        mMiniMap(NULL),
-        mRadarPanel(NULL),
+        mMiniMap(nullptr),
+        mRadarPanel(nullptr),
         // </FS:Ansariel> Firestorm radar
         // <FS:Ansariel> FIRE-4740: Friend counter in people panel
-        mFriendsTabContainer(NULL)
+        mFriendsTabContainer(nullptr)
 {
     mFriendListUpdater = new LLFriendListUpdater(boost::bind(&LLPanelPeople::updateFriendList,  this));
     // <FS:Ansariel> Firestorm radar
@@ -1111,7 +1111,7 @@ void LLPanelPeople::updateButtons()
         if (item_selected)
         {
             selected_id = selected_uuids.front();
-            is_friend = LLAvatarTracker::instance().getBuddyInfo(selected_id) != NULL;
+            is_friend = LLAvatarTracker::instance().getBuddyInfo(selected_id) != nullptr;
             is_self = gAgent.getID() == selected_id;
         }
 

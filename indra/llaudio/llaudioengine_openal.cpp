@@ -39,20 +39,20 @@ const float LLAudioEngine_OpenAL::WIND_BUFFER_SIZE_SEC = 0.05f;
 
 LLAudioEngine_OpenAL::LLAudioEngine_OpenAL()
     :
-    mWindGen(NULL),
-    mWindBuf(NULL),
+    mWindGen(nullptr),
+    mWindBuf(nullptr),
     mWindBufFreq(0),
     mWindBufSamples(0),
     mWindBufBytes(0),
     mWindSource(AL_NONE),
     mNumEmptyWindALBuffers(MAX_NUM_WIND_BUFFERS),
-    mALDevice(NULL),
+    mALDevice(nullptr),
     mHasReopenExt(false),
-    mReopenDeviceSOFT(NULL),
+    mReopenDeviceSOFT(nullptr),
     mHasSystemEventsExt(false),
     mHasEnumerateAllExt(false), // <FS:Ansariel> Output device selection
-    mEventControlSOFT(NULL),
-    mEventCallbackSOFT(NULL),
+    mEventControlSOFT(nullptr),
+    mEventCallbackSOFT(nullptr),
     mDefaultDeviceChanged(false)
 {
 }
@@ -65,10 +65,10 @@ LLAudioEngine_OpenAL::~LLAudioEngine_OpenAL()
 // virtual
 bool LLAudioEngine_OpenAL::init(void* userdata, const std::string &app_title)
 {
-    mWindGen = NULL;
+    mWindGen = nullptr;
     LLAudioEngine::init(userdata, app_title);
 
-    if(!alutInit(NULL, NULL))
+    if(!alutInit(nullptr, nullptr))
     {
         LL_WARNS() << "LLAudioEngine_OpenAL::init() ALUT initialization failed: " << alutGetErrorString (alutGetError ()) << LL_ENDL;
         return false;
@@ -111,7 +111,7 @@ bool LLAudioEngine_OpenAL::init(void* userdata, const std::string &app_title)
     if (mHasReopenExt)
     {
         mReopenDeviceSOFT = (LPALCREOPENDEVICESOFT)alcGetProcAddress(mALDevice, "alcReopenDeviceSOFT");
-        mHasReopenExt = (mReopenDeviceSOFT != NULL);
+        mHasReopenExt = (mReopenDeviceSOFT != nullptr);
     }
     LL_INFOS() << "ALC_SOFT_reopen_device " << (mHasReopenExt ? "supported" : "NOT supported") << LL_ENDL;
 
@@ -120,7 +120,7 @@ bool LLAudioEngine_OpenAL::init(void* userdata, const std::string &app_title)
     {
         mEventControlSOFT = (LPALCEVENTCONTROLSOFT)alcGetProcAddress(mALDevice, "alcEventControlSOFT");
         mEventCallbackSOFT = (LPALCEVENTCALLBACKSOFT)alcGetProcAddress(mALDevice, "alcEventCallbackSOFT");
-        mHasSystemEventsExt = (mEventControlSOFT != NULL && mEventCallbackSOFT != NULL);
+        mHasSystemEventsExt = (mEventControlSOFT != nullptr && mEventCallbackSOFT != nullptr);
     }
     LL_INFOS() << "ALC_SOFT_system_events " << (mHasSystemEventsExt ? "supported" : "NOT supported") << LL_ENDL;
 
@@ -257,7 +257,7 @@ void LLAudioEngine_OpenAL::reopenOnDefaultDevice()
     // Clear any prior device error state so failures below report accurately.
     (void)alcGetError(mALDevice);
 
-    if (mReopenDeviceSOFT(mALDevice, NULL, NULL))
+    if (mReopenDeviceSOFT(mALDevice, nullptr, nullptr))
     {
         LL_INFOS() << "OpenAL device reopened successfully, now on: "
             << ll_safe_string(alcGetString(mALDevice, ALC_DEVICE_SPECIFIER)) << LL_ENDL;
@@ -286,7 +286,7 @@ void LLAudioEngine_OpenAL::shutdown()
         };
         mEventControlSOFT(3, events, ALC_FALSE);
         // </FS:Ansariel>
-        mEventCallbackSOFT(NULL, NULL);
+        mEventCallbackSOFT(nullptr, nullptr);
     }
 
     LLAudioEngine::shutdown();
@@ -310,7 +310,7 @@ void LLAudioEngine_OpenAL::shutdown()
     LL_INFOS() << "LLAudioEngine_OpenAL::shutdown() OpenAL successfully shut down" << LL_ENDL;
 
     delete mListenerp;
-    mListenerp = NULL;
+    mListenerp = nullptr;
 }
 
 LLAudioBuffer *LLAudioEngine_OpenAL::createBuffer()
@@ -348,7 +348,7 @@ void LLAudioChannelOpenAL::cleanup()
     alSourceStop(mALSource);
     alSourcei(mALSource, AL_BUFFER, AL_NONE);
 
-    mCurrentBufferp = NULL;
+    mCurrentBufferp = nullptr;
 }
 
 void LLAudioChannelOpenAL::play()
@@ -572,7 +572,7 @@ bool LLAudioEngine_OpenAL::initWind()
 
     mWindBuf = new WIND_SAMPLE_T [mWindBufSamples * 2 /*stereo*/];
 
-    if(mWindBuf==NULL)
+    if(mWindBuf==nullptr)
     {
         LL_ERRS() << "LLAudioEngine_OpenAL::initWind() Error creating wind memory buffer" << LL_ENDL;
         return false;
@@ -607,10 +607,10 @@ void LLAudioEngine_OpenAL::cleanupWind()
     }
 
     delete[] mWindBuf;
-    mWindBuf = NULL;
+    mWindBuf = nullptr;
 
     delete mWindGen;
-    mWindGen = NULL;
+    mWindGen = nullptr;
 }
 
 void LLAudioEngine_OpenAL::updateWind(LLVector3 wind_vec, F32 camera_altitude)

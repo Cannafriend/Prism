@@ -133,7 +133,7 @@ void LLFace::init(LLDrawable* drawablep, LLViewerObject* objp)
     mVSize = 0.f;
     mPixelArea = 16.f;
     mState      = GLOBAL;
-    mDrawPoolp  = NULL;
+    mDrawPoolp  = nullptr;
     mPoolType = 0;
     mCenterLocal = objp->getPosition();
     mCenterAgent = drawablep->getPositionAgent();
@@ -149,7 +149,7 @@ void LLFace::init(LLDrawable* drawablep, LLViewerObject* objp)
     for (U32 i = 0; i < LLRender::NUM_TEXTURE_CHANNELS; ++i)
     {
         mIndexInTex[i] = 0;
-        mTexture[i] = NULL;
+        mTexture[i] = nullptr;
     }
 
     mTEOffset       = -1;
@@ -164,7 +164,7 @@ void LLFace::init(LLDrawable* drawablep, LLViewerObject* objp)
     // mTextureMatrix = NULL;
     mTextureMatrix.reset();
     // </FS:Beq>
-    mDrawInfo = NULL;
+    mDrawInfo = nullptr;
 
     mFaceColor = LLColor4(1,0,0,1);
 
@@ -193,7 +193,7 @@ void LLFace::destroy()
         if(mTexture[i].notNull())
         {
             mTexture[i]->removeFace(i, this) ;
-            mTexture[i] = NULL;
+            mTexture[i] = nullptr;
         }
     }
 
@@ -205,7 +205,7 @@ void LLFace::destroy()
     if (mDrawPoolp)
     {
         mDrawPoolp->removeFace(this);
-        mDrawPoolp = NULL;
+        mDrawPoolp = nullptr;
     }
 
     if (mTextureMatrix)
@@ -227,10 +227,10 @@ void LLFace::destroy()
         }
     }
 
-    setDrawInfo(NULL);
+    setDrawInfo(nullptr);
 
-    mDrawablep = NULL;
-    mVObjp = NULL;
+    mDrawablep = nullptr;
+    mVObjp = nullptr;
 }
 
 void LLFace::setWorldMatrix(const LLMatrix4 &mat)
@@ -423,7 +423,7 @@ void LLFace::setSize(S32 num_vertices, S32 num_indices, bool align)
     {
         mGeomCount    = num_vertices;
         mIndicesCount = num_indices;
-        mVertexBuffer = NULL;
+        mVertexBuffer = nullptr;
     }
 
     llassert(verify());
@@ -434,7 +434,7 @@ void LLFace::setGeomIndex(U16 idx)
     if (mGeomIndex != idx)
     {
         mGeomIndex = idx;
-        mVertexBuffer = NULL;
+        mVertexBuffer = nullptr;
     }
 }
 
@@ -463,7 +463,7 @@ void LLFace::setIndicesIndex(S32 idx)
     if (mIndicesIndex != idx)
     {
         mIndicesIndex = idx;
-        mVertexBuffer = NULL;
+        mVertexBuffer = nullptr;
     }
 }
 
@@ -528,7 +528,7 @@ void LLFace::renderSelected(LLViewerTexture *imagep, const LLColor4& color)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_FACE;
 
-    if (mDrawablep == NULL || mDrawablep->getSpatialGroup() == NULL)
+    if (mDrawablep == nullptr || mDrawablep->getSpatialGroup() == nullptr)
     {
         return;
     }
@@ -557,38 +557,7 @@ void LLFace::renderSelected(LLViewerTexture *imagep, const LLColor4& color)
 
         gGL.diffuseColor4fv(color.mV);
 
-        if (mDrawablep->isState(LLDrawable::RIGGED))
-        {
-#if 0 // TODO --  there is no way this won't destroy our GL machine as implemented, rewrite it to not rely on software skinning
-            LLVOVolume* volume = mDrawablep->getVOVolume();
-            if (volume)
-            {
-                LLRiggedVolume* rigged = volume->getRiggedVolume();
-                if (rigged)
-                {
-                    // called when selecting a face during edit of a mesh object
-                    LLGLEnable offset(GL_POLYGON_OFFSET_FILL);
-                    glPolygonOffset(-1.f, -1.f);
-                    gGL.multMatrix((F32*) volume->getRelativeXform().mMatrix);
-                    const LLVolumeFace& vol_face = rigged->getVolumeFace(getTEOffset());
-                    // <FS:Ansariel> Use a vbo for the static LLVertexBuffer::drawArray/Element functions; by Drake Arconis/Shyotl Kuhr
-                    //LLVertexBuffer::unbind();
-                    //glVertexPointer(3, GL_FLOAT, 16, vol_face.mPositions);
-                    //if (vol_face.mTexCoords)
-                    //{
-                    //  glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-                    //  glTexCoordPointer(2, GL_FLOAT, 8, vol_face.mTexCoords);
-                    //}
-                    //gGL.syncMatrices();
-                    //glDrawElements(GL_TRIANGLES, vol_face.mNumIndices, GL_UNSIGNED_SHORT, vol_face.mIndices);
-                    //glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-                    LLVertexBuffer::drawElements(LLRender::TRIANGLES, vol_face.mPositions, vol_face.mTexCoords, vol_face.mNumIndices, vol_face.mIndices);
-                    // </FS:Ansariel>
-                }
-            }
-#endif
-        }
-        else
+        if (!mDrawablep->isState(LLDrawable::RIGGED))
         {
             // cheaters sometimes prosper...
             //
@@ -622,7 +591,7 @@ void renderFace(LLDrawable* drawable, LLFace *face)
     LLVOVolume* vobj = drawable->getVOVolume();
     if (vobj)
     {
-        LLVolume* volume = NULL;
+        LLVolume* volume = nullptr;
 
         if (drawable->isState(LLDrawable::RIGGED))
         {
@@ -636,7 +605,7 @@ void renderFace(LLDrawable* drawable, LLFace *face)
         if (volume)
         {
             const LLVolumeFace& vol_face = volume->getVolumeFace(face->getTEOffset());
-            LLVertexBuffer::drawElements(LLRender::TRIANGLES, vol_face.mPositions, NULL, vol_face.mNumIndices, vol_face.mIndices);
+            LLVertexBuffer::drawElements(LLRender::TRIANGLES, vol_face.mPositions, nullptr, vol_face.mNumIndices, vol_face.mIndices);
         }
     }
 }
@@ -731,29 +700,6 @@ void LLFace::printDebugInfo() const
             LL_INFOS() << "Incorrect number of pool references!" << LL_ENDL;
         }
     }
-
-#if 0
-    LL_INFOS() << "Indices:" << LL_ENDL;
-    LL_INFOS() << "--------------------" << LL_ENDL;
-
-    const U32 *indicesp = getRawIndices();
-    S32 indices_count = getIndicesCount();
-    S32 geom_start = getGeomStart();
-
-    for (S32 i = 0; i < indices_count; i++)
-    {
-        LL_INFOS() << i << ":" << indicesp[i] << ":" << (S32)(indicesp[i] - geom_start) << LL_ENDL;
-    }
-    LL_INFOS() << LL_ENDL;
-
-    LL_INFOS() << "Vertices:" << LL_ENDL;
-    LL_INFOS() << "--------------------" << LL_ENDL;
-    for (S32 i = 0; i < mGeomCount; i++)
-    {
-        LL_INFOS() << mGeomIndex + i << ":" << poolp->getVertex(mGeomIndex + i) << LL_ENDL;
-    }
-    LL_INFOS() << LL_ENDL;
-#endif
 }
 
 // Transform the texture coordinates for this face.
@@ -907,7 +853,7 @@ LLVector2 LLFace::surfaceToTexture(LLVector2 surface_coord, const LLVector4a& po
 
     const LLTextureEntry *tep = getTextureEntry();
 
-    if (tep == NULL)
+    if (tep == nullptr)
     {
         // can't do much without the texture entry
         return surface_coord;
@@ -2686,30 +2632,6 @@ bool LLFace::verify(const U32* indices_array) const
         LL_INFOS() << "Face references invalid indices!" << LL_ENDL;
     }
 
-#if 0
-    S32 geom_start = getGeomStart();
-    S32 geom_count = mGeomCount;
-
-    const U32 *indicesp = indices_array ? indices_array + mIndicesIndex : getRawIndices();
-
-    for (S32 i = 0; i < indices_count; i++)
-    {
-        S32 delta = indicesp[i] - geom_start;
-        if (0 > delta)
-        {
-            LL_WARNS() << "Face index too low!" << LL_ENDL;
-            LL_INFOS() << "i:" << i << " Index:" << indicesp[i] << " GStart: " << geom_start << LL_ENDL;
-            ok = false;
-        }
-        else if (delta >= geom_count)
-        {
-            LL_WARNS() << "Face index too high!" << LL_ENDL;
-            LL_INFOS() << "i:" << i << " Index:" << indicesp[i] << " GEnd: " << geom_start + geom_count << LL_ENDL;
-            ok = false;
-        }
-    }
-#endif
-
     if (!ok)
     {
         printDebugInfo();
@@ -2851,7 +2773,7 @@ void LLFace::clearVertexBuffer()
         LLSculptIDSize::instance().dec(mDrawablep);
     }
 
-    mVertexBuffer = NULL;
+    mVertexBuffer = nullptr;
 }
 
 S32 LLFace::getRiggedIndex(U32 type) const

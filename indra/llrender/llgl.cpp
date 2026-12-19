@@ -71,6 +71,7 @@
 
 bool gDebugSession = false;
 bool gDebugGLSession = false;
+bool gGLDebugOutput = false;
 bool gHeadlessClient = false;
 bool gNonInteractive = false;
 bool gGLActive = false;
@@ -83,9 +84,86 @@ llofstream gFailLog;
 
 #if GL_ARB_debug_output
 
+#include <chrono>
+#include <mutex>
+#include <unordered_map>
+
 #ifndef APIENTRY
 #define APIENTRY
 #endif
+
+namespace
+{
+const char* glDebugSourceName(GLenum source)
+{
+    switch (source)
+    {
+        case GL_DEBUG_SOURCE_API:             return "API";
+        case GL_DEBUG_SOURCE_WINDOW_SYSTEM:   return "WINDOW_SYSTEM";
+        case GL_DEBUG_SOURCE_SHADER_COMPILER: return "SHADER_COMPILER";
+        case GL_DEBUG_SOURCE_THIRD_PARTY:     return "THIRD_PARTY";
+        case GL_DEBUG_SOURCE_APPLICATION:     return "APPLICATION";
+        case GL_DEBUG_SOURCE_OTHER:           return "OTHER";
+        default:                              return "UNKNOWN";
+    }
+}
+
+const char* glDebugTypeName(GLenum type)
+{
+    switch (type)
+    {
+        case GL_DEBUG_TYPE_ERROR:               return "ERROR";
+        case GL_DEBUG_TYPE_DEPRECATED_BEHAVIOR: return "DEPRECATED";
+        case GL_DEBUG_TYPE_UNDEFINED_BEHAVIOR:  return "UNDEFINED_BEHAVIOR";
+        case GL_DEBUG_TYPE_PORTABILITY:         return "PORTABILITY";
+        case GL_DEBUG_TYPE_PERFORMANCE:         return "PERFORMANCE";
+        case GL_DEBUG_TYPE_MARKER:              return "MARKER";
+        case GL_DEBUG_TYPE_OTHER:               return "OTHER";
+        default:                                return "UNKNOWN";
+    }
+}
+
+const char* glDebugSeverityName(GLenum severity)
+{
+    switch (severity)
+    {
+        case GL_DEBUG_SEVERITY_HIGH:         return "HIGH";
+        case GL_DEBUG_SEVERITY_MEDIUM:       return "MEDIUM";
+        case GL_DEBUG_SEVERITY_LOW:          return "LOW";
+        case GL_DEBUG_SEVERITY_NOTIFICATION: return "NOTIFICATION";
+        default:                             return "UNKNOWN";
+    }
+}
+
+struct GLDebugRateKey
+{
+    GLenum source;
+    GLenum type;
+    GLuint id;
+
+    bool operator==(const GLDebugRateKey& other) const
+    {
+        return source == other.source && type == other.type && id == other.id;
+    }
+};
+
+struct GLDebugRateKeyHash
+{
+    size_t operator()(const GLDebugRateKey& k) const noexcept
+    {
+        size_t h = static_cast<size_t>(k.source);
+        h = (h * 1315423911u) ^ static_cast<size_t>(k.type);
+        h = (h * 1315423911u) ^ static_cast<size_t>(k.id);
+        return h;
+    }
+};
+
+struct GLDebugRateEntry
+{
+    U32 count_in_window = 0u;
+    U32 suppressed = 0u;
+};
+} // namespace
 
 void APIENTRY gl_debug_callback(GLenum source,
                                 GLenum type,
@@ -95,13 +173,7 @@ void APIENTRY gl_debug_callback(GLenum source,
                                 const GLchar* message,
                                 GLvoid* userParam)
 {
-    /*if (severity != GL_DEBUG_SEVERITY_HIGH &&
-        severity != GL_DEBUG_SEVERITY_MEDIUM &&
-        severity != GL_DEBUG_SEVERITY_LOW
-        )
-    { //suppress out-of-spec messages sent by nvidia driver (mostly vertexbuffer hints)
-        return;
-    }*/
+    const char* safe_msg = (message != nullptr) ? message : "(null)";
 
     if (gGLManager.mIsDisabled &&
         severity == GL_DEBUG_SEVERITY_HIGH_ARB &&
@@ -123,10 +195,86 @@ void APIENTRY gl_debug_callback(GLenum source,
 
     for (const char* msg : suppress)
     {
-        if (strncmp(msg, message, strlen(msg)) == 0)
+        if (strncmp(msg, safe_msg, strlen(msg)) == 0)
         {
             return;
         }
+    }
+
+    // Lightweight diagnostic mode (PrismGLDebugOutput without full gDebugGL):
+    // log only HIGH and MEDIUM messages, rate-limited per (source, type, id) and globally, without halting.
+    if (gGLDebugOutput && !gDebugGL)
+    {
+        if (severity != GL_DEBUG_SEVERITY_HIGH && severity != GL_DEBUG_SEVERITY_MEDIUM)
+        {
+            return;
+        }
+
+        constexpr U32 kMaxPerKeyPerWindow = 5u;
+        constexpr U32 kMaxTotalPerWindow  = 60u;
+        constexpr auto kWindowDuration    = std::chrono::seconds(5);
+
+        U32 prev_suppressed = 0u;
+        U32 total_suppressed_prev_window = 0u;
+        bool should_log = false;
+        {
+            static std::mutex sRateMutex;
+            static auto sWindowStart = std::chrono::steady_clock::now();
+            static U32 sTotalLogged = 0u;
+            static U32 sTotalSuppressed = 0u;
+            static std::unordered_map<GLDebugRateKey, GLDebugRateEntry, GLDebugRateKeyHash> sPerKey;
+
+            std::lock_guard<std::mutex> lock(sRateMutex);
+            const auto now = std::chrono::steady_clock::now();
+            if (now - sWindowStart >= kWindowDuration)
+            {
+                total_suppressed_prev_window = sTotalSuppressed;
+                sWindowStart = now;
+                sTotalLogged = 0u;
+                sTotalSuppressed = 0u;
+                sPerKey.clear();
+            }
+
+            if (sPerKey.size() > 256u)
+            {
+                sPerKey.clear();
+            }
+
+            auto& entry = sPerKey[{ source, type, id }];
+            if (sTotalLogged < kMaxTotalPerWindow && entry.count_in_window < kMaxPerKeyPerWindow)
+            {
+                ++entry.count_in_window;
+                ++sTotalLogged;
+                prev_suppressed = entry.suppressed;
+                entry.suppressed = 0u;
+                should_log = true;
+            }
+            else
+            {
+                ++entry.suppressed;
+                ++sTotalSuppressed;
+            }
+        }
+
+        if (total_suppressed_prev_window > 0u)
+        {
+            LL_WARNS("GLDebug") << "[GLDebug] Rate-limiter suppressed " << total_suppressed_prev_window
+                                << " messages in previous 5s window" << LL_ENDL;
+        }
+
+        if (!should_log)
+        {
+            return;
+        }
+
+        LL_WARNS("GLDebug") << "[GLDebug] severity=" << glDebugSeverityName(severity)
+                            << " source=" << glDebugSourceName(source)
+                            << " type=" << glDebugTypeName(type)
+                            << " id=0x" << std::hex << id << std::dec
+                            << " msg=" << safe_msg
+                            << (prev_suppressed > 0u ? llformat(" (suppressed %u)", prev_suppressed) : "")
+                            << LL_ENDL;
+        return;
     }
 
     if (severity == GL_DEBUG_SEVERITY_HIGH)
@@ -137,10 +285,11 @@ void APIENTRY gl_debug_callback(GLenum source,
     {
         LL_WARNS() << "----- GL WARNING -------" << LL_ENDL;
     }
-    LL_WARNS() << "Type: " << std::hex << type << LL_ENDL;
-    LL_WARNS() << "ID: " << std::hex << id << LL_ENDL;
-    LL_WARNS() << "Severity: " << std::hex << severity << LL_ENDL;
-    LL_WARNS() << "Message: " << message << LL_ENDL;
+    LL_WARNS() << "Source: " << glDebugSourceName(source) << " (0x" << std::hex << source << ")" << LL_ENDL;
+    LL_WARNS() << "Type: " << glDebugTypeName(type) << " (0x" << std::hex << type << ")" << LL_ENDL;
+    LL_WARNS() << "ID: 0x" << std::hex << id << std::dec << LL_ENDL;
+    LL_WARNS() << "Severity: " << glDebugSeverityName(severity) << " (0x" << std::hex << severity << ")" << std::dec << LL_ENDL;
+    LL_WARNS() << "Message: " << safe_msg << LL_ENDL;
     LL_WARNS() << "-----------------------" << LL_ENDL;
 
     GLint vao = 0;
@@ -954,6 +1103,7 @@ PFNGLPOLYGONOFFSETCLAMPPROC              glPolygonOffsetClamp = nullptr;
 
 // GL_ARB_bindless_texture
 PFNGLGETTEXTUREHANDLEARBPROC             glGetTextureHandleARB = nullptr;
+PFNGLGETTEXTURESAMPLERHANDLEARBPROC      glGetTextureSamplerHandleARB = nullptr;
 PFNGLMAKETEXTUREHANDLERESIDENTARBPROC    glMakeTextureHandleResidentARB = nullptr;
 PFNGLMAKETEXTUREHANDLENONRESIDENTARBPROC glMakeTextureHandleNonResidentARB = nullptr;
 PFNGLISTEXTUREHANDLERESIDENTARBPROC      glIsTextureHandleResidentARB = nullptr;
@@ -1242,37 +1392,6 @@ bool LLGLManager::initGL()
     // if hardware detection has all failed the this will correct for that
     // U32 old_vram = mVRAM;
     // mVRAM = 0;
-
-#if 0 //LL_WINDOWS <FS:Ansariel> Special handling down below
-    if (mHasAMDAssociations)
-    {
-        GLuint gl_gpus_count = wglGetGPUIDsAMD(0, 0);
-        if (gl_gpus_count > 0)
-        {
-            GLuint* ids = new GLuint[gl_gpus_count];
-            wglGetGPUIDsAMD(gl_gpus_count, ids);
-
-            GLuint mem_mb = 0;
-            for (U32 i = 0; i < gl_gpus_count; i++)
-            {
-                wglGetGPUInfoAMD(ids[i],
-                    WGL_GPU_RAM_AMD,
-                    GL_UNSIGNED_INT,
-                    sizeof(GLuint),
-                    &mem_mb);
-                if (mVRAM < mem_mb)
-                {
-                    // basically pick the best AMD and trust driver/OS to know to switch
-                    mVRAM = mem_mb;
-                }
-            }
-        }
-        if (mVRAM != 0)
-        {
-            LL_INFOS("RenderInit") << "VRAM Detected (AMDAssociations):" << mVRAM << LL_ENDL;
-        }
-    } else
-#endif
 
 #if LL_LINUX && LL_X11 && !LL_MESA_HEADLESS
     if(mHasGLXMESAQueryRenderer && mVRAM == 0)
@@ -2358,6 +2477,7 @@ void LLGLManager::initExtensions()
     if (mGLExtensions.contains("GL_ARB_bindless_texture"))
     {
         glGetTextureHandleARB = (PFNGLGETTEXTUREHANDLEARBPROC)LL_GET_PROC_ADDRESS("glGetTextureHandleARB");
+        glGetTextureSamplerHandleARB = (PFNGLGETTEXTURESAMPLERHANDLEARBPROC)LL_GET_PROC_ADDRESS("glGetTextureSamplerHandleARB");
         glMakeTextureHandleResidentARB = (PFNGLMAKETEXTUREHANDLERESIDENTARBPROC)LL_GET_PROC_ADDRESS("glMakeTextureHandleResidentARB");
         glMakeTextureHandleNonResidentARB = (PFNGLMAKETEXTUREHANDLENONRESIDENTARBPROC)LL_GET_PROC_ADDRESS("glMakeTextureHandleNonResidentARB");
         glIsTextureHandleResidentARB = (PFNGLISTEXTUREHANDLERESIDENTARBPROC)LL_GET_PROC_ADDRESS("glIsTextureHandleResidentARB");

@@ -114,8 +114,8 @@ LLDir_Win32::LLDir_Win32()
     {
         PRELOG("APPDATA does not exist");
         //HRESULT okay = SHGetFolderPath(NULL, CSIDL_APPDATA, NULL, 0, w_str);
-        wchar_t *pwstr = NULL;
-        HRESULT okay = SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, NULL, &pwstr);
+        wchar_t *pwstr = nullptr;
+        HRESULT okay = SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &pwstr);
         PRELOG("SHGetKnownFolderPath(FOLDERID_RoamingAppData) returned " << okay);
         if (SUCCEEDED(okay) && pwstr)
         {
@@ -150,8 +150,8 @@ LLDir_Win32::LLDir_Win32()
     {
         PRELOG("LOCALAPPDATA does not exist");
         //HRESULT okay = SHGetFolderPath(NULL, CSIDL_LOCAL_APPDATA, NULL, 0, w_str);
-        wchar_t *pwstr = NULL;
-        HRESULT okay = SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, NULL, &pwstr);
+        wchar_t *pwstr = nullptr;
+        HRESULT okay = SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &pwstr);
         PRELOG("SHGetKnownFolderPath(FOLDERID_LocalAppData) returned " << okay);
         if (SUCCEEDED(okay) && pwstr)
         {
@@ -227,7 +227,7 @@ LLDir_Win32::LLDir_Win32()
     // Don't use the real app path for now, as we'll have to add parsing to detect if
     // we're in a developer tree, which has a different structure from the installed product.
 
-    S32 size = GetModuleFileName(NULL, w_str, MAX_PATH);
+    S32 size = GetModuleFileName(nullptr, w_str, MAX_PATH);
     if (size)
     {
         w_str[size] = '\0';

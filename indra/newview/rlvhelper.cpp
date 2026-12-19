@@ -562,7 +562,7 @@ RlvBehaviourModifier::~RlvBehaviourModifier()
     if (m_pValueComparator)
     {
         delete m_pValueComparator;
-        m_pValueComparator = NULL;
+        m_pValueComparator = nullptr;
     }
 }
 
@@ -878,7 +878,7 @@ template<>
 bool RlvCommandOptionHelper::parseOption<LLViewerJointAttachment*>(const std::string& strOption, LLViewerJointAttachment*& pAttachPt)
 {
     pAttachPt = RlvAttachPtLookup::getAttachPoint(strOption);
-    return pAttachPt != NULL;
+    return pAttachPt != nullptr;
 }
 
 template<>
@@ -892,7 +892,7 @@ template<>
 bool RlvCommandOptionHelper::parseOption<LLViewerInventoryCategory*>(const std::string& strOption, LLViewerInventoryCategory*& pFolder)
 {
     pFolder = RlvInventory::instance().getSharedFolder(strOption);
-    return pFolder != NULL;
+    return pFolder != nullptr;
 }
 
 template<>
@@ -943,7 +943,7 @@ template<>
 bool RlvCommandOptionHelper::parseOption<RlvCommandOptionGeneric>(const std::string& strOption, RlvCommandOptionGeneric& genericOption)
 {
     LLWearableType::EType wtType(LLWearableType::WT_INVALID); LLUUID idOption; ERlvAttachGroupType eAttachGroup(RLV_ATTACHGROUP_INVALID);
-    LLViewerJointAttachment* pAttachPt = NULL; LLViewerInventoryCategory* pFolder = NULL; LLVector3d posOption; float nOption;
+    LLViewerJointAttachment* pAttachPt = nullptr; LLViewerInventoryCategory* pFolder = nullptr; LLVector3d posOption; float nOption;
 
     if (!strOption.empty())                                                                     // <option> could be an empty string
     {
@@ -1135,7 +1135,7 @@ RlvCommandOptionAdjustHeight::RlvCommandOptionAdjustHeight(const RlvCommand& rlv
 RlvObject::RlvObject(const LLUUID& idObj) : m_idObj(idObj), m_nLookupMisses(0)
 {
     LLViewerObject* pObj = gObjectList.findObject(idObj);
-    m_fLookup = (NULL != pObj);
+    m_fLookup = (nullptr != pObj);
     m_idxAttachPt = (pObj) ? ATTACHMENT_ID_FROM_STATE(pObj->getAttachmentState()) : 0;
     m_idRoot = (pObj) ? pObj->getRootEdit()->getID() : LLUUID::null;
 }
@@ -1350,10 +1350,10 @@ void RlvForceWear::forceFolder(const LLViewerInventoryCategory* pFolder, EWearAc
                             #ifdef RLV_EXPERIMENTAL_COMPOSITEFOLDERS
                             // We still need to check whether we're about to replace a currently worn composite item
                             // (which we're not if we're just reattaching an attachment we're already wearing)
-                            LLViewerInventoryCategory* pCompositeFolder = NULL;
+                            LLViewerInventoryCategory* pCompositeFolder = nullptr;
                             if ( (pAttachPt->getObject()) && (RlvSettings::getEnableComposites()) &&
                                  (pAttachPt->getItemID() != pItem->getUUID()) &&
-                                 (gRlvHandler.getCompositeInfo(pAttachPt->getItemID(), NULL, &pCompositeFolder)) )
+                                 (gRlvHandler.getCompositeInfo(pAttachPt->getItemID(), nullptr, &pCompositeFolder)) )
                             {
                                 // If we can't take off the composite folder this item would replace then don't allow it to get attached
                                 if (gRlvHandler.canTakeOffComposite(pCompositeFolder))
@@ -1408,7 +1408,7 @@ bool RlvForceWear::isForceDetachable(const LLViewerObject* pAttachObj, bool fChe
     //   - it's not the LSL bridge, which should never be affected by RLV
     //</FS:TS> FIRE-4453
     #ifdef RLV_EXPERIMENTAL_COMPOSITEFOLDERS
-    LLViewerInventoryCategory* pFolder = NULL;
+    LLViewerInventoryCategory* pFolder = nullptr;
     #endif // RLV_EXPERIMENTAL_COMPOSITEFOLDERS
     return
       (
@@ -1421,7 +1421,7 @@ bool RlvForceWear::isForceDetachable(const LLViewerObject* pAttachObj, bool fChe
         //</FS:TS> FIRE-4453
         #ifdef RLV_EXPERIMENTAL_COMPOSITEFOLDERS
         && ( (!fCheckComposite) || (!RlvSettings::getEnableComposites()) ||
-             (!gRlvHandler.getCompositeInfo(pAttachPt->getItemID(), NULL, &pFolder)) || (gRlvHandler.canTakeOffComposite(pFolder)) )
+             (!gRlvHandler.getCompositeInfo(pAttachPt->getItemID(), nullptr, &pFolder)) || (gRlvHandler.canTakeOffComposite(pFolder)) )
         #endif // RLV_EXPERIMENTAL_COMPOSITEFOLDERS
       );
 }
@@ -1449,9 +1449,9 @@ void RlvForceWear::forceDetach(const LLViewerObject* pAttachObj)
     if (isForceDetachable(pAttachObj))
     {
         #ifdef RLV_EXPERIMENTAL_COMPOSITEFOLDERS
-        LLViewerInventoryCategory* pFolder = NULL;
+        LLViewerInventoryCategory* pFolder = nullptr;
         if ( (RlvSettings::getEnableComposites()) &&
-             (gRlvHandler.getCompositeInfo(pAttachPt->getItemID(), NULL, &pFolder)) )
+             (gRlvHandler.getCompositeInfo(pAttachPt->getItemID(), nullptr, &pFolder)) )
         {
             // Attachment belongs to a composite folder so detach the entire folder (if we can take it off)
             if (gRlvHandler.canTakeOffComposite(pFolder))
@@ -1484,7 +1484,7 @@ bool RlvForceWear::isForceRemovable(const LLViewerWearable* pWearable, bool fChe
     //   - it's strippable
     //   - composite folders are disabled *or* it isn't part of a composite folder that has at least one item locked
     #ifdef RLV_EXPERIMENTAL_COMPOSITEFOLDERS
-    LLViewerInventoryCategory* pFolder = NULL;
+    LLViewerInventoryCategory* pFolder = nullptr;
     #endif // RLV_EXPERIMENTAL_COMPOSITEFOLDERS
     return
       (
@@ -1494,7 +1494,7 @@ bool RlvForceWear::isForceRemovable(const LLViewerWearable* pWearable, bool fChe
         && (isStrippable(pWearable->getItemID()))
         #ifdef RLV_EXPERIMENTAL_COMPOSITEFOLDERS
         && ( (!fCheckComposite) || (!RlvSettings::getEnableComposites()) ||
-             (!gRlvHandler.getCompositeInfo(pWearable->getItemID(), NULL, &pFolder)) || (gRlvHandler.canTakeOffComposite(pFolder)) )
+             (!gRlvHandler.getCompositeInfo(pWearable->getItemID(), nullptr, &pFolder)) || (gRlvHandler.canTakeOffComposite(pFolder)) )
         #endif // RLV_EXPERIMENTAL_COMPOSITEFOLDERS
       );
 }
@@ -1519,9 +1519,9 @@ void RlvForceWear::forceRemove(const LLViewerWearable* pWearable)
     if (isForceRemovable(pWearable))
     {
         #ifdef RLV_EXPERIMENTAL_COMPOSITEFOLDERS
-        LLViewerInventoryCategory* pFolder = NULL;
+        LLViewerInventoryCategory* pFolder = nullptr;
         if ( (RlvSettings::getEnableComposites()) &&
-             (gRlvHandler.getCompositeInfo(gAgent.getWearableItem(wtType), NULL, &pFolder)) )
+             (gRlvHandler.getCompositeInfo(gAgent.getWearableItem(wtType), nullptr, &pFolder)) )
         {
             // Wearable belongs to a composite folder so detach the entire folder (if we can take it off)
             if (gRlvHandler.canTakeOffComposite(pFolder))
@@ -1571,7 +1571,7 @@ bool RlvForceWear::isStrippable(const LLInventoryItem* pItem)
             if ( (gInventory.getRootFolderID() != pFolder->getParentUUID()) && (RlvInventory::isFoldedFolder(pFolder, true)) )
                 pFolder = gInventory.getCategory(pFolder->getParentUUID());
             else
-                pFolder = NULL;
+                pFolder = nullptr;
         }
     }
     return true;
@@ -1581,7 +1581,7 @@ bool RlvForceWear::isStrippable(const LLInventoryItem* pItem)
 void RlvForceWear::addAttachment(const LLViewerInventoryItem* pItem, EWearAction eAction)
 {
     // Remove it from 'm_remAttachments' if it's queued for detaching
-    const LLViewerObject* pAttachObj = (isAgentAvatarValid()) ? gAgentAvatarp->getWornAttachment(pItem->getLinkedUUID()) : NULL;
+    const LLViewerObject* pAttachObj = (isAgentAvatarValid()) ? gAgentAvatarp->getWornAttachment(pItem->getLinkedUUID()) : nullptr;
     if ( (pAttachObj) && (isRemAttachment(pAttachObj)) )
         m_remAttachments.erase(std::remove(m_remAttachments.begin(), m_remAttachments.end(), pAttachObj), m_remAttachments.end());
 
@@ -1625,7 +1625,7 @@ void RlvForceWear::addAttachment(const LLViewerInventoryItem* pItem, EWearAction
 void RlvForceWear::remAttachment(const LLViewerObject* pAttachObj)
 {
     // Remove it from 'm_addAttachments' if it's queued for attaching
-    const LLViewerInventoryItem* pItem = (pAttachObj->isAttachment()) ? gInventory.getItem(pAttachObj->getAttachmentItemID()) : NULL;
+    const LLViewerInventoryItem* pItem = (pAttachObj->isAttachment()) ? gInventory.getItem(pAttachObj->getAttachmentItemID()) : nullptr;
     if (pItem)
     {
         addattachments_map_t::iterator itAddAttachments = m_addAttachments.begin();
@@ -1976,7 +1976,7 @@ bool RlvGCTimer::tick()
 {
     bool fContinue = gRlvHandler.onGC();
     if (!fContinue)
-        gRlvHandler.m_pGCTimer = NULL;
+        gRlvHandler.m_pGCTimer = nullptr;
     return !fContinue;
 }
 

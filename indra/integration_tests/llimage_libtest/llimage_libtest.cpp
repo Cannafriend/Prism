@@ -47,6 +47,7 @@
 #include "llfasttimer.h"
 
 // system libraries
+#include <cstdlib>
 #include <iostream>
 
 // doc string provided when invoking the program with --help
@@ -135,7 +136,7 @@ LLPointer<LLImageRaw> load_image(const std::string &src_filename, int discard_le
         // Load the header
         if (!image->load(src_filename, 600))
         {
-            return NULL;
+            return nullptr;
         }
         S32 h = ((LLImageJ2C*)(image.get()))->calcHeaderSize();
         S32 d = (load_size > 0 ? ((LLImageJ2C*)(image.get()))->calcDiscardLevelBytes(load_size) : 0);
@@ -153,7 +154,7 @@ LLPointer<LLImageRaw> load_image(const std::string &src_filename, int discard_le
         // Load the requested byte range
         if (!image->load(src_filename, load_size))
         {
-            return NULL;
+            return nullptr;
         }
     }
     else
@@ -161,14 +162,14 @@ LLPointer<LLImageRaw> load_image(const std::string &src_filename, int discard_le
         // This just loads the image file stream into a buffer. No decoding done.
         if (!image->load(src_filename))
         {
-            return NULL;
+            return nullptr;
         }
     }
 
     if( (image->getComponents() != 3) && (image->getComponents() != 4) )
     {
         std::cout << "Image files with less than 3 or more than 4 components are not supported\n";
-        return NULL;
+        return nullptr;
     }
 
     if (output_stats)
@@ -179,7 +180,7 @@ LLPointer<LLImageRaw> load_image(const std::string &src_filename, int discard_le
     LLPointer<LLImageRaw> raw_image = new LLImageRaw;
 
     // Set the image restriction on load in the case of a j2c image
-    if ((image->getCodec() == IMG_CODEC_J2C) && ((discard_level != -1) || (region != NULL)))
+    if ((image->getCodec() == IMG_CODEC_J2C) && ((discard_level != -1) || (region != nullptr)))
     {
         // That method doesn't exist (and likely, doesn't make sense) for any other image file format
         // hence the required cryptic cast.
@@ -188,7 +189,7 @@ LLPointer<LLImageRaw> load_image(const std::string &src_filename, int discard_le
 
     if (!image->decode(raw_image, 0.0f))
     {
-        return NULL;
+        return nullptr;
     }
 
     return raw_image;
@@ -356,7 +357,7 @@ int main(int argc, char** argv)
     // Other optional parsed arguments
     bool analyze_performance = false;
     bool image_stats = false;
-    int* region = NULL;
+    int* region = nullptr;
     int discard_level = -1;
     int load_size = 0;
     int precincts_size = -1;
@@ -368,7 +369,7 @@ int main(int argc, char** argv)
     // Init whatever is necessary
     ll_init_apr();
     LLImage::initClass();
-    LogThread* fast_timer_log_thread = NULL;    // For performance and metric gathering
+    LogThread* fast_timer_log_thread = nullptr;    // For performance and metric gathering
 
     // Analyze command line arguments
     for (int arg = 1; arg < argc; ++arg)
@@ -412,7 +413,7 @@ int main(int argc, char** argv)
             region = new int[4];
             while (value_str[0] != '-')     // if arg starts with '-', it's the next option
             {
-                int value = atoi(value_str.c_str());
+                int value = static_cast<int>(std::strtol(value_str.c_str(), nullptr, 10));
                 region[index++] = value;
                 arg += 1;                   // Definitely skip that arg now we know it's a number
                 if ((arg + 1) == argc)      // Break out of the loop if we reach the end of the arg list
@@ -425,7 +426,7 @@ int main(int argc, char** argv)
             {
                 std::cout << "--region arguments invalid" << std::endl;
                 delete [] region;
-                region = NULL;
+                region = nullptr;
             }
         }
         else if (!strcmp(argv[arg], "--discard_level") || !strcmp(argv[arg], "-d"))
@@ -441,7 +442,7 @@ int main(int argc, char** argv)
             }
             else
             {
-                discard_level = atoi(value_str.c_str());
+                discard_level = static_cast<int>(std::strtol(value_str.c_str(), nullptr, 10));
                 // Clamp to the values accepted by the viewer
                 discard_level = llclamp(discard_level,0,5);
             }
@@ -459,7 +460,7 @@ int main(int argc, char** argv)
             }
             else
             {
-                load_size = atoi(value_str.c_str());
+                load_size = static_cast<int>(std::strtol(value_str.c_str(), nullptr, 10));
             }
         }
         else if (!strcmp(argv[arg], "--precincts") || !strcmp(argv[arg], "-p"))
@@ -475,7 +476,7 @@ int main(int argc, char** argv)
             }
             else
             {
-                precincts_size = atoi(value_str.c_str());
+                precincts_size = static_cast<int>(std::strtol(value_str.c_str(), nullptr, 10));
             }
         }
         else if (!strcmp(argv[arg], "--blocks") || !strcmp(argv[arg], "-b"))
@@ -491,7 +492,7 @@ int main(int argc, char** argv)
             }
             else
             {
-                blocks_size = atoi(value_str.c_str());
+                blocks_size = static_cast<int>(std::strtol(value_str.c_str(), nullptr, 10));
             }
         }
         else if (!strcmp(argv[arg], "--levels") || !strcmp(argv[arg], "-l"))
@@ -507,7 +508,7 @@ int main(int argc, char** argv)
             }
             else
             {
-                levels = atoi(value_str.c_str());
+                levels = static_cast<int>(std::strtol(value_str.c_str(), nullptr, 10));
             }
         }
         else if (!strcmp(argv[arg], "--reversible") || !strcmp(argv[arg], "-rev"))

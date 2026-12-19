@@ -115,6 +115,7 @@ public:
     // as a cloud, no restart required.
     static void applyCloudColor();
     // </FS:TP>
+    static LLVOAvatar* findAvatar(const LLUUID& id);
     virtual void        initInstance(); // Called after construction to initialize the class.
 
 protected:
@@ -600,6 +601,10 @@ private:
     U32         mAttachmentVisibleTriangleCount;
     F32         mAttachmentEstTriangleCount;
     bool        shouldAlphaMask();
+    void        updateSoftwareSkinning();
+    void        logDebugRenderState();
+    U32         renderOpaqueClassicMeshes(U8 vis_mask, bool& first_pass);
+    void        releaseProfileQuery();
 
     bool        mNeedsSkin; // avatar has been animated and verts have not been updated
     F32         mLastSkinTime; //value of gFrameTimeSeconds at last skin update
@@ -818,6 +823,7 @@ public:
     void        setNeedsExtentUpdate(bool val) { mNeedsExtentUpdate = val; }
 
 private:
+    bool        idleUpdateCommon(LLAgent& agent, const F64& time);
     LLVector3   mImpostorOffset;
     LLVector2   mImpostorDim;
     // This becomes true in the constructor and false after the first
@@ -1062,6 +1068,11 @@ protected:
 private:
     virtual void    dirtyMesh(S32 priority); // Dirty the avatar mesh, with priority
     LLViewerJoint*  getViewerJoint(S32 idx);
+    void            ensureDefaultTEImages();
+    void            evaluateBakeLayerStates(bool other_culled, std::vector<bool>& is_baked, std::vector<bool>& use_lkg);
+    void            applyBakeLayerTexture(S32 index, bool is_baked, bool use_lkg, LLLoadedCallbackEntry::source_callback_list_t* cb_list, bool paused);
+    void            applyFallbackHairTexture();
+    void            syncSelfBakedReadyState(const std::vector<bool>& is_layer_baked, bool other_culled);
     S32             mDirtyMesh; // 0 -- not dirty, 1 -- morphed, 2 -- LOD
     bool            mMeshTexturesDirty;
 
@@ -1356,6 +1367,14 @@ protected:
     static void     getAnimLabels(std::vector<std::string>* labels);
     static void     getAnimNames(std::vector<std::string>* names);
 private:
+    struct NameTagState;
+    void            computeNameTagState(NameTagState& state);
+    bool            hasNameTagStateChanged(const NameTagState& state, bool new_name, LLNameValue* title, LLNameValue* firstname, LLNameValue* lastname) const;
+    void            rebuildNameTagLines(const NameTagState& state, LLNameValue* title, LLNameValue* firstname, LLNameValue* lastname);
+    void            addIdentityNameLines(const NameTagState& state, LLNameValue* firstname, LLNameValue* lastname);
+    void            addTelemetryNameLines(const NameTagState& state);
+    void            updateNameTagChatBubbles();
+
     bool            mNameIsSet;
     bool            mNameIsTemporary; // <FS:TJ/> Re-request names if any are temporary/placeholder names such as (???).(???)
     LLSD            mClientTagData;

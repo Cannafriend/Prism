@@ -32,6 +32,9 @@
 #include "llerror.h"
 #include "stringize.h"
 
+#include <memory>
+#include <new>
+
 #if LL_WINDOWS
 #include <fcntl.h>
 #else
@@ -732,18 +735,16 @@ S64 LLFile::printf(const char* fmt, ...)
         va_end(args2);
         return -1;
     }
-    void* buffer = malloc(length + 1);
+    std::unique_ptr<char[]> buffer(new (std::nothrow) char[static_cast<size_t>(length) + 1]);
     if (!buffer)
     {
         va_end(args2);
         return -1;
     }
-    length = vsnprintf((char*)buffer, length + 1, fmt, args2);
+    length = vsnprintf(buffer.get(), static_cast<size_t>(length) + 1, fmt, args2);
     va_end(args2);
     std::error_code ec;
-    S64 written = write(buffer, length, ec);
-    free(buffer);
-    return written;
+    return write(buffer.get(), length, ec);
 }
 
 int LLFile::lock(int mode, std::error_code& ec)

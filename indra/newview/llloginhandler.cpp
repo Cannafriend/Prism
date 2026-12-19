@@ -142,7 +142,7 @@ bool LLLoginHandler::handle(const LLSD& tokens,
 // login handler
 LLPointer<LLCredential> LLLoginHandler::initializeLoginInfo()
 {
-    LLPointer<LLCredential> result = NULL;
+    LLPointer<LLCredential> result = nullptr;
     // so try to load it from the UserLoginInfo
     result = loadSavedUserLoginInfo();
     // <FS:CR>

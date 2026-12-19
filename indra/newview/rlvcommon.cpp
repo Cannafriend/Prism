@@ -425,7 +425,7 @@ const char* RlvStrings::getStringFromReturnCode(ERlvCmdRet eRet)
             RLV_ASSERT(false);
             break;
     };
-    return NULL;
+    return nullptr;
 }
 
 std::string RlvStrings::getVersion(const LLUUID& idRlvObject, bool fLegacy)
@@ -514,7 +514,7 @@ void RlvUtil::filterLocation(std::string& strUTF8Text)
 void RlvUtil::filterNames(std::string& strUTF8Text, bool fFilterLegacy, bool fClearMatches)
 {
     uuid_vec_t idAgents;
-    LLWorld::getInstance()->getAvatars(&idAgents, NULL);
+    LLWorld::getInstance()->getAvatars(&idAgents, nullptr);
     for (size_t idxAgent = 0, cntAgent = idAgents.size(); idxAgent < cntAgent; idxAgent++)
     {
         LLAvatarName avName;
@@ -653,7 +653,7 @@ bool RlvUtil::isNearbyAgent(const LLUUID& idAgent)
     if ( (idAgent.notNull()) && (gAgent.getID() != idAgent) )
     {
         std::vector<LLUUID> idAgents;
-        LLWorld::getInstance()->getAvatars(&idAgents, NULL);
+        LLWorld::getInstance()->getAvatars(&idAgents, nullptr);
 
         for (size_t idxAgent = 0, cntAgent = idAgents.size(); idxAgent < cntAgent; idxAgent++)
             if (idAgents[idxAgent] == idAgent)

@@ -159,6 +159,312 @@ const F32 FIRST_APPEARANCE_CLOUD_IMPOSTOR_MODIFIER = 1.25f;
 
 using namespace LLAvatarAppearanceDefines;
 
+namespace
+{
+    struct ScopedBoolGuard
+    {
+        bool& mFlag;
+        bool  mPrevious;
+
+        ScopedBoolGuard(bool& flag, bool new_value)
+            : mFlag(flag)
+            , mPrevious(flag)
+        {
+            mFlag = new_value;
+        }
+
+        ~ScopedBoolGuard()
+        {
+            mFlag = mPrevious;
+        }
+
+        ScopedBoolGuard(const ScopedBoolGuard&) = delete;
+        ScopedBoolGuard& operator=(const ScopedBoolGuard&) = delete;
+    };
+
+    template <typename Fn>
+    void for_each_attached_object(const LLVOAvatar::attachment_map_t& attachment_points, Fn&& fn)
+    {
+        for (const auto& entry : attachment_points)
+        {
+            LLViewerJointAttachment* attachment = entry.second;
+            if (!attachment)
+            {
+                continue;
+            }
+
+            for (const auto& attached_ptr : attachment->mAttachedObjects)
+            {
+                LLViewerObject* attached_object = attached_ptr.get();
+                if (attached_object)
+                {
+                    fn(attachment, attached_object);
+                }
+            }
+        }
+    }
+
+    template <typename Fn>
+    void for_each_non_hud_rigged_joint(LLVOAvatar& av, const LLJointRiggingInfoTab& rigging_info_tab, Fn&& fn)
+    {
+        const S32 tab_size = rigging_info_tab.size();
+        for (S32 joint_num = 0; joint_num < LL_CHARACTER_MAX_ANIMATED_JOINTS; ++joint_num)
+        {
+            LLJoint* joint = av.getJoint(joint_num);
+            if (!joint || joint_num >= tab_size)
+            {
+                continue;
+            }
+
+            const LLJointRiggingInfo& rig_info = rigging_info_tab[joint_num];
+            if (!rig_info.isRiggedTo())
+            {
+                continue;
+            }
+
+            LLViewerJointAttachment* as_joint_attach = dynamic_cast<LLViewerJointAttachment*>(joint);
+            if (as_joint_attach && as_joint_attach->getIsHUDAttachment())
+            {
+                // Ignore bounding box of HUD joints
+                continue;
+            }
+
+            fn(joint, rig_info);
+        }
+    }
+
+    struct BoneDebugStyle
+    {
+        LLVector3 mOccludedColor;
+        LLVector3 mVisibleColor;
+        F32       mSphereScale;
+    };
+
+    BoneDebugStyle resolve_bone_debug_style(const LLVOAvatar& av, const LLJoint* jointp, const std::string& selected_joint)
+    {
+        static const LLVector3 kSelectedOccluded(1.0f, 1.0f, 0.0f);
+        static const LLVector3 kOverrideOccluded(1.0f, 0.0f, 0.0f);
+        static const LLVector3 kRiggedOccluded(0.0f, 1.0f, 1.0f);
+        static const LLVector3 kOtherOccluded(0.0f, 1.0f, 0.0f);
+        static const LLVector3 kVisibleColor(0.5f, 0.5f, 0.5f);
+        static constexpr F32   kSphereScale = 0.001f;
+
+        LLVector3 pos;
+        LLUUID mesh_id;
+        if (jointp->getName() == selected_joint)
+        {
+            return { kSelectedOccluded, kVisibleColor, kSphereScale * 16.f };
+        }
+        if (jointp->hasAttachmentPosOverride(pos, mesh_id))
+        {
+            return { kOverrideOccluded, kVisibleColor, kSphereScale };
+        }
+        if (av.jointIsRiggedTo(jointp))
+        {
+            return { kRiggedOccluded, kVisibleColor, kSphereScale };
+        }
+        return { kOtherOccluded, kVisibleColor, kSphereScale };
+    }
+
+    void draw_joint_octahedron(LLJoint* jointp)
+    {
+        jointp->updateWorldMatrix();
+
+        gGL.pushMatrix();
+        gGL.multMatrix(&jointp->getXform()->getWorldMatrix().mMatrix[0][0]);
+
+        gGL.diffuseColor3f(1.f, 0.f, 1.f);
+
+        gGL.begin(LLRender::LINES);
+
+        const LLVector3 v[] =
+        {
+            LLVector3(1, 0, 0),
+            LLVector3(-1, 0, 0),
+            LLVector3(0, 1, 0),
+            LLVector3(0, -1, 0),
+            LLVector3(0, 0, -1),
+            LLVector3(0, 0, 1),
+        };
+
+        // sides
+        gGL.vertex3fv(v[0].mV);
+        gGL.vertex3fv(v[2].mV);
+        gGL.vertex3fv(v[0].mV);
+        gGL.vertex3fv(v[3].mV);
+        gGL.vertex3fv(v[1].mV);
+        gGL.vertex3fv(v[2].mV);
+        gGL.vertex3fv(v[1].mV);
+        gGL.vertex3fv(v[3].mV);
+
+        // top
+        gGL.vertex3fv(v[0].mV);
+        gGL.vertex3fv(v[4].mV);
+        gGL.vertex3fv(v[1].mV);
+        gGL.vertex3fv(v[4].mV);
+        gGL.vertex3fv(v[2].mV);
+        gGL.vertex3fv(v[4].mV);
+        gGL.vertex3fv(v[3].mV);
+        gGL.vertex3fv(v[4].mV);
+
+        // bottom
+        gGL.vertex3fv(v[0].mV);
+        gGL.vertex3fv(v[5].mV);
+        gGL.vertex3fv(v[1].mV);
+        gGL.vertex3fv(v[5].mV);
+        gGL.vertex3fv(v[2].mV);
+        gGL.vertex3fv(v[5].mV);
+        gGL.vertex3fv(v[3].mV);
+        gGL.vertex3fv(v[5].mV);
+
+        gGL.end();
+
+        gGL.popMatrix();
+    }
+
+    bool should_update_avatar_extents(const LLUUID& id, const LLVector3 (&last_anim_extents)[2])
+    {
+        // Update should be happening max once per frame.
+        static LLCachedControl<S32> refresh_period(gSavedSettings, "AvatarExtentRefreshPeriodBatch");
+        static LLCachedControl<S32> refresh_max_per_period(gSavedSettings, "AvatarExtentRefreshMaxPerBatch");
+        static S32 upd_freq = refresh_period; // initialize to a reasonable default of 1 batch
+        static S32 last_recalibration_frame{ 0 };
+
+        const S32 this_frame = LLDrawable::getCurrentFrame();
+        if (this_frame - last_recalibration_frame >= upd_freq)
+        {
+            const S32 max_per_period = llmax(1, static_cast<S32>(refresh_max_per_period));
+            const S32 period = llmax(1, static_cast<S32>(refresh_period));
+            upd_freq = llmax(1, (((gObjectList.getAvatarCount() - 1) / max_per_period) + 1) * period);
+            last_recalibration_frame = this_frame;
+        }
+
+        if ((last_anim_extents[0] == LLVector3()) ||
+            (last_anim_extents[1] == LLVector3()))
+        {
+            return true;
+        }
+
+        // Update extent if necessary: (frame counter + first byte of UUID) % upd_freq == 0
+        return ((this_frame + id.mData[0]) % upd_freq) == 0;
+    }
+
+    void update_pixel_area_cull_state(F32 current_pixel_area, F32& last_culled_pixel_area, bool& cull_needs_update)
+    {
+        if (last_culled_pixel_area > 0.f)
+        {
+            // Avoid rapidly switching two avatars back and forth between ranks.
+            // And update frequency reduction
+            const F32 pixel_area_change = fabsf(current_pixel_area - last_culled_pixel_area) / last_culled_pixel_area;
+            if (pixel_area_change > 0.1f) // 10% threshold
+            {
+                cull_needs_update = true;
+                last_culled_pixel_area = current_pixel_area;
+            }
+        }
+        else if (last_culled_pixel_area < 0.f || current_pixel_area > 0.f)
+        {
+            // First frame or transitioned from zero pixel area
+            cull_needs_update = true;
+            last_culled_pixel_area = current_pixel_area;
+        }
+    }
+
+    void apply_attachment_overrides(LLVOAvatar& av, std::set<LLUUID>* meshes_seen)
+    {
+        // Handle the case that we're updating/resetting the skeleton of an animated object.
+        if (LLControlAvatar* control_av = dynamic_cast<LLControlAvatar*>(&av))
+        {
+            if (LLVOVolume* volp = control_av->mRootVolp)
+            {
+                LL_DEBUGS("Avatar") << volp->getID() << " adding attachment overrides for root vol, prim count "
+                                    << (S32)(1 + volp->numChildren()) << LL_ENDL;
+                av.addAttachmentOverridesForObject(volp, meshes_seen);
+            }
+        }
+
+        // Attached objects: attached animated objects affect joints in their control avs,
+        // not the avs to which they are attached.
+        for_each_attached_object(av.mAttachmentPoints, [&av, meshes_seen](LLViewerJointAttachment*, LLViewerObject* vo)
+        {
+            if (!vo->isAnimatedObject())
+            {
+                av.addAttachmentOverridesForObject(vo, meshes_seen);
+            }
+        });
+    }
+
+    void accumulate_baked_flags(const LLViewerObject* obj, bool (&bake_flag)[BAKED_NUM_INDICES])
+    {
+        if (!obj)
+        {
+            return;
+        }
+
+        struct BakedFlagEntry
+        {
+            EBakedTextureIndex mIndex;
+            const LLUUID*      mBakedId;
+        };
+        static const BakedFlagEntry sBakedFlagEntries[] =
+        {
+            { BAKED_HEAD,     &IMG_USE_BAKED_HEAD },
+            { BAKED_EYES,     &IMG_USE_BAKED_EYES },
+            { BAKED_HAIR,     &IMG_USE_BAKED_HAIR },
+            { BAKED_LOWER,    &IMG_USE_BAKED_LOWER },
+            { BAKED_UPPER,    &IMG_USE_BAKED_UPPER },
+            { BAKED_SKIRT,    &IMG_USE_BAKED_SKIRT },
+            { BAKED_LEFT_ARM, &IMG_USE_BAKED_LEFTARM },
+            { BAKED_LEFT_LEG, &IMG_USE_BAKED_LEFTLEG },
+            { BAKED_AUX1,     &IMG_USE_BAKED_AUX1 },
+            { BAKED_AUX2,     &IMG_USE_BAKED_AUX2 },
+            { BAKED_AUX3,     &IMG_USE_BAKED_AUX3 },
+        };
+
+        const U8 num_tes = obj->getNumTEs();
+        for (U8 face_index = 0; face_index < num_tes; ++face_index)
+        {
+            const LLTextureEntry* tex_entry = obj->getTE(face_index);
+            if (!tex_entry)
+            {
+                continue;
+            }
+            const LLUUID& tex_id = tex_entry->getID();
+            for (const BakedFlagEntry& entry : sBakedFlagEntries)
+            {
+                if (tex_id == *entry.mBakedId)
+                {
+                    bake_flag[entry.mIndex] = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    void refresh_attachment_bake_textures(const LLVOAvatar::attachment_map_t& attachment_points)
+    {
+        for_each_attached_object(attachment_points, [](LLViewerJointAttachment*, LLViewerObject* attached_object)
+        {
+            if (attached_object->isDead())
+            {
+                return;
+            }
+            attached_object->refreshBakeTexture();
+
+            const LLViewerObject::const_child_list_t& child_list = attached_object->getChildren();
+            for (LLViewerObject::child_list_t::const_iterator iter = child_list.begin();
+                 iter != child_list.end(); ++iter)
+            {
+                LLViewerObject* objectp = *iter;
+                if (objectp && !objectp->isDead())
+                {
+                    objectp->refreshBakeTexture();
+                }
+            }
+        });
+    }
+}
+
 //-----------------------------------------------------------------------------
 // Global constants
 //-----------------------------------------------------------------------------
@@ -418,7 +724,7 @@ public:
     LLBreatheMotionRot(const LLUUID &id) :
         LLMotion(id),
         mBreatheRate(1.f),
-        mCharacter(NULL)
+        mCharacter(nullptr)
     {
         mName = "breathe_rot";
         mChestState = new LLJointState;
@@ -530,7 +836,7 @@ class LLPelvisFixMotion :
 public:
     // Constructor
     LLPelvisFixMotion(const LLUUID &id)
-        : LLMotion(id), mCharacter(NULL)
+        : LLMotion(id), mCharacter(nullptr)
     {
         mName = "pelvis_fix";
 
@@ -664,7 +970,7 @@ F32 LLVOAvatar::sUnbakedTime = 0.f;
 F32 LLVOAvatar::sUnbakedUpdateTime = 0.f;
 F32 LLVOAvatar::sGreyTime = 0.f;
 F32 LLVOAvatar::sGreyUpdateTime = 0.f;
-LLPointer<LLViewerTexture> LLVOAvatar::sCloudTexture = NULL;
+LLPointer<LLViewerTexture> LLVOAvatar::sCloudTexture = nullptr;
 std::vector<LLUUID> LLVOAvatar::sAVsIgnoringARTLimit;
 S32 LLVOAvatar::sAvatarsNearby = 0;
 
@@ -768,11 +1074,11 @@ LLVOAvatar::LLVOAvatar(const LLUUID& id,
     mVoiceVisualizer = ( LLVoiceVisualizer *)LLHUDManager::getInstance()->createViewerEffect( LLHUDObject::LL_HUD_EFFECT_VOICE_VISUALIZER, needsSendToSim );
 
     LL_DEBUGS("Avatar","Message") << "LLVOAvatar Constructor (0x" << this << ") id:" << mID << LL_ENDL;
-    mPelvisp = NULL;
+    mPelvisp = nullptr;
 
     mDirtyMesh = 2; // Dirty geometry, need to regenerate.
     mMeshTexturesDirty = false;
-    mHeadp = NULL;
+    mHeadp = nullptr;
 
 
     // set up animation variables
@@ -809,8 +1115,8 @@ LLVOAvatar::LLVOAvatar(const LLUUID& id,
     mStepMaterial = 0;
 
     mLipSyncActive = false;
-    mOohMorph      = NULL;
-    mAahMorph      = NULL;
+    mOohMorph      = nullptr;
+    mAahMorph      = nullptr;
 
     mCurrentGesticulationLevel = 0;
 
@@ -871,22 +1177,6 @@ S32 LLVOAvatar::getNumBakes() const
 #endif
 }
 
-// U8 LLVOAvatar::getNumTEs() const
-// {
-// #ifdef OPENSIM
-//  // TEX_HEAD_UNIVERSAL_TATTOO is equal to the pre-BOM TEX_NUM_INDICES
-//  if(!mTEImages){return 0;}
-//  if(getRegion())
-//  {
-//      return getRegion()->getRegionMaxTEs();
-//  }
-//  // fallback, in SL assume BOM, elsewhere assume not.
-//  return LLGridManager::instance().isInSecondLife()?TEX_NUM_INDICES:TEX_HEAD_UNIVERSAL_TATTOO;
-// #else
-//  return TEX_NUM_INDICES;
-// #endif
-// }
-//</FS:Beq>
 std::string LLVOAvatar::avString() const
 {
     if (isControlAvatar())
@@ -962,6 +1252,7 @@ LLVOAvatar::~LLVOAvatar()
 
     mAnimationSources.clear();
     LLLoadedCallbackEntry::cleanUpCallbackList(&mCallbackTextureList) ;
+    releaseProfileQuery();
 
     getPhases().clearPhases();
 
@@ -975,11 +1266,12 @@ void LLVOAvatar::markDead()
     if (mNameText)
     {
         mNameText->markDead();
-        mNameText = NULL;
+        mNameText = nullptr;
         sNumVisibleChatBubbles--;
     }
     mVoiceVisualizer->markDead();
     LLLoadedCallbackEntry::cleanUpCallbackList(&mCallbackTextureList) ;
+    releaseProfileQuery();
     LLViewerObject::markDead();
 }
 
@@ -1259,6 +1551,11 @@ void LLVOAvatar::destroyGL()
     deleteCachedImages();
 
     resetImpostors();
+
+    for (LLCharacter* character : LLCharacter::sInstances)
+    {
+        static_cast<LLVOAvatar*>(character)->releaseProfileQuery();
+    }
 }
 
 //static
@@ -1411,6 +1708,22 @@ void LLVOAvatar::applyCloudColor()
     sCloud.mPartData.mEndColor   = end_color;
 }
 // </FS:TP>
+
+// static
+LLVOAvatar* LLVOAvatar::findAvatar(const LLUUID& id)
+{
+    LLViewerObject* obj = gObjectList.findObject(id);
+    while (obj && obj->isAttachment())
+    {
+        obj = (LLViewerObject*)obj->getParent();
+    }
+
+    if (obj && obj->isAvatar())
+    {
+        return (LLVOAvatar*)obj;
+    }
+    return nullptr;
+}
 
 // virtual
 void LLVOAvatar::initInstance()
@@ -1738,36 +2051,15 @@ void LLVOAvatar::calculateSpatialExtents(LLVector4a& newMin, LLVector4a& newMax)
     if (box_detail>=3)
     {
         updateRiggingInfo();
-        for (S32 joint_num = 0; joint_num < LL_CHARACTER_MAX_ANIMATED_JOINTS; joint_num++)
+        for_each_non_hud_rigged_joint(*this, mJointRiggingInfoTab, [&newMin, &newMax](LLJoint* joint, const LLJointRiggingInfo& rig_info)
         {
-            LLJoint *joint = getJoint(joint_num);
-            LLJointRiggingInfo *rig_info = NULL;
-            if (joint_num < mJointRiggingInfoTab.size())
-            {
-                rig_info = &mJointRiggingInfoTab[joint_num];
-            }
-
-            if (joint && rig_info && rig_info->isRiggedTo())
-            {
-                LLViewerJointAttachment *as_joint_attach = dynamic_cast<LLViewerJointAttachment*>(joint);
-                if (as_joint_attach && as_joint_attach->getIsHUDAttachment())
-                {
-                    // Ignore bounding box of HUD joints
-                    continue;
-                }
-                LLMatrix4a mat;
-                LLVector4a new_extents[2];
-                mat.loadu(joint->getWorldMatrix());
-                matMulBoundBox(mat, rig_info->getRiggedExtents(), new_extents);
-                update_min_max(newMin, newMax, new_extents[0]);
-                update_min_max(newMin, newMax, new_extents[1]);
-                //if (isSelf())
-                //{
-                //    LL_INFOS() << joint->getName() << " extents " << new_extents[0] << "," << new_extents[1] << LL_ENDL;
-                //    LL_INFOS() << joint->getName() << " av box is " << newMin << "," << newMax << LL_ENDL;
-                //}
-            }
-        }
+            LLMatrix4a mat;
+            LLVector4a new_extents[2];
+            mat.loadu(joint->getWorldMatrix());
+            matMulBoundBox(mat, rig_info.getRiggedExtents(), new_extents);
+            update_min_max(newMin, newMax, new_extents[0]);
+            update_min_max(newMin, newMax, new_extents[1]);
+        });
     }
 
     // Update pixel area
@@ -1824,12 +2116,8 @@ void render_sphere_and_line(const LLVector3& begin_pos, const LLVector3& end_pos
 //-----------------------------------------------------------------------------
 void LLVOAvatar::renderCollisionVolumes()
 {
-    std::ostringstream ostr;
-
     for (S32 i = 0; i < mNumCollisionVolumes; i++)
     {
-        ostr << mCollisionVolumes[i].getName() << ", ";
-
         LLAvatarJointCollisionVolume& collision_volume = mCollisionVolumes[i];
 
         collision_volume.updateWorldMatrix();
@@ -1885,27 +2173,8 @@ void LLVOAvatar::renderBones(const std::string &selected_joint)
 {
     LLGLEnable blend(GL_BLEND);
 
-    avatar_joint_list_t::iterator iter = mSkeleton.begin();
-    avatar_joint_list_t::iterator end = mSkeleton.end();
-
-    // For selected joints
-    static LLVector3 SELECTED_COLOR_OCCLUDED(1.0f, 1.0f, 0.0f);
-    static LLVector3 SELECTED_COLOR_VISIBLE(0.5f, 0.5f, 0.5f);
-    // For bones with position overrides defined
-    static LLVector3 OVERRIDE_COLOR_OCCLUDED(1.0f, 0.0f, 0.0f);
-    static LLVector3 OVERRIDE_COLOR_VISIBLE(0.5f, 0.5f, 0.5f);
-    // For bones which are rigged to by at least one attachment
-    static LLVector3 RIGGED_COLOR_OCCLUDED(0.0f, 1.0f, 1.0f);
-    static LLVector3 RIGGED_COLOR_VISIBLE(0.5f, 0.5f, 0.5f);
-    // For bones not otherwise colored
-    static LLVector3 OTHER_COLOR_OCCLUDED(0.0f, 1.0f, 0.0f);
-    static LLVector3 OTHER_COLOR_VISIBLE(0.5f, 0.5f, 0.5f);
-
-    static F32 SPHERE_SCALEF = 0.001f;
-
-    for (; iter != end; ++iter)
+    for (LLJoint* jointp : mSkeleton)
     {
-        LLJoint* jointp = *iter;
         if (!jointp)
         {
             continue;
@@ -1913,159 +2182,66 @@ void LLVOAvatar::renderBones(const std::string &selected_joint)
 
         jointp->updateWorldMatrix();
 
-        LLVector3 occ_color, visible_color;
-
-        LLVector3 pos;
-        LLUUID mesh_id;
-        F32 sphere_scale = SPHERE_SCALEF;
-
         // We are in render, so it is preferable to implement selection
         // in a different way, but since this is for debug/preview, this
         // is low priority
-        if (jointp->getName() == selected_joint)
-        {
-            sphere_scale *= 16.f;
-            occ_color = SELECTED_COLOR_OCCLUDED;
-            visible_color = SELECTED_COLOR_VISIBLE;
-        }
-        else if (jointp->hasAttachmentPosOverride(pos,mesh_id))
-        {
-            occ_color = OVERRIDE_COLOR_OCCLUDED;
-            visible_color = OVERRIDE_COLOR_VISIBLE;
-        }
-        else
-        {
-            if (jointIsRiggedTo(jointp))
-            {
-                occ_color = RIGGED_COLOR_OCCLUDED;
-                visible_color = RIGGED_COLOR_VISIBLE;
-            }
-            else
-            {
-                occ_color = OTHER_COLOR_OCCLUDED;
-                visible_color = OTHER_COLOR_VISIBLE;
-            }
-        }
-        LLVector3 begin_pos(0,0,0);
+        const BoneDebugStyle style = resolve_bone_debug_style(*this, jointp, selected_joint);
+        LLVector3 begin_pos(0, 0, 0);
         LLVector3 end_pos(jointp->getEnd());
 
-
         gGL.pushMatrix();
-        gGL.multMatrix( &jointp->getXform()->getWorldMatrix().mMatrix[0][0] );
+        gGL.multMatrix(&jointp->getXform()->getWorldMatrix().mMatrix[0][0]);
 
-        render_sphere_and_line(begin_pos, end_pos, sphere_scale, occ_color, visible_color);
+        render_sphere_and_line(begin_pos, end_pos, style.mSphereScale, style.mOccludedColor, style.mVisibleColor);
 
         gGL.popMatrix();
     }
 
-
     // draw joint space bounding boxes of rigged attachments in yellow
     gGL.color3f(1.f, 1.f, 0.f);
-    for (S32 joint_num = 0; joint_num < LL_CHARACTER_MAX_ANIMATED_JOINTS; joint_num++)
+    for_each_non_hud_rigged_joint(*this, mJointRiggingInfoTab, [this](LLJoint* joint, const LLJointRiggingInfo&)
     {
-        LLJoint* joint = getJoint(joint_num);
-        LLJointRiggingInfo* rig_info = NULL;
-        if (joint_num < mJointRiggingInfoTab.size())
-        {
-            rig_info = &mJointRiggingInfoTab[joint_num];
-        }
-
-        if (joint && rig_info && rig_info->isRiggedTo())
-        {
-            LLViewerJointAttachment* as_joint_attach = dynamic_cast<LLViewerJointAttachment*>(joint);
-            if (as_joint_attach && as_joint_attach->getIsHUDAttachment())
-            {
-                // Ignore bounding box of HUD joints
-                continue;
-            }
-            gGL.pushMatrix();
-            gGL.multMatrix(&joint->getXform()->getWorldMatrix().mMatrix[0][0]);
-
-            LLVector4a pos;
-            LLVector4a size;
-
-            const LLVector4a* extents = rig_info->getRiggedExtents();
-
-            pos.setAdd(extents[0], extents[1]);
-            pos.mul(0.5f);
-            size.setSub(extents[1], extents[0]);
-            size.mul(0.5f);
-
-            drawBoxOutline(pos, size);
-
-            gGL.popMatrix();
-        }
-    }
+        renderBoxAroundJointAttachments(joint);
+    });
 
     // draw world space attachment rigged bounding boxes in cyan
     gGL.color3f(0.f, 1.f, 1.f);
-    for (attachment_map_t::iterator iter = mAttachmentPoints.begin();
-         iter != mAttachmentPoints.end();
-         ++iter)
+    for_each_attached_object(mAttachmentPoints, [](LLViewerJointAttachment* attachment, LLViewerObject* attached_object)
     {
-        LLViewerJointAttachment* attachment = iter->second;
-
-        if (attachment->getValid())
+        if (!attachment->getValid() || attached_object->isHUDAttachment())
         {
-            for (LLViewerJointAttachment::attachedobjs_vec_t::iterator attachment_iter = attachment->mAttachedObjects.begin();
-                 attachment_iter != attachment->mAttachedObjects.end();
-                 ++attachment_iter)
+            return;
+        }
+
+        LLDrawable* drawable = attached_object->mDrawable;
+        if (drawable && drawable->isState(LLDrawable::RIGGED | LLDrawable::RIGGED_CHILD))
+        {
+            // get face rigged extents
+            for (S32 i = 0; i < drawable->getNumFaces(); ++i)
             {
-                LLViewerObject* attached_object = attachment_iter->get();
-                if (attached_object && !attached_object->isHUDAttachment())
+                LLFace* facep = drawable->getFace(i);
+                if (facep && facep->isState(LLFace::RIGGED))
                 {
-                    LLDrawable* drawable = attached_object->mDrawable;
-                    if (drawable && drawable->isState(LLDrawable::RIGGED | LLDrawable::RIGGED_CHILD))
-                    {
-                        // get face rigged extents
-                        for (S32 i = 0; i < drawable->getNumFaces(); ++i)
-                        {
-                            LLFace* facep = drawable->getFace(i);
-                            if (facep && facep->isState(LLFace::RIGGED))
-                            {
-                                LLVector4a center, size;
+                    LLVector4a center, size;
+                    LLVector4a* extents = facep->mRiggedExtents;
 
-                                LLVector4a* extents = facep->mRiggedExtents;
-
-                                center.setAdd(extents[0], extents[1]);
-                                center.mul(0.5f);
-                                size.setSub(extents[1], extents[0]);
-                                size.mul(0.5f);
-                                drawBoxOutline(center, size);
-                            }
-                        }
-                    }
+                    center.setAdd(extents[0], extents[1]);
+                    center.mul(0.5f);
+                    size.setSub(extents[1], extents[0]);
+                    size.mul(0.5f);
+                    drawBoxOutline(center, size);
                 }
             }
         }
-    }
+    });
 }
 
 void LLVOAvatar::renderOnlySelectedBones(const std::vector<std::string> &selected_joints)
 {
     LLGLEnable blend(GL_BLEND);
 
-    avatar_joint_list_t::iterator iter = mSkeleton.begin();
-    avatar_joint_list_t::iterator end = mSkeleton.end();
-
-    // For selected joints
-    static LLVector3 SELECTED_COLOR_OCCLUDED(1.0f, 1.0f, 0.0f);
-    static LLVector3 SELECTED_COLOR_VISIBLE(0.5f, 0.5f, 0.5f);
-    // For bones with position overrides defined
-    static LLVector3 OVERRIDE_COLOR_OCCLUDED(1.0f, 0.0f, 0.0f);
-    static LLVector3 OVERRIDE_COLOR_VISIBLE(0.5f, 0.5f, 0.5f);
-    // For bones which are rigged to by at least one attachment
-    static LLVector3 RIGGED_COLOR_OCCLUDED(0.0f, 1.0f, 1.0f);
-    static LLVector3 RIGGED_COLOR_VISIBLE(0.5f, 0.5f, 0.5f);
-    // For bones not otherwise colored
-    static LLVector3 OTHER_COLOR_OCCLUDED(0.0f, 1.0f, 0.0f);
-    static LLVector3 OTHER_COLOR_VISIBLE(0.5f, 0.5f, 0.5f);
-
-    static F32 SPHERE_SCALEF = 0.001f;
-
-    for (; iter != end; ++iter)
+    for (LLJoint* jointp : mSkeleton)
     {
-        LLJoint* jointp = *iter;
         if (!jointp)
         {
             continue;
@@ -2074,182 +2250,34 @@ void LLVOAvatar::renderOnlySelectedBones(const std::vector<std::string> &selecte
         {
             continue;
         }
-        jointp->updateWorldMatrix();
 
-        LLVector3 occ_color, visible_color;
-
-        occ_color = SELECTED_COLOR_OCCLUDED;
-        visible_color = SELECTED_COLOR_VISIBLE;
-
-        gGL.pushMatrix();
-        gGL.multMatrix( &jointp->getXform()->getWorldMatrix().mMatrix[0][0] );
-
-        gGL.diffuseColor3f( 1.f, 0.f, 1.f );
-
-        gGL.begin(LLRender::LINES);
-
-        LLVector3 v[] =
-        {
-            LLVector3(1,0,0),
-            LLVector3(-1,0,0),
-            LLVector3(0,1,0),
-            LLVector3(0,-1,0),
-
-            LLVector3(0,0,-1),
-            LLVector3(0,0,1),
-        };
-
-        //sides
-        gGL.vertex3fv(v[0].mV);
-        gGL.vertex3fv(v[2].mV);
-
-        gGL.vertex3fv(v[0].mV);
-        gGL.vertex3fv(v[3].mV);
-
-        gGL.vertex3fv(v[1].mV);
-        gGL.vertex3fv(v[2].mV);
-
-        gGL.vertex3fv(v[1].mV);
-        gGL.vertex3fv(v[3].mV);
-
-
-        //top
-        gGL.vertex3fv(v[0].mV);
-        gGL.vertex3fv(v[4].mV);
-
-        gGL.vertex3fv(v[1].mV);
-        gGL.vertex3fv(v[4].mV);
-
-        gGL.vertex3fv(v[2].mV);
-        gGL.vertex3fv(v[4].mV);
-
-        gGL.vertex3fv(v[3].mV);
-        gGL.vertex3fv(v[4].mV);
-
-
-        //bottom
-        gGL.vertex3fv(v[0].mV);
-        gGL.vertex3fv(v[5].mV);
-
-        gGL.vertex3fv(v[1].mV);
-        gGL.vertex3fv(v[5].mV);
-
-        gGL.vertex3fv(v[2].mV);
-        gGL.vertex3fv(v[5].mV);
-
-        gGL.vertex3fv(v[3].mV);
-        gGL.vertex3fv(v[5].mV);
-
-        gGL.end();
-
-        gGL.popMatrix();
-
-        
-        // renderBoxAroundJointAttachments( jointp );
-
+        draw_joint_octahedron(jointp);
     }
-
-
-    // // draw joint space bounding boxes of rigged attachments in yellow
-    // gGL.color3f(1.f, 1.f, 0.f);
-    // for (S32 joint_num = 0; joint_num < LL_CHARACTER_MAX_ANIMATED_JOINTS; joint_num++)
-    // {
-    //     LLJoint* joint = getJoint(joint_num);
-    //     LLJointRiggingInfo* rig_info = NULL;
-    //     if (joint_num < mJointRiggingInfoTab.size())
-    //     {
-    //         rig_info = &mJointRiggingInfoTab[joint_num];
-    //     }
-
-    //     if (joint && rig_info && rig_info->isRiggedTo())
-    //     {
-    //         LLViewerJointAttachment* as_joint_attach = dynamic_cast<LLViewerJointAttachment*>(joint);
-    //         if (as_joint_attach && as_joint_attach->getIsHUDAttachment())
-    //         {
-    //             // Ignore bounding box of HUD joints
-    //             continue;
-    //         }
-    //         gGL.pushMatrix();
-    //         gGL.multMatrix(&joint->getXform()->getWorldMatrix().mMatrix[0][0]);
-
-    //         LLVector4a pos;
-    //         LLVector4a size;
-
-    //         const LLVector4a* extents = rig_info->getRiggedExtents();
-
-    //         pos.setAdd(extents[0], extents[1]);
-    //         pos.mul(0.5f);
-    //         size.setSub(extents[1], extents[0]);
-    //         size.mul(0.5f);
-
-    //         drawBoxOutline(pos, size);
-
-    //         gGL.popMatrix();
-    //     }
-    // }
-
-    // draw world space attachment rigged bounding boxes in cyan
-    // gGL.color3f(0.f, 1.f, 1.f);
-    // for (attachment_map_t::iterator iter = mAttachmentPoints.begin();
-    //      iter != mAttachmentPoints.end();
-    //      ++iter)
-    // {
-    //     LLViewerJointAttachment* attachment = iter->second;
-
-    //     if (attachment->getValid())
-    //     {
-    //         for (LLViewerJointAttachment::attachedobjs_vec_t::iterator attachment_iter = attachment->mAttachedObjects.begin();
-    //              attachment_iter != attachment->mAttachedObjects.end();
-    //              ++attachment_iter)
-    //         {
-    //             LLViewerObject* attached_object = attachment_iter->get();
-    //             if (attached_object && !attached_object->isHUDAttachment())
-    //             {
-    //                 LLDrawable* drawable = attached_object->mDrawable;
-    //                 if (drawable && drawable->isState(LLDrawable::RIGGED | LLDrawable::RIGGED_CHILD))
-    //                 {
-    //                     // get face rigged extents
-    //                     for (S32 i = 0; i < drawable->getNumFaces(); ++i)
-    //                     {
-    //                         LLFace* facep = drawable->getFace(i);
-    //                         if (facep && facep->isState(LLFace::RIGGED))
-    //                         {
-    //                             LLVector4a center, size;
-
-    //                             LLVector4a* extents = facep->mRiggedExtents;
-
-    //                             center.setAdd(extents[0], extents[1]);
-    //                             center.mul(0.5f);
-    //                             size.setSub(extents[1], extents[0]);
-    //                             size.mul(0.5f);
-    //                             drawBoxOutline(center, size);
-    //                         }
-    //                     }
-    //                 }
-    //             }
-    //         }
-    //     }
-    // }
 }
+
 void LLVOAvatar::renderBoxAroundJointAttachments(LLJoint * joint)
 {
-    LLJointRiggingInfo* rig_info = NULL;
-    
-    if (joint->getJointNum() < mJointRiggingInfoTab.size())
+    if (!joint)
     {
-        rig_info = &mJointRiggingInfoTab[joint->getJointNum()];
+        return;
     }
 
-    if (joint && rig_info && rig_info->isRiggedTo())
+    const S32 joint_num = joint->getJointNum();
+    if (joint_num < 0 || joint_num >= mJointRiggingInfoTab.size())
     {
-        LLViewerJointAttachment* as_joint_attach = dynamic_cast<LLViewerJointAttachment*>(joint);
+        return;
+    }
+
+    const LLJointRiggingInfo& rig_info = mJointRiggingInfoTab[joint_num];
+    if (rig_info.isRiggedTo())
+    {
         gGL.pushMatrix();
         gGL.multMatrix(&joint->getXform()->getWorldMatrix().mMatrix[0][0]);
 
         LLVector4a pos;
         LLVector4a size;
 
-        const LLVector4a* extents = rig_info->getRiggedExtents();
+        const LLVector4a* extents = rig_info.getRiggedExtents();
 
         pos.setAdd(extents[0], extents[1]);
         pos.mul(0.5f);
@@ -2278,71 +2306,7 @@ void LLVOAvatar::renderJoints()
         }
 
         ostr << jointp->getName() << ", ";
-
-        jointp->updateWorldMatrix();
-
-        gGL.pushMatrix();
-        gGL.multMatrix( &jointp->getXform()->getWorldMatrix().mMatrix[0][0] );
-
-        gGL.diffuseColor3f( 1.f, 0.f, 1.f );
-
-        gGL.begin(LLRender::LINES);
-
-        LLVector3 v[] =
-        {
-            LLVector3(1,0,0),
-            LLVector3(-1,0,0),
-            LLVector3(0,1,0),
-            LLVector3(0,-1,0),
-
-            LLVector3(0,0,-1),
-            LLVector3(0,0,1),
-        };
-
-        //sides
-        gGL.vertex3fv(v[0].mV);
-        gGL.vertex3fv(v[2].mV);
-
-        gGL.vertex3fv(v[0].mV);
-        gGL.vertex3fv(v[3].mV);
-
-        gGL.vertex3fv(v[1].mV);
-        gGL.vertex3fv(v[2].mV);
-
-        gGL.vertex3fv(v[1].mV);
-        gGL.vertex3fv(v[3].mV);
-
-
-        //top
-        gGL.vertex3fv(v[0].mV);
-        gGL.vertex3fv(v[4].mV);
-
-        gGL.vertex3fv(v[1].mV);
-        gGL.vertex3fv(v[4].mV);
-
-        gGL.vertex3fv(v[2].mV);
-        gGL.vertex3fv(v[4].mV);
-
-        gGL.vertex3fv(v[3].mV);
-        gGL.vertex3fv(v[4].mV);
-
-
-        //bottom
-        gGL.vertex3fv(v[0].mV);
-        gGL.vertex3fv(v[5].mV);
-
-        gGL.vertex3fv(v[1].mV);
-        gGL.vertex3fv(v[5].mV);
-
-        gGL.vertex3fv(v[2].mV);
-        gGL.vertex3fv(v[5].mV);
-
-        gGL.vertex3fv(v[3].mV);
-        gGL.vertex3fv(v[5].mV);
-
-        gGL.end();
-
-        gGL.popMatrix();
+        draw_joint_octahedron(jointp);
     }
 
     mDebugText.clear();
@@ -2415,35 +2379,17 @@ bool LLVOAvatar::lineSegmentIntersect(const LLVector4a& start, const LLVector4a&
 
         if (isSelf())
         {
-            for (attachment_map_t::iterator iter = mAttachmentPoints.begin();
-             iter != mAttachmentPoints.end();
-             ++iter)
+            for_each_attached_object(mAttachmentPoints, [this](LLViewerJointAttachment* attachment, LLViewerObject* attached_object)
             {
-                LLViewerJointAttachment* attachment = iter->second;
-
-                // <FS:Ansariel> Possible crash fix
-                if (!attachment)
+                if (!attached_object->isDead() && attachment->getValid())
                 {
-                    continue;
-                }
-                // </FS:Ansariel>
-
-                for (LLViewerJointAttachment::attachedobjs_vec_t::iterator attachment_iter = attachment->mAttachedObjects.begin();
-                     attachment_iter != attachment->mAttachedObjects.end();
-                     ++attachment_iter)
-                {
-                    LLViewerObject* attached_object = attachment_iter->get();
-
-                    if (attached_object && !attached_object->isDead() && attachment->getValid())
-                    {
-                        LLDrawable* drawable = attached_object->mDrawable;
-                        if (drawable->isState(LLDrawable::RIGGED))
-                        { //regenerate octree for rigged attachment
-                            gPipeline.markRebuild(mDrawable, LLDrawable::REBUILD_RIGGED);
-                        }
+                    LLDrawable* drawable = attached_object->mDrawable;
+                    if (drawable && drawable->isState(LLDrawable::RIGGED))
+                    { // regenerate octree for rigged attachment
+                        gPipeline.markRebuild(mDrawable, LLDrawable::REBUILD_RIGGED);
                     }
                 }
-            }
+            });
         }
     }
 
@@ -2477,47 +2423,34 @@ LLViewerObject* LLVOAvatar::lineSegmentIntersectRiggedAttachments(const LLVector
 {
     if (isSelf() && !gAgent.needsRenderAvatar())
     {
-        return NULL;
+        return nullptr;
     }
 
-    LLViewerObject* hit = NULL;
+    LLViewerObject* hit = nullptr;
 
     if (lineSegmentBoundingBox(start, end))
     {
         LLVector4a local_end = end;
         LLVector4a local_intersection;
 
-        for (attachment_map_t::iterator iter = mAttachmentPoints.begin();
-            iter != mAttachmentPoints.end();
-            ++iter)
+        for_each_attached_object(mAttachmentPoints, [&](LLViewerJointAttachment*, LLViewerObject* attached_object)
         {
-            LLViewerJointAttachment* attachment = iter->second;
-
-            // <FS:Ansariel> Possible crash fix
-            if (!attachment || attachment->mAttachedObjects.empty())
+            if (attached_object->isDead())
             {
-                continue;
+                return;
             }
-            // </FS:Ansariel>
 
-            for (LLViewerJointAttachment::attachedobjs_vec_t::iterator attachment_iter = attachment->mAttachedObjects.begin();
-                    attachment_iter != attachment->mAttachedObjects.end();
-                    ++attachment_iter)
+            if (attached_object->lineSegmentIntersect(start, local_end, face, pick_transparent, pick_rigged, pick_unselectable, face_hit, &local_intersection, tex_coord, normal, tangent))
             {
-                LLViewerObject* attached_object = attachment_iter->get();
-
-                if (attached_object->lineSegmentIntersect(start, local_end, face, pick_transparent, pick_rigged, pick_unselectable, face_hit, &local_intersection, tex_coord, normal, tangent))
+                local_end = local_intersection;
+                if (intersection)
                 {
-                    local_end = local_intersection;
-                    if (intersection)
-                    {
-                        *intersection = local_intersection;
-                    }
-
-                    hit = attached_object;
+                    *intersection = local_intersection;
                 }
+
+                hit = attached_object;
             }
-        }
+        });
     }
 
     return hit;
@@ -2657,7 +2590,7 @@ void LLVOAvatar::applyDefaultParams()
     std::map<S32, U8> female_params = {
         {1,33}, {2,61}, {4,85}, {5,23}, {6,58}, {7,127}, {8,63}, {10,85}, {11,63}, {12,42}, {13,0}, {14,85}, {15,63}, {16,36}, {17,85}, {18,95}, {19,153}, {20,63}, {21,34}, {22,0}, {23,63}, {24,109}, {25,88}, {27,132}, {31,63}, {33,136}, {34,81}, {35,85}, {36,103}, {37,136}, {38,127}, {80,0}, {93,203}, {98,0}, {99,0}, {105,127}, {108,0}, {110,0}, {111,127}, {112,0}, {113,0}, {114,127}, {115,0}, {116,0}, {117,0}, {119,127}, {130,114}, {131,127}, {132,99}, {133,63}, {134,127}, {135,140}, {136,127}, {137,127}, {140,0}, {141,0}, {142,0}, {143,191}, {150,0}, {155,104}, {157,0}, {162,0}, {163,0}, {165,0}, {166,0}, {167,0}, {168,0}, {169,0}, {177,0}, {181,145}, {182,216}, {183,133}, {184,0}, {185,127}, {192,0}, {193,127}, {196,170}, {198,0}, {503,0}, {505,127}, {506,127}, {507,109}, {508,85}, {513,127}, {514,127}, {515,63}, {517,85}, {518,42}, {603,100}, {604,216}, {605,214}, {606,204}, {607,204}, {608,204}, {609,51}, {616,25}, {617,89}, {619,76}, {624,204}, {625,0}, {629,127}, {637,0}, {638,0}, {646,144}, {647,85}, {649,127}, {650,132}, {652,127}, {653,85}, {654,0}, {656,127}, {659,127}, {662,127}, {663,127}, {664,127}, {665,127}, {674,59}, {675,127}, {676,85}, {678,127}, {682,127}, {683,106}, {684,47}, {685,79}, {690,127}, {692,127}, {693,204}, {700,63}, {701,0}, {702,0}, {703,0}, {704,0}, {705,127}, {706,127}, {707,0}, {708,0}, {709,0}, {710,0}, {711,127}, {712,0}, {713,159}, {714,0}, {715,0}, {750,178}, {752,127}, {753,36}, {754,85}, {755,131}, {756,127}, {757,127}, {758,127}, {759,153}, {760,95}, {762,0}, {763,140}, {764,74}, {765,27}, {769,127}, {773,127}, {775,0}, {779,214}, {780,204}, {781,198}, {785,0}, {789,0}, {795,63}, {796,30}, {799,127}, {800,226}, {801,255}, {802,198}, {803,255}, {804,255}, {805,255}, {806,255}, {807,255}, {808,255}, {812,255}, {813,255}, {814,255}, {815,204}, {816,0}, {817,255}, {818,255}, {819,255}, {820,255}, {821,255}, {822,255}, {823,255}, {824,255}, {825,255}, {826,255}, {827,255}, {828,0}, {829,255}, {830,255}, {834,255}, {835,255}, {836,255}, {840,0}, {841,127}, {842,127}, {844,255}, {848,25}, {858,100}, {859,255}, {860,255}, {861,255}, {862,255}, {863,84}, {868,0}, {869,0}, {877,0}, {879,51}, {880,132}, {921,255}, {922,255}, {923,255}, {10000,0}, {10001,0}, {10002,25}, {10003,0}, {10004,25}, {10005,23}, {10006,51}, {10007,0}, {10008,25}, {10009,23}, {10010,51}, {10011,0}, {10012,0}, {10013,25}, {10014,0}, {10015,25}, {10016,23}, {10017,51}, {10018,0}, {10019,0}, {10020,25}, {10021,0}, {10022,25}, {10023,23}, {10024,51}, {10025,0}, {10026,25}, {10027,23}, {10028,51}, {10029,0}, {10030,25}, {10031,23}, {10032,51}, {11000,1}, {11001,127}
     };
-    std::map<S32, U8> *params = NULL;
+    std::map<S32, U8> *params = nullptr;
     if (getSex() == SEX_MALE)
         params = &male_params;
     else
@@ -2919,7 +2852,7 @@ void LLVOAvatar::updateMeshData()
                 part_index-- ;
             }
 
-            LLFace* facep = NULL;
+            LLFace* facep = nullptr;
             if(f_num < mDrawable->getNumFaces())
             {
                 facep = mDrawable->getFace(f_num);
@@ -3065,7 +2998,7 @@ U32 LLVOAvatar::processUpdateMessage(LLMessageSystem *mesgsys,
 
 LLViewerFetchedTexture *LLVOAvatar::getBakedTextureImage(const U8 te, const LLUUID& uuid)
 {
-    LLViewerFetchedTexture *result = NULL;
+    LLViewerFetchedTexture *result = nullptr;
 
     if (uuid == IMG_DEFAULT_AVATAR ||
         uuid == IMG_DEFAULT ||
@@ -3143,19 +3076,14 @@ void LLVOAvatar::dumpAnimationState()
 }
 
 //------------------------------------------------------------------------
-// idleUpdate()
+// idleUpdateCommon()
 //------------------------------------------------------------------------
-void LLVOAvatar::idleUpdate(LLAgent &agent, const F64 &time)
+bool LLVOAvatar::idleUpdateCommon(LLAgent& agent, const F64& time)
 {
-    LL_PROFILE_ZONE_SCOPED_CATEGORY_AVATAR;
-
-    if (LLApp::isExiting())
-        return;
-
     if (isDead())
     {
         LL_INFOS() << "Warning!  Idle on dead avatar" << LL_ENDL;
-        return;
+        return false;
     }
 
     static LLCachedControl<bool> friends_only(gSavedSettings, "RenderAvatarFriendsOnly", false);
@@ -3169,13 +3097,12 @@ void LLVOAvatar::idleUpdate(LLAgent &agent, const F64 &time)
         {
             mNameIsSet = false;
             mNameText->markDead();
-            mNameText = NULL;
+            mNameText = nullptr;
             sNumVisibleChatBubbles--;
         }
         deleteParticleSource();
         mVoiceVisualizer->setVoiceEnabled(false);
-
-        return;
+        return false;
     }
 
     // record time and refresh "tooSlow" status
@@ -3189,81 +3116,30 @@ void LLVOAvatar::idleUpdate(LLAgent &agent, const F64 &time)
         {
             idleUpdateNameTag(idleCalcNameTagPosition(mLastRootPos));
         }
-        return;
+        return false;
     }
 
-    // Update should be happening max once per frame.
-    static LLCachedControl<S32> refreshPeriod(gSavedSettings, "AvatarExtentRefreshPeriodBatch");
-    static LLCachedControl<S32> refreshMaxPerPeriod(gSavedSettings, "AvatarExtentRefreshMaxPerBatch");
-    static S32 upd_freq = refreshPeriod; // initialise to a reasonable default of 1 batch
-    static S32 lastRecalibrationFrame{ 0 };
+    mNeedsExtentUpdate = should_update_avatar_extents(mID, mLastAnimExtents);
 
-    const S32 thisFrame = LLDrawable::getCurrentFrame();
-    if (thisFrame - lastRecalibrationFrame >= upd_freq)
-    {
-        // Only update at the start of a cycle. .
-        // update frequency = ((Num_Avatars -1 / NumberPerPeriod) + 1 ) * Periodicity
-        // Given NumberPerPeriod = 5 and Periodicity = 4
-        // | NumAvatars  | frequency |
-        // +-------------+-----------+
-        // |      1      |     4     |
-        // |      2      |     4     |
-        // |      5      |     4     |
-        // |     10      |     8     |
-        // |     25      |     20    |
+    checkTextureLoading();
 
-        upd_freq = (((gObjectList.getAvatarCount() - 1) / refreshMaxPerPeriod) + 1)*refreshPeriod;
-        lastRecalibrationFrame = thisFrame;
-    }
-
-    if ((mLastAnimExtents[0]==LLVector3())||
-        (mLastAnimExtents[1])==LLVector3())
-    {
-        mNeedsExtentUpdate = true;
-    }
-    else
-    {
-        // Update extent if necessary.
-        // if the frame counnter + the first byte of the UUID % upd_freq = 0 then update the extent.
-        mNeedsExtentUpdate = ((thisFrame + mID.mData[0]) % upd_freq == 0);
-    }
-
-    checkTextureLoading() ;
-
-    // force immediate pixel area update on avatars using last frames data (before drawable or camera updates)
+    // force immediate pixel area update on avatars using last frame's data (before drawable or camera updates)
     setPixelAreaAndAngle(gAgent);
 
     if (!isSelf())
     {
-        F32 current_pixel_area = getPixelArea();
-        if (mLastCulledPixelArea >= 0.f)
-        {
-            // Avoid rapidly switching two avatars back and forth between ranks.
-            // And update frequency reduction
-            F32 pixel_area_change = fabsf(current_pixel_area - mLastCulledPixelArea) / mLastCulledPixelArea;
-            if (pixel_area_change > 0.1f) // 10% threshold
-            {
-                sAvatarCullNeedsUpdate = true;
-                mLastCulledPixelArea = current_pixel_area;
-            }
-        }
-        else
-        {
-            // First frame
-            sAvatarCullNeedsUpdate = true;
-            mLastCulledPixelArea = current_pixel_area;
-        }
+        update_pixel_area_cull_state(getPixelArea(), mLastCulledPixelArea, sAvatarCullNeedsUpdate);
     }
 
     // force asynchronous drawable update
-    if(mDrawable.notNull())
+    if (mDrawable.notNull())
     {
         if (isSitting() && getParent())
         {
-            LLViewerObject *root_object = (LLViewerObject*)getRoot();
+            LLViewerObject* root_object = (LLViewerObject*)getRoot();
             LLDrawable* drawablep = root_object->mDrawable;
             // if this object hasn't already been updated by another avatar...
-            if (drawablep) // && !drawablep->isState(LLDrawable::EARLY_MOVE))
+            if (drawablep)
             {
                 if (root_object->isSelected())
                 {
@@ -3280,10 +3156,6 @@ void LLVOAvatar::idleUpdate(LLAgent &agent, const F64 &time)
             gPipeline.updateMoveDampedAsync(mDrawable);
         }
     }
-
-    //--------------------------------------------------------------------
-    // set alpha flag depending on state
-    //--------------------------------------------------------------------
 
     if (isSelf())
     {
@@ -3309,9 +3181,29 @@ void LLVOAvatar::idleUpdate(LLAgent &agent, const F64 &time)
         lazyAttach();
     }
 
-    // animate the character
     // store off last frame's root position to be consistent with camera position
     mLastRootPos = mRoot->getWorldPosition();
+    return true;
+}
+
+//------------------------------------------------------------------------
+// idleUpdate()
+//------------------------------------------------------------------------
+void LLVOAvatar::idleUpdate(LLAgent &agent, const F64 &time)
+{
+    LL_PROFILE_ZONE_SCOPED_CATEGORY_AVATAR;
+
+    if (LLApp::isExiting())
+    {
+        return;
+    }
+
+    if (!idleUpdateCommon(agent, time))
+    {
+        return;
+    }
+
+    // animate the character
     bool detailed_update = updateCharacter(agent);
     idleUpdatePhase2(agent, time, detailed_update, false);
 }
@@ -3328,122 +3220,10 @@ void LLVOAvatar::preEvaluateKeyframesParallel()
 bool LLVOAvatar::idleUpdatePhase1(LLAgent& agent, const F64& time, bool& out_detailed_update)
 {
     out_detailed_update = false;
-    if (isDead())
+    if (!idleUpdateCommon(agent, time))
     {
-        LL_INFOS() << "Warning!  Idle on dead avatar" << LL_ENDL;
         return false;
     }
-
-    static LLCachedControl<bool> friends_only(gSavedSettings, "RenderAvatarFriendsOnly", false);
-    if (friends_only()
-        && !isUIAvatar()
-        && !isControlAvatar()
-        && !isSelf()
-        && !isBuddy())
-    {
-        if (mNameText)
-        {
-            mNameIsSet = false;
-            mNameText->markDead();
-            mNameText = NULL;
-            sNumVisibleChatBubbles--;
-        }
-        deleteParticleSource();
-        mVoiceVisualizer->setVoiceEnabled(false);
-        return false;
-    }
-
-    updateTooSlow();
-
-    static LLCachedControl<bool> disable_all_render_types(gSavedSettings, "DisableAllRenderTypes");
-    if (!(gPipeline.hasRenderType(mIsControlAvatar ? LLPipeline::RENDER_TYPE_CONTROL_AV : LLPipeline::RENDER_TYPE_AVATAR))
-        && !disable_all_render_types && !isSelf())
-    {
-        if (!mIsControlAvatar)
-        {
-            idleUpdateNameTag(idleCalcNameTagPosition(mLastRootPos));
-        }
-        return false;
-    }
-
-    static LLCachedControl<S32> refreshPeriod(gSavedSettings, "AvatarExtentRefreshPeriodBatch");
-    static LLCachedControl<S32> refreshMaxPerPeriod(gSavedSettings, "AvatarExtentRefreshMaxPerBatch");
-    static S32 upd_freq = refreshPeriod;
-    static S32 lastRecalibrationFrame{ 0 };
-
-    const S32 thisFrame = LLDrawable::getCurrentFrame();
-    if (thisFrame - lastRecalibrationFrame >= upd_freq)
-    {
-        upd_freq = (((gObjectList.getAvatarCount() - 1) / refreshMaxPerPeriod) + 1) * refreshPeriod;
-        lastRecalibrationFrame = thisFrame;
-    }
-
-    if ((mLastAnimExtents[0] == LLVector3()) ||
-        (mLastAnimExtents[1] == LLVector3()))
-    {
-        mNeedsExtentUpdate = true;
-    }
-    else
-    {
-        mNeedsExtentUpdate = ((thisFrame + mID.mData[0]) % upd_freq == 0);
-    }
-
-    checkTextureLoading();
-    setPixelAreaAndAngle(gAgent);
-
-    if (!isSelf())
-    {
-        F32 current_pixel_area = getPixelArea();
-        if (mLastCulledPixelArea >= 0.f)
-        {
-            F32 pixel_area_change = fabsf(current_pixel_area - mLastCulledPixelArea) / mLastCulledPixelArea;
-            if (pixel_area_change > 0.1f)
-            {
-                sAvatarCullNeedsUpdate = true;
-                mLastCulledPixelArea = current_pixel_area;
-            }
-        }
-        else
-        {
-            sAvatarCullNeedsUpdate = true;
-            mLastCulledPixelArea = current_pixel_area;
-        }
-    }
-
-    if (mDrawable.notNull())
-    {
-        if (isSitting() && getParent())
-        {
-            LLViewerObject* root_object = (LLViewerObject*)getRoot();
-            LLDrawable* drawablep = root_object->mDrawable;
-            if (drawablep)
-            {
-                if (root_object->isSelected())
-                {
-                    gPipeline.updateMoveNormalAsync(drawablep);
-                }
-                else
-                {
-                    gPipeline.updateMoveDampedAsync(drawablep);
-                }
-            }
-        }
-        else
-        {
-            gPipeline.updateMoveDampedAsync(mDrawable);
-        }
-    }
-
-    LLQuaternion rotation = getRotation();
-    LLViewerObject::idleUpdate(agent, time);
-    setRotation(rotation);
-
-    if (!mPendingAttachment.empty())
-    {
-        lazyAttach();
-    }
-
-    mLastRootPos = mRoot->getWorldPosition();
 
     // Split updateCharacter: run main-thread portion now, defer blend + world matrices + skinning to Pass B
     updateDebugText();
@@ -3481,7 +3261,7 @@ bool LLVOAvatar::idleUpdatePhase1(LLAgent& agent, const F64& time, bool& out_det
         LLMotion* motionp = mMotionController.findMotion(ANIM_AGENT_SIT_GROUND_CONSTRAINED);
         if (!motionp || !mMotionController.isMotionLoading(motionp))
         {
-            setParent(NULL);
+            setParent(nullptr);
         }
     }
 
@@ -3845,8 +3625,8 @@ void LLVOAvatar::idleUpdateMisc(bool detailed_update)
         {   //update impostor if view angle, distance, or bounding box change
             //significantly
 
-            F32 dist_diff = fabsf(distance-mImpostorDistance);
-            if (dist_diff/mImpostorDistance > 0.1f)
+            F32 dist_diff = fabsf(distance - mImpostorDistance);
+            if ((mImpostorDistance > 0.f) ? ((dist_diff / mImpostorDistance) > 0.1f) : (dist_diff > 0.f))
             {
                 mNeedsImpostorUpdate = true;
                 mLastImpostorUpdateReason = 3;
@@ -3882,7 +3662,8 @@ void LLVOAvatar::idleUpdateMisc(bool detailed_update)
         mDrawable->movePartition();
 
         //force a move if sitting on an active object
-        if (getParent() && ((LLViewerObject*) getParent())->mDrawable->isActive())
+        LLViewerObject* parent = (LLViewerObject*)getParent();
+        if (parent && parent->mDrawable.notNull() && parent->mDrawable->isActive())
         {
             gPipeline.markMoved(mDrawable, true);
         }
@@ -4030,39 +3811,6 @@ void LLVOAvatar::idleUpdateLoadingEffect()
         }
         else
         {
-// <FS> Custom avatar particle cloud
-//          LLPartSysData particle_parameters;
-//
-//          // fancy particle cloud designed by Brent
-//          particle_parameters.mPartData.mMaxAge            = 4.f;
-//          particle_parameters.mPartData.mStartScale.mV[VX] = 0.8f;
-//          particle_parameters.mPartData.mStartScale.mV[VX] = 0.8f;
-//          particle_parameters.mPartData.mStartScale.mV[VY] = 1.0f;
-//          particle_parameters.mPartData.mEndScale.mV[VX]   = 0.02f;
-//          particle_parameters.mPartData.mEndScale.mV[VY]   = 0.02f;
-//          particle_parameters.mPartData.mStartColor        = LLColor4(1, 1, 1, 0.5f);
-//          particle_parameters.mPartData.mEndColor          = LLColor4(1, 1, 1, 0.0f);
-//          particle_parameters.mPartData.mStartScale.mV[VX] = 0.8f;
-//          particle_parameters.mPartImageID                 = sCloudTexture->getID();
-//          particle_parameters.mMaxAge                      = 0.f;
-//          particle_parameters.mPattern                     = LLPartSysData::LL_PART_SRC_PATTERN_ANGLE_CONE;
-//          particle_parameters.mInnerAngle                  = F_PI;
-//          particle_parameters.mOuterAngle                  = 0.f;
-//          particle_parameters.mBurstRate                   = 0.02f;
-//          particle_parameters.mBurstRadius                 = 0.0f;
-//          particle_parameters.mBurstPartCount              = 1;
-//          particle_parameters.mBurstSpeedMin               = 0.1f;
-//          particle_parameters.mBurstSpeedMax               = 1.f;
-//          particle_parameters.mPartData.mFlags             = ( LLPartData::LL_PART_INTERP_COLOR_MASK | LLPartData::LL_PART_INTERP_SCALE_MASK |
-//                                                               LLPartData::LL_PART_EMISSIVE_MASK | // LLPartData::LL_PART_FOLLOW_SRC_MASK |
-//                                                               LLPartData::LL_PART_TARGET_POS_MASK );
-//
-//          // do not generate particles for dummy or overly-complex avatars
-//          if (!mIsDummy && !isTooComplex())
-//          {
-//              setParticleSource(particle_parameters, getID());
-//          }
-
             // Firestorm Clouds
             // do not generate particles for dummy or overly-complex avatars
             if (!mIsDummy && !isTooComplex() && !isTooSlow())
@@ -4070,7 +3818,6 @@ void LLVOAvatar::idleUpdateLoadingEffect()
                 setParticleSource(sCloud, getID());
             }
         }
-// </FS>
     }
 }
 
@@ -4185,7 +3932,7 @@ void LLVOAvatar::idleUpdateNameTag(const LLVector3& root_pos_last)
         {
             // ...clean up old name tag
             mNameText->markDead();
-            mNameText = NULL;
+            mNameText = nullptr;
             sNumVisibleChatBubbles--;
         }
         return;
@@ -4248,7 +3995,7 @@ void LLVOAvatar::idleUpdateNameTag(const LLVector3& root_pos_last)
         if (mNameText)
         {
             mNameText->markDead();
-            mNameText = NULL;
+            mNameText = nullptr;
             sNumVisibleChatBubbles--;
         }
         return;
@@ -4276,465 +4023,179 @@ void LLVOAvatar::idleUpdateNameTag(const LLVector3& root_pos_last)
     // idleUpdateNameTagAlpha(new_name, alpha);
 }
 
-void LLVOAvatar::idleUpdateNameTagText(bool new_name)
+struct LLVOAvatar::NameTagState
 {
-    LLNameValue *title = getNVPair("Title");
-    LLNameValue* firstname = getNVPair("FirstName");
-    LLNameValue* lastname = getNVPair("LastName");
+    bool        mRlvShowAvName = true;
+    bool        mIsAutoResponse = false;
+    bool        mIsTyping = false;
+    bool        mIsAway = false;
+    bool        mIsDoNotDisturb = false;
+    bool        mIsAppearance = false;
+    bool        mIsMuted = false;
+    bool        mIsFriend = false;
+    bool        mIsCloud = false;
+    bool        mShowDistanceInTag = false;
+    bool        mShowArw = false;
+    LLColor4    mNameTagColor;
+    LLColor4    mDistanceColor;
+    std::string mDistanceString;
+    U32         mComplexity = 0;
+    LLColor4    mComplexityColor;
+};
 
-    // Avatars must have a first and last name
-    if (!firstname || !lastname) return;
-
-    // <FS:Ansariel> OpenSim chat distance compatibility
-    static const F32 chat_range_whisper_squared = (F32)(LFSimFeatureHandler::getInstance()->whisperRange() * LFSimFeatureHandler::getInstance()->whisperRange());
-    static const F32 chat_range_say_squared = (F32)(LFSimFeatureHandler::getInstance()->sayRange() * LFSimFeatureHandler::getInstance()->sayRange());
-    static const F32 chat_range_shout_squared = (F32)(LFSimFeatureHandler::getInstance()->shoutRange() * LFSimFeatureHandler::getInstance()->shoutRange());
-    // </FS:Ansariel>
-
-// [RLVa:KB] - Checked: RLVa-2.0.1
-    bool fRlvShowAvName = RlvActions::canShowName(RlvActions::SNC_DEFAULT, getID());
-// [/RLVa:KB]
-    // <FS:Ansariel> Show auto-response in nametag
-    static LLCachedControl<bool> fsAutorespondMode(gSavedPerAccountSettings, "FSAutorespondMode");
-    static LLCachedControl<bool> fsAutorespondNonFriendsMode(gSavedPerAccountSettings, "FSAutorespondNonFriendsMode");
-    static LLCachedControl<bool> fsShowAutorespondInNametag(gSavedSettings, "FSShowAutorespondInNametag");
-    bool is_autoresponse = isSelf() && fsShowAutorespondInNametag && (fsAutorespondMode || fsAutorespondNonFriendsMode);
-    // </FS:Ansariel>
-    // <FS:Ansariel> FIRE-3475: Show typing in nametag
-    static LLCachedControl<bool> fsShowTypingStateInNameTag(gSavedSettings, "FSShowTypingStateInNameTag");
-    bool is_typing = !isSelf() && mTyping && fsShowTypingStateInNameTag;
-    // </FS:Ansariel>
-    bool is_away = mSignaledAnimations.find(ANIM_AGENT_AWAY)  != mSignaledAnimations.end();
-    bool is_do_not_disturb = mSignaledAnimations.find(ANIM_AGENT_DO_NOT_DISTURB) != mSignaledAnimations.end();
-    bool is_appearance = mSignaledAnimations.find(ANIM_AGENT_CUSTOMIZE) != mSignaledAnimations.end();
-    bool is_muted;
-    if (isSelf())
+namespace
+{
+    void resolve_distance_tag(const LLVector3d& avatar_pos,
+                              bool show_distance_in_tag,
+                              LLColor4& out_distance_color,
+                              std::string& out_distance_string)
     {
-        is_muted = false;
-    }
-    else
-    {
-        is_muted = isInMuteList();
-    }
-//  bool is_friend = isBuddy();
-// [RLVa:KB] - Checked: RLVa-1.2.2
-    bool is_friend = fRlvShowAvName && isBuddy();
-// [/RLVa:KB]
-    bool is_cloud = getHasMissingParts();
+        // OpenSim chat distance compatibility
+        static const F32 chat_range_whisper_squared = static_cast<F32>(LFSimFeatureHandler::getInstance()->whisperRange() * LFSimFeatureHandler::getInstance()->whisperRange());
+        static const F32 chat_range_say_squared = static_cast<F32>(LFSimFeatureHandler::getInstance()->sayRange() * LFSimFeatureHandler::getInstance()->sayRange());
+        static const F32 chat_range_shout_squared = static_cast<F32>(LFSimFeatureHandler::getInstance()->shoutRange() * LFSimFeatureHandler::getInstance()->shoutRange());
 
-    if (is_appearance != mNameAppearance)
-    {
-        if (is_appearance)
-        {
-            debugAvatarRezTime("AvatarRezEnteredAppearanceNotification","entered appearance mode");
-        }
-        else
-        {
-            debugAvatarRezTime("AvatarRezLeftAppearanceNotification","left appearance mode");
-        }
-    }
-    // <FS:CR> Colorize name tags
-    //LLColor4 name_tag_color = getNameTagColor(is_friend);
-    LLColor4 name_tag_color = getNameTagColor();
-    // </FS:CR>
-    LLColor4 distance_color = name_tag_color;
-    std::string distance_string;
+        static LLUIColor tag_whisper_color = LLUIColorTable::instance().getColor("NameTagWhisperDistanceColor", LLColor4::green);
+        static LLUIColor tag_chat_color = LLUIColorTable::instance().getColor("NameTagChatDistanceColor", LLColor4::green);
+        static LLUIColor tag_shout_color = LLUIColorTable::instance().getColor("NameTagShoutDistanceColor", LLColor4::yellow);
+        static LLUIColor tag_beyond_shout_color = LLUIColorTable::instance().getColor("NameTagBeyondShoutDistanceColor", LLColor4::red);
 
-    // Wolfspirit: If we don't need to display a friend,
-    // if we aren't self, if we use colored Clienttags and if we have a color
-    // then use that color as name_tag_color
-    static LLUICachedControl<bool> show_friends("NameTagShowFriends");
-    static LLUICachedControl<U32> color_client_tags("FSColorClienttags");
-    bool special_color_override = (show_friends && (is_friend || LGGContactSets::getInstance()->hasFriendColorThatShouldShow(getID(), ContactSetType::TAG))) ||
-                                    LLNetMap::hasAvatarMarkColor(getID());
-    if (mClientTagData.has("color")
-        && !special_color_override
-        && color_client_tags && !this->isSelf())
-    {
-        name_tag_color = mClientTagData["color"];
-    }
-
-    // <FS:Ansariel> Color name tags based on distance
-    static LLCachedControl<bool> show_distance_color_tag(gSavedSettings, "FSTagShowDistanceColors");
-    static LLCachedControl<bool> show_distance_in_tag(gSavedSettings, "FSTagShowDistance");
-    // <FS:CR> FIRE-6664: Add whisper range to color tags
-    static LLUIColor tag_whisper_color = LLUIColorTable::instance().getColor("NameTagWhisperDistanceColor", LLColor4::green);
-    // </FS:CR> FIRE-6664: Add whisper range to color tags
-    static LLUIColor tag_chat_color = LLUIColorTable::instance().getColor("NameTagChatDistanceColor", LLColor4::green);
-    static LLUIColor tag_shout_color = LLUIColorTable::instance().getColor("NameTagShoutDistanceColor", LLColor4::yellow);
-    static LLUIColor tag_beyond_shout_color = LLUIColorTable::instance().getColor("NameTagBeyondShoutDistanceColor", LLColor4::red);
-
-    if (!isSelf() && (show_distance_color_tag || show_distance_in_tag))
-    {
-        F64 distance_squared = dist_vec_squared(getPositionGlobal(), gAgent.getPositionGlobal());
-        // <FS:CR> FIRE-6664: Add whisper range color tag
+        const F64 distance_squared = dist_vec_squared(avatar_pos, gAgent.getPositionGlobal());
         if (distance_squared <= chat_range_whisper_squared)
         {
-            distance_color = tag_whisper_color;
+            out_distance_color = tag_whisper_color;
         }
         else if (distance_squared <= chat_range_say_squared)
-        // </FS:CR> FIRE-6664: Add whisper range color tag
         {
-            distance_color = tag_chat_color;
+            out_distance_color = tag_chat_color;
         }
         else if (distance_squared <= chat_range_shout_squared)
         {
-            distance_color = tag_shout_color;
+            out_distance_color = tag_shout_color;
         }
         else
         {
-            distance_color = tag_beyond_shout_color;
+            out_distance_color = tag_beyond_shout_color;
         }
 
         if (show_distance_in_tag)
         {
-            distance_string = llformat("%.02f m", sqrt(distance_squared));
-        }
-
-        // Override nametag color only if friend color is disabled
-        // or avatar is not a friend nor has a contact set color
-        if (show_distance_color_tag && !special_color_override)
-        {
-            name_tag_color = distance_color;
+            out_distance_string = llformat("%.02f m", sqrt(distance_squared));
         }
     }
-    // </FS:Ansariel>
 
-    // <FS:Ansariel> Show ARW in nametag options (for Jelly Dolls)
-    static LLCachedControl<bool> show_arw_tag(gSavedSettings, "FSTagShowARW");
-    static LLCachedControl<bool> show_too_complex_only_arw_tag(gSavedSettings, "FSTagShowTooComplexOnlyARW");
-    static LLCachedControl<bool> show_own_arw_tag(gSavedSettings, "FSTagShowOwnARW");
-    U32 complexity(0);
-    LLColor4 complexity_color(LLColor4::grey1); // default if we're not limiting the complexity
-
-    if (show_arw_tag &&
-       ((isSelf() && show_own_arw_tag) ||
-       (!isSelf() && (!show_too_complex_only_arw_tag || isTooComplex()))))
+    void compute_complexity_tag(bool is_self,
+                                bool is_too_complex,
+                                U32 visual_complexity,
+                                bool& out_show_arw,
+                                U32& out_complexity,
+                                LLColor4& out_complexity_color)
     {
-        complexity = mVisualComplexity;
+        static LLCachedControl<bool> show_arw_tag(gSavedSettings, "FSTagShowARW");
+        static LLCachedControl<bool> show_too_complex_only_arw_tag(gSavedSettings, "FSTagShowTooComplexOnlyARW");
+        static LLCachedControl<bool> show_own_arw_tag(gSavedSettings, "FSTagShowOwnARW");
 
-        // Show complexity color if we're limiting and not showing our own ARW...
+        out_complexity = 0;
+        out_complexity_color = LLColor4::grey1; // default if we're not limiting the complexity
+        out_show_arw = show_arw_tag &&
+            ((is_self && show_own_arw_tag) ||
+             (!is_self && (!show_too_complex_only_arw_tag || is_too_complex)));
+
+        if (!out_show_arw)
+        {
+            return;
+        }
+
+        out_complexity = visual_complexity;
+
+        // Show complexity color if we're limiting and not showing our own ARW
         static LLCachedControl<U32> max_render_cost(gSavedSettings, "RenderAvatarMaxComplexity", 0);
-        if (max_render_cost != 0 && !isSelf())
+        if (max_render_cost != 0 && !is_self)
         {
-            // This calculation is copied from idleUpdateRenderComplexity()
-            F32 green_level = 1.f - llclamp(((F32)complexity - (F32)max_render_cost) / (F32)max_render_cost, 0.f, 1.f);
-            F32 red_level = llmin((F32)complexity / (F32)max_render_cost, 1.f);
-            complexity_color.set(red_level, green_level, 0.f, 1.f);
+            // Matches idleUpdateRenderComplexity()
+            const F32 green_level = 1.f - llclamp((static_cast<F32>(out_complexity) - static_cast<F32>(max_render_cost)) / static_cast<F32>(max_render_cost), 0.f, 1.f);
+            const F32 red_level = llmin(static_cast<F32>(out_complexity) / static_cast<F32>(max_render_cost), 1.f);
+            out_complexity_color.set(red_level, green_level, 0.f, 1.f);
         }
     }
-    // </FS:Ansariel>
 
-    // <FS:TJ> Re-request names if any are temporary/placeholder names such as (???).(???)
-    if (mNameIsSet && mNameIsTemporary && LLAvatarNameCache::getInstance()->hasNameLookupURL())
+    void resolve_client_tag_data(LLSD& client_tag_data)
     {
-        LLAvatarName cached_name;
-        if (LLAvatarNameCache::get(getID(), &cached_name) && cached_name.isValidName())
+        if (client_tag_data.has("uuid") && client_tag_data.has("id_based"))
         {
-            new_name = true;
+            LLColor4 color = LLColor4::black;
+            if (client_tag_data.has("tex_color"))
+            {
+                color.setValue(client_tag_data["tex_color"]);
+            }
+            client_tag_data = FSData::getInstance()->resolveClientTag(
+                LLUUID(client_tag_data["uuid"].asString()),
+                client_tag_data["id_based"].asBoolean(),
+                color);
         }
     }
-    // </FS:TJ>
 
-    // Rebuild name tag if state change detected
-    if (!mNameIsSet
-        || new_name
-        // <FS:Ansariel> FIRE-13414: Avatar name isn't updated when the simulator sends a new name
-        || (!LLGridManager::instance().isInSecondLife() && (firstname->getString() != mNameFirstname || lastname->getString() != mNameLastname))
-        // </FS:Ansariel>
-        || (!title && !mTitle.empty())
-        || (title && mTitle != title->getString())
-        || is_away != mNameAway
-        || is_do_not_disturb != mNameDoNotDisturb
-        || is_autoresponse != mNameAutoResponse
-        || is_muted != mNameMute
-        || is_appearance != mNameAppearance
-        || is_friend != mNameFriend
-        || is_cloud != mNameCloud
-        || name_tag_color != mNameColor
-        || is_typing != mNameIsTyping
-        || distance_string != mDistanceString
-        // <FS:Ansariel> Show Arc in nametag (for Jelly Dolls)
-        || complexity != mNameArc
-        || complexity_color != mNameArcColor)
+    std::string format_status_badge_line(bool is_away,
+                                         bool is_do_not_disturb,
+                                         bool is_autoresponse,
+                                         bool is_muted,
+                                         bool is_appearance,
+                                         bool is_cloud,
+                                         bool is_typing)
     {
-
-        //WS: If we got a uuid and if we know if it's id_based or not, ask FSDATA for the other tagdata, before we display it.
-        if (mClientTagData.has("uuid") && mClientTagData.has("id_based"))
+        if (!(is_away || is_muted || is_do_not_disturb || is_autoresponse || is_appearance || is_typing))
         {
-            LLColor4 color;
-            if (mClientTagData.has("tex_color"))
-            {
-                color.setValue(mClientTagData["tex_color"]);
-            }
-            else
-            {
-                color = LLColor4::black;
-            }
-            mClientTagData = FSData::getInstance()->resolveClientTag(LLUUID(mClientTagData["uuid"].asString()),
-                                                                     mClientTagData["id_based"].asBoolean(),
-                                                                     color);
+            return std::string();
         }
 
-        clearNameTag();
-
-        // <FS:Ansariel> Show auto-response in nametag
-        //if (is_away || is_muted || is_do_not_disturb || is_appearance)
-        if (is_away || is_muted || is_do_not_disturb || is_autoresponse || is_appearance || is_typing)
-        // </FS:Ansariel>
+        const struct { bool mActive; const char* mTransKey; } flags[] =
         {
-            std::string line;
-            if (is_away)
+            { is_away,               "AvatarAway" },
+            { is_do_not_disturb,     "AvatarDoNotDisturb" },
+            { is_autoresponse,       "AvatarAutoResponse" },
+            { is_muted,              "AvatarMuted" },
+            { is_appearance,         "AvatarEditingAppearance" },
+            { is_cloud && !is_muted, "LoadingData" },
+            { is_typing,             "AvatarTyping" },
+        };
+
+        std::string line;
+        for (const auto& flag : flags)
+        {
+            if (flag.mActive)
             {
-                line += LLTrans::getString("AvatarAway");
+                line += LLTrans::getString(flag.mTransKey);
                 line += ", ";
             }
-            if (is_do_not_disturb)
-            {
-                line += LLTrans::getString("AvatarDoNotDisturb");
-                line += ", ";
-            }
-            // <FS:Ansariel> Show auto-response in nametag
-            if (is_autoresponse)
-            {
-                line += LLTrans::getString("AvatarAutoResponse");
-                line += ", ";
-            }
-            // </FS:Ansariel>
-            if (is_muted)
-            {
-                line += LLTrans::getString("AvatarMuted");
-                line += ", ";
-            }
-            if (is_appearance)
-            {
-                line += LLTrans::getString("AvatarEditingAppearance");
-                line += ", ";
-            }
-            if (is_cloud && !is_muted)
-            {
-                line += LLTrans::getString("LoadingData");
-                line += ", ";
-            }
-            // <FS:Ansariel> FIRE-3475: Show typing in nametag
-            if (is_typing)
-            {
-                line += LLTrans::getString("AvatarTyping");
-                line += ", ";
-            }
-            // </FS:Ansariel>
-            // trim last ", "
-            line.resize( line.length() - 2 );
-            addNameTagLine(line, name_tag_color, LLFontGL::NORMAL,
-                LLFontGL::getFontSansSerifSmall());
         }
-        bool render_title = (sRenderGroupTitles == RENDER_GROUP_TITLE_ALWAYS) ||
-                            (isSelf() && (sRenderGroupTitles == RENDER_GROUP_TITLE_SELF));
 
-//      if (render_title && title && title->getString() && title->getString()[0] != '\0')
-// [RLVa:KB] - Checked: RLVa-1.2.2
-        if (render_title && fRlvShowAvName && title && title->getString() && title->getString()[0] != '\0')
-// [/RLVa:KB]
+        // trim last ", "
+        if (line.length() >= 2)
         {
-            std::string title_str = title->getString();
-            LLStringFn::replace_ascii_controlchars(title_str,LL_UNKNOWN_CHAR);
-            addNameTagLine(title_str, name_tag_color, LLFontGL::NORMAL,
-                LLFontGL::getFontSansSerifSmall(), true);
+            line.resize(line.length() - 2);
         }
-
-        static LLUICachedControl<bool> show_display_names("NameTagShowDisplayNames", true);
-        static LLUICachedControl<bool> show_usernames("NameTagShowUsernames", true);
-        static LLUICachedControl<bool> show_rez_status("NameTagDebugAVRezState", false);
-        static LLUICachedControl<bool> colorize_username("FSColorUsername");    // <FS:CR> FIRE-1061
-        static LLUICachedControl<bool> show_legacynames("FSNameTagShowLegacyUsernames");
-
-        if (LLAvatarName::useDisplayNames())
-        {
-            LLAvatarName av_name;
-            if (!LLAvatarNameCache::get(getID(), &av_name))
-            {
-                // Force a rebuild at next idle
-                // Note: do not connect a callback on idle().
-                clearNameTag();
-            }
-
-            mNameIsTemporary = !av_name.isValidName(); // <FS:TJ/> Re-request names if any are temporary/placeholder names such as (???).(???)
-
-// [RLVa:KB] - Checked: RLVa-1.2.2
-            if ( (fRlvShowAvName) || (isSelf()) )
-            {
-// [/RLVa:KB]
-                // Might be blank if name not available yet, that's OK
-                if (show_display_names)
-                {
-
-                    if (mClientTagData.has("name") && !mClientTagData["name"].asString().empty())
-                    {
-                        addNameTagLine((av_name.isDisplayNameDefault() ? av_name.getUserNameForDisplay() : av_name.getDisplayName()) +" (" + mClientTagData["name"].asString() + ")",name_tag_color,LLFontGL::NORMAL, LLFontGL::getFontSansSerif(), true, (!av_name.getDisplayName().empty()) );
-                    }
-                    else
-                    {
-                        addNameTagLine((av_name.isDisplayNameDefault() ? av_name.getUserNameForDisplay() : av_name.getDisplayName()), name_tag_color, LLFontGL::NORMAL, LLFontGL::getFontSansSerif(), true, true);
-                    }
-                }
-                // Suppress SLID display if display name matches exactly (ugh)
-                if (show_usernames && !av_name.isDisplayNameDefault())
-                {
-                    // *HACK: Desaturate the color
-                    // <FS:CR> FIRE-1061
-                    LLColor4 username_color;
-                    if (colorize_username)
-                    {
-                        username_color = LLUIColorTable::instance().getColor("NameTagUsername", LLColor4::white);
-                    }
-                    else
-                    {
-                        username_color = name_tag_color * 0.83f;
-                    }
-                    // </FS:CR>
-
-                    // <FS:CR> Show user name as legacy name if selected
-                    std::string username( show_legacynames ? av_name.getUserNameForDisplay() : av_name.getAccountName() );
-
-                    addNameTagLine(username, username_color, LLFontGL::NORMAL, LLFontGL::getFontSansSerifSmall(), true);
-                }
-// [RLVa:KB] - Checked: RLVa-1.2.2
-            }
-            else
-            {
-                addNameTagLine(RlvStrings::getAnonym(av_name), name_tag_color, LLFontGL::NORMAL, LLFontGL::getFontSansSerif(), true, (!av_name.getDisplayName().empty()) );
-            }
-// [/RLVa:KB]
-        }
-        else  // DISPLAY NAMES OFF
-        {
-            const LLFontGL* font = LLFontGL::getFontSansSerif();
-            std::string full_name = LLCacheName::buildFullName( firstname->getString(), lastname->getString() );
-// [RLVa:KB] - Checked: RLVa-1.2.2
-            if ( (!fRlvShowAvName) && (!isSelf()) )
-            {
-                full_name = RlvStrings::getAnonym(full_name);
-                addNameTagLine(full_name, name_tag_color, LLFontGL::NORMAL, font, true, true);
-            }
-// [/RLVa:KB]
-            else // Only check for client tags when not RLV anon -AO
-            {
-                if (mClientTagData.has("name") && !mClientTagData["name"].asString().empty())
-                {
-                    addNameTagLine(full_name + " (" + mClientTagData["name"].asString() + ")", name_tag_color, LLFontGL::NORMAL, font, true, true);
-                }
-                else
-                {
-                    addNameTagLine(full_name, name_tag_color, LLFontGL::NORMAL, font, true, true);
-                }
-            }
-        }
-
-        // <FS:Ansariel> Show distance in tag
-        if (show_distance_in_tag)
-        {
-            addNameTagLine(distance_string, distance_color, LLFontGL::NORMAL, LLFontGL::getFontSansSerifSmall());
-        }
-        // <FS:Ansariel> Show distance in tag
-
-        // <FS:Ansariel> Show ARW in nametag options (for Jelly Dolls)
-        static const std::string complexity_label = LLTrans::getString("Nametag_Complexity_Label");
-        static const std::string texture_area_label = LLTrans::getString("Nametag_Texture_Area_Label");
-        if (show_arw_tag &&
-           ((isSelf() && show_own_arw_tag) ||
-           (!isSelf() && (!show_too_complex_only_arw_tag || isTooComplex()))))
-        {
-            std::string complexity_string;
-            LLLocale locale("");
-
-            // always show complexity, even if the reason for a jelly baby is the texture area
-            // this is technically not 100% correct but the decision logic with all of the
-            // exceptions would be way too complex to justify the result - Zi
-            LLResMgr::getInstance()->getIntegerString(complexity_string, complexity);
-            LLStringUtil::format_map_t label_args;
-            label_args["COMPLEXITY"] = complexity_string;
-
-            addNameTagLine(FSCommon::format_string(complexity_label, label_args), complexity_color, LLFontGL::NORMAL, LLFontGL::getFontSansSerifSmall());
-
-            // only show texture area if this is the reason for jelly baby rendering
-            static LLCachedControl<F32> max_attachment_area(gSavedSettings, "RenderAutoMuteSurfaceAreaLimit", 1000.0f);
-            if (max_attachment_area > 0.f && mAttachmentSurfaceArea > max_attachment_area)
-            {
-                LLResMgr::getInstance()->getIntegerString(complexity_string, (S32)mAttachmentSurfaceArea);
-                label_args["TEXTURE_AREA"] = complexity_string;
-
-                addNameTagLine(FSCommon::format_string(texture_area_label, label_args), LLColor4::red, LLFontGL::NORMAL, LLFontGL::getFontSansSerifSmall());
-            }
-        }
-        // </FS:Ansariel>
-
-        if (show_rez_status)
-        {
-            std::string av_string = LLVOAvatar::rezStatusToString(mLastRezzedStatus);
-            addNameTagLine(av_string, name_tag_color, LLFontGL::NORMAL, LLFontGL::getFontSansSerifSmall(), true);
-        }
-
-        mNameAway = is_away;
-        mNameDoNotDisturb = is_do_not_disturb;
-        mNameAutoResponse = is_autoresponse; // <FS:Ansariel> Show auto-response in nametag
-        mNameMute = is_muted;
-        mNameAppearance = is_appearance;
-        mNameFriend = is_friend;
-        mNameCloud = is_cloud;
-        mNameColor=name_tag_color;
-        mDistanceString = distance_string;
-        mTitle = title ? title->getString() : "";
-        mNameIsTyping = is_typing;
-        // <FS:Ansariel> FIRE-13414: Avatar name isn't updated when the simulator sends a new name
-        mNameFirstname = firstname->getString();
-        mNameLastname = lastname->getString();
-        // </FS:Ansariel>
-        // <FS:Ansariel> Show Arc in nametag (for Jelly Dolls)
-        mNameArc = complexity;
-        mNameArcColor = complexity_color;
-        // </FS:Ansariel>
-        LLStringFn::replace_ascii_controlchars(mTitle,LL_UNKNOWN_CHAR);
-        new_name = true;
+        return line;
     }
 
-
-
-    if (mVisibleChat || mVisibleTyping)
+    void render_bubble_chat_lines(LLHUDNameTag* name_text,
+                                  const std::deque<LLChat>& chats,
+                                  bool typing,
+                                  const LLColor4& new_chat)
     {
-        mNameText->setFont(LLFontGL::getFontSansSerif());
-                mNameText->setTextAlignment(LLHUDNameTag::ALIGN_TEXT_LEFT);
-        mNameText->setFadeDistance(CHAT_NORMAL_RADIUS * 2.f, 5.f);
+        const LLColor4 normal_chat = lerp(new_chat, LLColor4(0.8f, 0.8f, 0.8f, 1.f), 0.7f);
+        const LLColor4 old_chat = lerp(normal_chat, LLColor4(0.6f, 0.6f, 0.6f, 1.f), 0.7f);
 
-        std::deque<LLChat>::iterator chat_iter = mChats.begin();
-        mNameText->clearString();
-
-        static const LLUIColor user_chat_color = LLUIColorTable::instance().getColor("UserChatColor");
-        static const LLUIColor agent_chat_color = LLUIColorTable::instance().getColor("AgentChatColor");
-        // <FS:CR> Colorize tags
-        //const LLColor4& new_chat = isSelf() ? user_chat_color : agent_chat_color;
-        LLColor4 new_chat = isSelf() ? user_chat_color : agent_chat_color;
-
-        // <FS:CR> Colorize tags
-        new_chat = LGGContactSets::getInstance()->colorize(getID(), new_chat, ContactSetType::CHAT);
-
-        //color based on contact sets prefs
-        LGGContactSets::getInstance()->hasFriendColorThatShouldShow(getID(), ContactSetType::CHAT, new_chat);
-        // </FS:CR>
-
-        if (mVisibleChat)
-        {
-        LLColor4 normal_chat = lerp(new_chat, LLColor4(0.8f, 0.8f, 0.8f, 1.f), 0.7f);
-        LLColor4 old_chat = lerp(normal_chat, LLColor4(0.6f, 0.6f, 0.6f, 1.f), 0.7f);
-        if (mTyping && mChats.size() >= MAX_BUBBLE_CHAT_UTTERANCES)
+        std::deque<LLChat>::const_iterator chat_iter = chats.begin();
+        if (typing && chats.size() >= MAX_BUBBLE_CHAT_UTTERANCES)
         {
             ++chat_iter;
         }
 
-        for(; chat_iter != mChats.end(); ++chat_iter)
+        for (; chat_iter != chats.end(); ++chat_iter)
         {
-            F32 chat_fade_amt = llclamp((F32)((LLFrameTimer::getElapsedSeconds() - chat_iter->mTime) / CHAT_FADE_TIME), 0.f, 4.f);
-            LLFontGL::StyleFlags style;
-            switch(chat_iter->mChatType)
+            const F32 chat_fade_amt = llclamp(static_cast<F32>((LLFrameTimer::getElapsedSeconds() - chat_iter->mTime) / CHAT_FADE_TIME), 0.f, 4.f);
+            LLFontGL::StyleFlags style = LLFontGL::NORMAL;
+            switch (chat_iter->mChatType)
             {
             case CHAT_TYPE_WHISPER:
                 style = LLFontGL::ITALIC;
@@ -4748,48 +4209,358 @@ void LLVOAvatar::idleUpdateNameTagText(bool new_name)
             }
             if (chat_fade_amt < 1.f)
             {
-                F32 u = clamp_rescale(chat_fade_amt, 0.9f, 1.f, 0.f, 1.f);
-                mNameText->addLine(chat_iter->mText, lerp(new_chat, normal_chat, u), style);
+                const F32 u = clamp_rescale(chat_fade_amt, 0.9f, 1.f, 0.f, 1.f);
+                name_text->addLine(chat_iter->mText, lerp(new_chat, normal_chat, u), style);
             }
             else if (chat_fade_amt < 2.f)
             {
-                F32 u = clamp_rescale(chat_fade_amt, 1.9f, 2.f, 0.f, 1.f);
-                mNameText->addLine(chat_iter->mText, lerp(normal_chat, old_chat, u), style);
+                const F32 u = clamp_rescale(chat_fade_amt, 1.9f, 2.f, 0.f, 1.f);
+                name_text->addLine(chat_iter->mText, lerp(normal_chat, old_chat, u), style);
             }
             else if (chat_fade_amt < 3.f)
             {
                 // *NOTE: only remove lines down to minimum number
-                mNameText->addLine(chat_iter->mText, old_chat, style);
+                name_text->addLine(chat_iter->mText, old_chat, style);
             }
-        }
-        }
-        mNameText->setVisibleOffScreen(true);
-
-        if (mVisibleTyping && mTyping)
-        {
-            S32 dot_count = (llfloor(mTypingTimer.getElapsedTimeF32() * 3.f) + 2) % 3 + 1;
-            switch(dot_count)
-            {
-            case 1:
-                mNameText->addLine(".", new_chat);
-                break;
-            case 2:
-                mNameText->addLine("..", new_chat);
-                break;
-            case 3:
-                mNameText->addLine("...", new_chat);
-                break;
-            }
-
         }
     }
+}
+
+void LLVOAvatar::computeNameTagState(NameTagState& state)
+{
+    state.mRlvShowAvName = RlvActions::canShowName(RlvActions::SNC_DEFAULT, getID());
+
+    static LLCachedControl<bool> fs_autorespond_mode(gSavedPerAccountSettings, "FSAutorespondMode");
+    static LLCachedControl<bool> fs_autorespond_non_friends_mode(gSavedPerAccountSettings, "FSAutorespondNonFriendsMode");
+    static LLCachedControl<bool> fs_show_autorespond_in_nametag(gSavedSettings, "FSShowAutorespondInNametag");
+    state.mIsAutoResponse = isSelf() && fs_show_autorespond_in_nametag && (fs_autorespond_mode || fs_autorespond_non_friends_mode);
+
+    static LLCachedControl<bool> fs_show_typing_state_in_nametag(gSavedSettings, "FSShowTypingStateInNameTag");
+    state.mIsTyping = !isSelf() && mTyping && fs_show_typing_state_in_nametag;
+
+    state.mIsAway = mSignaledAnimations.find(ANIM_AGENT_AWAY) != mSignaledAnimations.end();
+    state.mIsDoNotDisturb = mSignaledAnimations.find(ANIM_AGENT_DO_NOT_DISTURB) != mSignaledAnimations.end();
+    state.mIsAppearance = mSignaledAnimations.find(ANIM_AGENT_CUSTOMIZE) != mSignaledAnimations.end();
+    state.mIsMuted = isSelf() ? false : isInMuteList();
+    state.mIsFriend = state.mRlvShowAvName && isBuddy();
+    state.mIsCloud = getHasMissingParts();
+
+    if (state.mIsAppearance != mNameAppearance)
+    {
+        if (state.mIsAppearance)
+        {
+            debugAvatarRezTime("AvatarRezEnteredAppearanceNotification", "entered appearance mode");
+        }
+        else
+        {
+            debugAvatarRezTime("AvatarRezLeftAppearanceNotification", "left appearance mode");
+        }
+    }
+
+    state.mNameTagColor = getNameTagColor();
+    state.mDistanceColor = state.mNameTagColor;
+
+    static LLUICachedControl<bool> show_friends("NameTagShowFriends");
+    static LLUICachedControl<U32> color_client_tags("FSColorClienttags");
+    const bool special_color_override =
+        (show_friends && (state.mIsFriend || LGGContactSets::getInstance()->hasFriendColorThatShouldShow(getID(), ContactSetType::TAG))) ||
+        LLNetMap::hasAvatarMarkColor(getID());
+
+    if (mClientTagData.has("color")
+        && !special_color_override
+        && color_client_tags
+        && !isSelf())
+    {
+        state.mNameTagColor = mClientTagData["color"];
+    }
+
+    static LLCachedControl<bool> show_distance_color_tag(gSavedSettings, "FSTagShowDistanceColors");
+    static LLCachedControl<bool> show_distance_in_tag(gSavedSettings, "FSTagShowDistance");
+    state.mShowDistanceInTag = show_distance_in_tag;
+
+    if (!isSelf() && (show_distance_color_tag || show_distance_in_tag))
+    {
+        resolve_distance_tag(getPositionGlobal(), show_distance_in_tag, state.mDistanceColor, state.mDistanceString);
+
+        // Override nametag color only if friend color is disabled
+        // or avatar is not a friend nor has a contact set color
+        if (show_distance_color_tag && !special_color_override)
+        {
+            state.mNameTagColor = state.mDistanceColor;
+        }
+    }
+
+    compute_complexity_tag(isSelf(), isTooComplex(), mVisualComplexity,
+                           state.mShowArw, state.mComplexity, state.mComplexityColor);
+}
+
+bool LLVOAvatar::hasNameTagStateChanged(const NameTagState& state,
+                                        bool new_name,
+                                        LLNameValue* title,
+                                        LLNameValue* firstname,
+                                        LLNameValue* lastname) const
+{
+    if (!mNameIsSet || new_name)
+    {
+        return true;
+    }
+
+    if (!LLGridManager::instance().isInSecondLife() &&
+        (firstname->getString() != mNameFirstname || lastname->getString() != mNameLastname))
+    {
+        return true;
+    }
+
+    if ((!title && !mTitle.empty()) || (title && mTitle != title->getString()))
+    {
+        return true;
+    }
+
+    return state.mIsAway != mNameAway
+        || state.mIsDoNotDisturb != mNameDoNotDisturb
+        || state.mIsAutoResponse != mNameAutoResponse
+        || state.mIsMuted != mNameMute
+        || state.mIsAppearance != mNameAppearance
+        || state.mIsFriend != mNameFriend
+        || state.mIsCloud != mNameCloud
+        || state.mNameTagColor != mNameColor
+        || state.mIsTyping != mNameIsTyping
+        || state.mDistanceString != mDistanceString
+        || state.mComplexity != mNameArc
+        || state.mComplexityColor != mNameArcColor;
+}
+
+void LLVOAvatar::addIdentityNameLines(const NameTagState& state, LLNameValue* firstname, LLNameValue* lastname)
+{
+    static LLUICachedControl<bool> show_display_names("NameTagShowDisplayNames", true);
+    static LLUICachedControl<bool> show_usernames("NameTagShowUsernames", true);
+    static LLUICachedControl<bool> colorize_username("FSColorUsername");
+    static LLUICachedControl<bool> show_legacynames("FSNameTagShowLegacyUsernames");
+
+    const bool has_client_tag_name = mClientTagData.has("name") && !mClientTagData["name"].asString().empty();
+
+    if (LLAvatarName::useDisplayNames())
+    {
+        LLAvatarName av_name;
+        if (!LLAvatarNameCache::get(getID(), &av_name))
+        {
+            // Force a rebuild at next idle; do not connect a callback on idle().
+            clearNameTag();
+        }
+
+        mNameIsTemporary = !av_name.isValidName();
+
+        if (state.mRlvShowAvName || isSelf())
+        {
+            if (show_display_names)
+            {
+                const std::string base_name = av_name.isDisplayNameDefault()
+                    ? av_name.getUserNameForDisplay()
+                    : av_name.getDisplayName();
+                if (has_client_tag_name)
+                {
+                    addNameTagLine(base_name + " (" + mClientTagData["name"].asString() + ")",
+                                   state.mNameTagColor, LLFontGL::NORMAL, LLFontGL::getFontSansSerif(),
+                                   true, !av_name.getDisplayName().empty());
+                }
+                else
+                {
+                    addNameTagLine(base_name, state.mNameTagColor, LLFontGL::NORMAL,
+                                   LLFontGL::getFontSansSerif(), true, true);
+                }
+            }
+
+            // Suppress SLID display if display name matches exactly
+            if (show_usernames && !av_name.isDisplayNameDefault())
+            {
+                const LLColor4 username_color = colorize_username
+                    ? LLUIColorTable::instance().getColor("NameTagUsername", LLColor4::white).get()
+                    : (state.mNameTagColor * 0.83f);
+                const std::string username(show_legacynames ? av_name.getUserNameForDisplay() : av_name.getAccountName());
+                addNameTagLine(username, username_color, LLFontGL::NORMAL, LLFontGL::getFontSansSerifSmall(), true);
+            }
+        }
+        else
+        {
+            addNameTagLine(RlvStrings::getAnonym(av_name), state.mNameTagColor, LLFontGL::NORMAL,
+                           LLFontGL::getFontSansSerif(), true, !av_name.getDisplayName().empty());
+        }
+        return;
+    }
+
+    // DISPLAY NAMES OFF
+    const LLFontGL* font = LLFontGL::getFontSansSerif();
+    std::string full_name = LLCacheName::buildFullName(firstname->getString(), lastname->getString());
+    if (!state.mRlvShowAvName && !isSelf())
+    {
+        addNameTagLine(RlvStrings::getAnonym(full_name), state.mNameTagColor, LLFontGL::NORMAL, font, true, true);
+    }
+    else if (has_client_tag_name)
+    {
+        addNameTagLine(full_name + " (" + mClientTagData["name"].asString() + ")", state.mNameTagColor, LLFontGL::NORMAL, font, true, true);
+    }
     else
+    {
+        addNameTagLine(full_name, state.mNameTagColor, LLFontGL::NORMAL, font, true, true);
+    }
+}
+
+void LLVOAvatar::addTelemetryNameLines(const NameTagState& state)
+{
+    if (state.mShowDistanceInTag)
+    {
+        addNameTagLine(state.mDistanceString, state.mDistanceColor, LLFontGL::NORMAL, LLFontGL::getFontSansSerifSmall());
+    }
+
+    static const std::string complexity_label = LLTrans::getString("Nametag_Complexity_Label");
+    static const std::string texture_area_label = LLTrans::getString("Nametag_Texture_Area_Label");
+    if (state.mShowArw)
+    {
+        std::string complexity_string;
+        LLLocale locale("");
+
+        // Always show complexity, even if the reason for jellydoll is texture area
+        LLResMgr::getInstance()->getIntegerString(complexity_string, state.mComplexity);
+        LLStringUtil::format_map_t label_args;
+        label_args["COMPLEXITY"] = complexity_string;
+
+        addNameTagLine(FSCommon::format_string(complexity_label, label_args), state.mComplexityColor,
+                       LLFontGL::NORMAL, LLFontGL::getFontSansSerifSmall());
+
+        // Only show texture area if this is the reason for jellydoll rendering
+        static LLCachedControl<F32> max_attachment_area(gSavedSettings, "RenderAutoMuteSurfaceAreaLimit", 1000.0f);
+        if (max_attachment_area > 0.f && mAttachmentSurfaceArea > max_attachment_area)
+        {
+            LLResMgr::getInstance()->getIntegerString(complexity_string, static_cast<S32>(mAttachmentSurfaceArea));
+            label_args["TEXTURE_AREA"] = complexity_string;
+
+            addNameTagLine(FSCommon::format_string(texture_area_label, label_args), LLColor4::red,
+                           LLFontGL::NORMAL, LLFontGL::getFontSansSerifSmall());
+        }
+    }
+
+    static LLUICachedControl<bool> show_rez_status("NameTagDebugAVRezState", false);
+    if (show_rez_status)
+    {
+        std::string av_string = LLVOAvatar::rezStatusToString(mLastRezzedStatus);
+        addNameTagLine(av_string, state.mNameTagColor, LLFontGL::NORMAL, LLFontGL::getFontSansSerifSmall(), true);
+    }
+}
+
+void LLVOAvatar::rebuildNameTagLines(const NameTagState& state,
+                                     LLNameValue* title,
+                                     LLNameValue* firstname,
+                                     LLNameValue* lastname)
+{
+    resolve_client_tag_data(mClientTagData);
+    clearNameTag();
+
+    const std::string status_line = format_status_badge_line(
+        state.mIsAway, state.mIsDoNotDisturb, state.mIsAutoResponse,
+        state.mIsMuted, state.mIsAppearance, state.mIsCloud, state.mIsTyping);
+    if (!status_line.empty())
+    {
+        addNameTagLine(status_line, state.mNameTagColor, LLFontGL::NORMAL, LLFontGL::getFontSansSerifSmall());
+    }
+
+    const bool render_title = (sRenderGroupTitles == RENDER_GROUP_TITLE_ALWAYS) ||
+                              (isSelf() && (sRenderGroupTitles == RENDER_GROUP_TITLE_SELF));
+    if (render_title && state.mRlvShowAvName && title && title->getString() && title->getString()[0] != '\0')
+    {
+        std::string title_str = title->getString();
+        LLStringFn::replace_ascii_controlchars(title_str, LL_UNKNOWN_CHAR);
+        addNameTagLine(title_str, state.mNameTagColor, LLFontGL::NORMAL, LLFontGL::getFontSansSerifSmall(), true);
+    }
+
+    addIdentityNameLines(state, firstname, lastname);
+    addTelemetryNameLines(state);
+
+    mNameAway = state.mIsAway;
+    mNameDoNotDisturb = state.mIsDoNotDisturb;
+    mNameAutoResponse = state.mIsAutoResponse;
+    mNameMute = state.mIsMuted;
+    mNameAppearance = state.mIsAppearance;
+    mNameFriend = state.mIsFriend;
+    mNameCloud = state.mIsCloud;
+    mNameColor = state.mNameTagColor;
+    mDistanceString = state.mDistanceString;
+    mTitle = title ? title->getString() : "";
+    mNameIsTyping = state.mIsTyping;
+    mNameFirstname = firstname->getString();
+    mNameLastname = lastname->getString();
+    mNameArc = state.mComplexity;
+    mNameArcColor = state.mComplexityColor;
+    LLStringFn::replace_ascii_controlchars(mTitle, LL_UNKNOWN_CHAR);
+}
+
+void LLVOAvatar::updateNameTagChatBubbles()
+{
+    if (!(mVisibleChat || mVisibleTyping))
     {
         // ...not using chat bubbles, just names
         mNameText->setTextAlignment(LLHUDNameTag::ALIGN_TEXT_CENTER);
         mNameText->setFadeDistance(CHAT_NORMAL_RADIUS, 5.f);
         mNameText->setVisibleOffScreen(false);
+        return;
     }
+
+    mNameText->setFont(LLFontGL::getFontSansSerif());
+    mNameText->setTextAlignment(LLHUDNameTag::ALIGN_TEXT_LEFT);
+    mNameText->setFadeDistance(CHAT_NORMAL_RADIUS * 2.f, 5.f);
+    mNameText->clearString();
+
+    static const LLUIColor user_chat_color = LLUIColorTable::instance().getColor("UserChatColor");
+    static const LLUIColor agent_chat_color = LLUIColorTable::instance().getColor("AgentChatColor");
+    LLColor4 new_chat = isSelf() ? user_chat_color : agent_chat_color;
+    new_chat = LGGContactSets::getInstance()->colorize(getID(), new_chat, ContactSetType::CHAT);
+    LGGContactSets::getInstance()->hasFriendColorThatShouldShow(getID(), ContactSetType::CHAT, new_chat);
+
+    if (mVisibleChat)
+    {
+        render_bubble_chat_lines(mNameText, mChats, mTyping, new_chat);
+    }
+    mNameText->setVisibleOffScreen(true);
+
+    if (mVisibleTyping && mTyping)
+    {
+        static const char* const kTypingDots[3] = { ".", "..", "..." };
+        const S32 dot_index = llclamp((llfloor(mTypingTimer.getElapsedTimeF32() * 3.f) + 2) % 3, 0, 2);
+        mNameText->addLine(kTypingDots[dot_index], new_chat);
+    }
+}
+
+void LLVOAvatar::idleUpdateNameTagText(bool new_name)
+{
+    LLNameValue* title = getNVPair("Title");
+    LLNameValue* firstname = getNVPair("FirstName");
+    LLNameValue* lastname = getNVPair("LastName");
+
+    // Avatars must have a first and last name
+    if (!firstname || !lastname)
+    {
+        return;
+    }
+
+    NameTagState state;
+    computeNameTagState(state);
+
+    // Re-request names if any are temporary/placeholder names such as (???).(???)
+    if (mNameIsSet && mNameIsTemporary && LLAvatarNameCache::getInstance()->hasNameLookupURL())
+    {
+        LLAvatarName cached_name;
+        if (LLAvatarNameCache::get(getID(), &cached_name) && cached_name.isValidName())
+        {
+            new_name = true;
+        }
+    }
+
+    // Rebuild name tag if state change detected
+    if (hasNameTagStateChanged(state, new_name, title, firstname, lastname))
+    {
+        rebuildNameTagLines(state, title, firstname, lastname);
+    }
+
+    updateNameTagChatBubbles();
 }
 
 // <FS:Ansariel> Fix nametag not properly updating when display name arrives
@@ -5251,7 +5022,7 @@ void LLVOAvatar::updateAppearanceMessageDebugText()
 
 LLViewerInventoryItem* getObjectInventoryItem(LLViewerObject *vobj, LLUUID asset_id)
 {
-    LLViewerInventoryItem *item = NULL;
+    LLViewerInventoryItem *item = nullptr;
 
     if (vobj)
     {
@@ -5343,7 +5114,7 @@ void LLVOAvatar::updateAnimationDebugText()
                             }
                             else
                             {
-                                LLViewerInventoryItem* item = NULL;
+                                LLViewerInventoryItem* item = nullptr;
                                 if (!object->isInventoryDirty())
                                 {
                                     item = object->getInventoryItemByAsset(motionp->getID());
@@ -5412,7 +5183,7 @@ void LLVOAvatar::updateDebugText()
     if (!mDebugText.size() && mText.notNull())
     {
         mText->markDead();
-        mText = NULL;
+        mText = nullptr;
     }
     else if (mDebugText.size())
     {
@@ -6136,7 +5907,7 @@ bool LLVOAvatar::updateCharacter(LLAgent &agent)
         if (!motionp || !mMotionController.isMotionLoading(motionp))
         {
             // Route through setParent(NULL) so self also resets its camera.
-            setParent(NULL);
+            setParent(nullptr);
         }
     }
 
@@ -6369,60 +6140,18 @@ void LLVOAvatar::updateVisibility()
                 LL_INFOS() << "Not visible" << LL_ENDL;
             }
 
-            /*if (avatar_in_frustum)
-            {
-                LL_INFOS() << "Avatar in frustum" << LL_ENDL;
-            }
-            else
-            {
-                LL_INFOS() << "Avatar not in frustum" << LL_ENDL;
-            }*/
-
-            /*if (LLViewerCamera::getInstance()->sphereInFrustum(sel_pos_agent, 2.0f))
-            {
-                LL_INFOS() << "Sel pos visible" << LL_ENDL;
-            }
-            if (LLViewerCamera::getInstance()->sphereInFrustum(wrist_right_pos_agent, 0.2f))
-            {
-                LL_INFOS() << "Wrist pos visible" << LL_ENDL;
-            }
-            if (LLViewerCamera::getInstance()->sphereInFrustum(getPositionAgent(), getMaxScale()*2.f))
-            {
-                LL_INFOS() << "Agent visible" << LL_ENDL;
-            }*/
             LL_INFOS() << "PA: " << getPositionAgent() << LL_ENDL;
-            /*LL_INFOS() << "SPA: " << sel_pos_agent << LL_ENDL;
-            LL_INFOS() << "WPA: " << wrist_right_pos_agent << LL_ENDL;*/
-            for (attachment_map_t::iterator iter = mAttachmentPoints.begin();
-                 iter != mAttachmentPoints.end();
-                 ++iter)
+            for_each_attached_object(mAttachmentPoints, [this](LLViewerJointAttachment* attachment, LLViewerObject* attached_object)
             {
-                LLViewerJointAttachment* attachment = iter->second;
-
-                // <FS:Ansariel> Possible crash fix
-                if (!attachment)
+                if (attached_object->mDrawable.notNull() && attached_object->mDrawable->isVisible())
                 {
-                    continue;
+                    LL_INFOS() << attachment->getName() << " visible" << LL_ENDL;
                 }
-                // </FS:Ansariel>
-
-                for (LLViewerJointAttachment::attachedobjs_vec_t::iterator attachment_iter = attachment->mAttachedObjects.begin();
-                     attachment_iter != attachment->mAttachedObjects.end();
-                     ++attachment_iter)
+                else
                 {
-                    if (LLViewerObject *attached_object = attachment_iter->get())
-                    {
-                        if(attached_object->mDrawable->isVisible())
-                        {
-                            LL_INFOS() << attachment->getName() << " visible" << LL_ENDL;
-                        }
-                        else
-                        {
-                            LL_INFOS() << attachment->getName() << " not visible at " << mDrawable->getWorldPosition() << " and radius " << mDrawable->getRadius() << LL_ENDL;
-                        }
-                    }
+                    LL_INFOS() << attachment->getName() << " not visible at " << mDrawable->getWorldPosition() << " and radius " << mDrawable->getRadius() << LL_ENDL;
                 }
-            }
+            });
         }
     }
 
@@ -6514,23 +6243,113 @@ LLVOAvatar::AvatarOverallAppearance LLVOAvatar::getOverallAppearanceCached()
     return mOverallAppCacheValue;
 }
 
+void LLVOAvatar::updateSoftwareSkinning()
+{
+    if (LLViewerShaderMgr::instance()->getShaderLevel(LLViewerShaderMgr::SHADER_AVATAR) > 0)
+    {
+        mNeedsSkin = false;
+        return;
+    }
+
+    if (!mNeedsSkin)
+    {
+        return;
+    }
+
+    // Generate animated mesh
+    const bool render_head = !isSelf() || gAgent.needsRenderHead() || LLPipeline::sShadowRender;
+    const struct { S32 mMeshId; bool mShouldUpdate; } skin_meshes[] =
+    {
+        { MESH_ID_UPPER_BODY, true },
+        { MESH_ID_LOWER_BODY, true },
+        { MESH_ID_SKIRT,      isWearingWearableType(LLWearableType::WT_SKIRT) },
+        { MESH_ID_EYELASH,    render_head },
+        { MESH_ID_HEAD,       render_head },
+        { MESH_ID_HAIR,       render_head },
+    };
+
+    for (const auto& entry : skin_meshes)
+    {
+        if (entry.mShouldUpdate)
+        {
+            if (LLViewerJoint* mesh = getViewerJoint(entry.mMeshId))
+            {
+                mesh->updateJointGeometry();
+            }
+        }
+    }
+
+    mNeedsSkin = false;
+    mLastSkinTime = gFrameTimeSeconds;
+
+    if (LLFace* face = mDrawable->getFace(0))
+    {
+        if (LLVertexBuffer* vb = face->getVertexBuffer())
+        {
+            vb->unmapBuffer();
+        }
+    }
+}
+
+void LLVOAvatar::logDebugRenderState()
+{
+    if (getNVPair("FirstName"))
+    {
+        LL_DEBUGS("Avatar") << avString() << " in render" << LL_ENDL;
+    }
+    else
+    {
+        LL_INFOS() << "Avatar " << this << " in render" << LL_ENDL;
+    }
+
+    if (!mIsBuilt)
+    {
+        LL_INFOS() << "Not built!" << LL_ENDL;
+    }
+    else if (!gAgent.needsRenderAvatar())
+    {
+        LL_INFOS() << "Doesn't need avatar render!" << LL_ENDL;
+    }
+    else
+    {
+        LL_INFOS() << "Rendering!" << LL_ENDL;
+    }
+}
+
+U32 LLVOAvatar::renderOpaqueClassicMeshes(U8 vis_mask, bool& first_pass)
+{
+    U32 num_indices = 0;
+    const bool render_head = !isSelf() || gAgent.needsRenderHead() || LLPipeline::sShadowRender;
+    const struct { S32 mMeshId; bool mShouldRender; } opaque_meshes[] =
+    {
+        { MESH_ID_HAIR,       isUIAvatar() && mIsDummy },
+        { MESH_ID_HEAD,       render_head && ((vis_mask & (CLASSIC_VIS_HEAD | CLASSIC_VIS_JELLY_UI)) != 0u) },
+        { MESH_ID_UPPER_BODY, (vis_mask & (CLASSIC_VIS_UPPER | CLASSIC_VIS_JELLY_UI)) != 0u },
+        { MESH_ID_LOWER_BODY, (vis_mask & (CLASSIC_VIS_LOWER | CLASSIC_VIS_JELLY_UI)) != 0u },
+    };
+
+    for (const auto& entry : opaque_meshes)
+    {
+        if (!entry.mShouldRender)
+        {
+            continue;
+        }
+        if (LLViewerJoint* mesh = getViewerJoint(entry.mMeshId))
+        {
+            num_indices += mesh->render(mAdjustedPixelArea, first_pass, mIsDummy);
+        }
+        first_pass = false;
+    }
+    return num_indices;
+}
+
 U32 LLVOAvatar::renderSkinned()
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_AVATAR;
 
     U32 num_indices = 0;
 
-    if (!mIsBuilt)
-    {
-        return num_indices;
-    }
-
-    if (mDrawable.isNull())
-    {
-        return num_indices;
-    }
-
-    if (isSelf() && !gAgent.needsRenderAvatar())
+    if (!mIsBuilt || mDrawable.isNull() || (isSelf() && !gAgent.needsRenderAvatar()))
     {
         return num_indices;
     }
@@ -6559,158 +6378,30 @@ U32 LLVOAvatar::renderSkinned()
         }
     }
 
-    if (LLViewerShaderMgr::instance()->getShaderLevel(LLViewerShaderMgr::SHADER_AVATAR) <= 0)
+    if (mNeedsSkin)
     {
-        if (mNeedsSkin)
-        {
-            //generate animated mesh
-            LLViewerJoint* lower_mesh = getViewerJoint(MESH_ID_LOWER_BODY);
-            LLViewerJoint* upper_mesh = getViewerJoint(MESH_ID_UPPER_BODY);
-            LLViewerJoint* skirt_mesh = getViewerJoint(MESH_ID_SKIRT);
-            LLViewerJoint* eyelash_mesh = getViewerJoint(MESH_ID_EYELASH);
-            LLViewerJoint* head_mesh = getViewerJoint(MESH_ID_HEAD);
-            LLViewerJoint* hair_mesh = getViewerJoint(MESH_ID_HAIR);
-
-            if(upper_mesh)
-            {
-                upper_mesh->updateJointGeometry();
-            }
-            if (lower_mesh)
-            {
-                lower_mesh->updateJointGeometry();
-            }
-
-            if( isWearingWearableType( LLWearableType::WT_SKIRT ) )
-            {
-                if(skirt_mesh)
-                {
-                    skirt_mesh->updateJointGeometry();
-                }
-            }
-
-            if (!isSelf() || gAgent.needsRenderHead() || LLPipeline::sShadowRender)
-            {
-                if(eyelash_mesh)
-                {
-                    eyelash_mesh->updateJointGeometry();
-                }
-                if(head_mesh)
-                {
-                    head_mesh->updateJointGeometry();
-                }
-                if(hair_mesh)
-                {
-                    hair_mesh->updateJointGeometry();
-                }
-            }
-            mNeedsSkin = false;
-            mLastSkinTime = gFrameTimeSeconds;
-
-            LLFace * face = mDrawable->getFace(0);
-            if (face)
-            {
-                LLVertexBuffer* vb = face->getVertexBuffer();
-                if (vb)
-                {
-                    vb->unmapBuffer();
-                }
-            }
-        }
-    }
-    else
-    {
-        mNeedsSkin = false;
+        updateSoftwareSkinning();
     }
 
     if (sDebugInvisible)
     {
-        LLNameValue* firstname = getNVPair("FirstName");
-        if (firstname)
-        {
-            LL_DEBUGS("Avatar") << avString() << " in render" << LL_ENDL;
-        }
-        else
-        {
-            LL_INFOS() << "Avatar " << this << " in render" << LL_ENDL;
-        }
-        if (!mIsBuilt)
-        {
-            LL_INFOS() << "Not built!" << LL_ENDL;
-        }
-        else if (!gAgent.needsRenderAvatar())
-        {
-            LL_INFOS() << "Doesn't need avatar render!" << LL_ENDL;
-        }
-        else
-        {
-            LL_INFOS() << "Rendering!" << LL_ENDL;
-        }
-    }
-
-    if (!mIsBuilt)
-    {
-        return num_indices;
-    }
-
-    if (isSelf() && !gAgent.needsRenderAvatar())
-    {
-        return num_indices;
+        logDebugRenderState();
     }
 
     //--------------------------------------------------------------------
     // render all geometry attached to the skeleton
     //--------------------------------------------------------------------
+    bool first_pass = true;
+    if (want_opaque)
+    {
+        num_indices += renderOpaqueClassicMeshes(vis_mask, first_pass);
+    }
 
-        bool first_pass = true;
-        if (want_opaque)
-        {
-            if (isUIAvatar() && mIsDummy)
-            {
-                LLViewerJoint* hair_mesh = getViewerJoint(MESH_ID_HAIR);
-                if (hair_mesh)
-                {
-                    num_indices += hair_mesh->render(mAdjustedPixelArea, first_pass, mIsDummy);
-                }
-                first_pass = false;
-            }
-            if (!isSelf() || gAgent.needsRenderHead() || LLPipeline::sShadowRender)
-            {
-                if (vis_mask & (CLASSIC_VIS_HEAD | CLASSIC_VIS_JELLY_UI))
-                {
-                    LLViewerJoint* head_mesh = getViewerJoint(MESH_ID_HEAD);
-                    if (head_mesh)
-                    {
-                        num_indices += head_mesh->render(mAdjustedPixelArea, first_pass, mIsDummy);
-                    }
-                    first_pass = false;
-                }
-            }
-            if (vis_mask & (CLASSIC_VIS_UPPER | CLASSIC_VIS_JELLY_UI))
-            {
-                LLViewerJoint* upper_mesh = getViewerJoint(MESH_ID_UPPER_BODY);
-                if (upper_mesh)
-                {
-                    num_indices += upper_mesh->render(mAdjustedPixelArea, first_pass, mIsDummy);
-                }
-                first_pass = false;
-            }
-
-            if (vis_mask & (CLASSIC_VIS_LOWER | CLASSIC_VIS_JELLY_UI))
-            {
-                LLViewerJoint* lower_mesh = getViewerJoint(MESH_ID_LOWER_BODY);
-                if (lower_mesh)
-                {
-                    num_indices += lower_mesh->render(mAdjustedPixelArea, first_pass, mIsDummy);
-                }
-                first_pass = false;
-            }
-        }
-
-        if (want_trans)
-        {
-            LLGLState blend(GL_BLEND, !mIsDummy);
-            num_indices += renderTransparent(first_pass);
-        }
+    if (want_trans)
+    {
+        LLGLState blend(GL_BLEND, !mIsDummy);
+        num_indices += renderTransparent(first_pass);
+    }
 
     return num_indices;
 }
@@ -6838,6 +6529,8 @@ U32 LLVOAvatar::renderImpostor(LLColor4U color, S32 diffuse_channel)
         gGL.vertex3fv((pos+left-up).mV);
         gGL.end();
         gGL.flush();
+        gGL.setLineWidth(1.f);
+        gGL.setSceneBlendType(LLRender::BT_ALPHA);
     }
     {
     gGL.flush();
@@ -6959,7 +6652,7 @@ void LLVOAvatar::collectLocalTextureUUIDs(std::set<LLUUID>& ids) const
         LLWearableType::EType wearable_type = LLAvatarAppearance::getDictionary()->getTEWearableType((ETextureIndex)texture_index);
         U32 num_wearables = gAgentWearables.getWearableCount(wearable_type);
 
-        LLViewerFetchedTexture *imagep = NULL;
+        LLViewerFetchedTexture *imagep = nullptr;
         for (U32 wearable_index = 0; wearable_index < num_wearables; wearable_index++)
         {
             imagep = LLViewerTextureManager::staticCastToFetchedTexture(getImage(texture_index, wearable_index), true);
@@ -6982,7 +6675,7 @@ void LLVOAvatar::collectBakedTextureUUIDs(std::set<LLUUID>& ids) const
 {
     for (U32 texture_index = 0; texture_index < getNumTEs(); texture_index++)
     {
-        LLViewerFetchedTexture *imagep = NULL;
+        LLViewerFetchedTexture *imagep = nullptr;
         if (isIndexBakedTexture((ETextureIndex) texture_index))
         {
             imagep = LLViewerTextureManager::staticCastToFetchedTexture(getImage(texture_index,0), true);
@@ -7078,18 +6771,14 @@ void LLVOAvatar::updateTextures()
         render_avatar = !mCulled; //visible and not culled.
     }
 
-    std::vector<bool> layer_baked;
-    // GL NOT ACTIVE HERE - *TODO
-    for (U32 i = 0; i < mBakedTextureDatas.size(); i++)
+    if (render_avatar && !gGLManager.mIsDisabled)
     {
-        layer_baked.push_back(isTextureDefined(mBakedTextureDatas[i].mTextureIndex));
-        // bind the texture so that they'll be decoded slightly
-        // inefficient, we can short-circuit this if we have to
-        if (render_avatar && !gGLManager.mIsDisabled)
+        // Bind unloaded baked textures so they trigger decode
+        for (U32 i = 0; i < mBakedTextureDatas.size(); i++)
         {
-            if (layer_baked[i] && !mBakedTextureDatas[i].mIsLoaded)
+            if (isTextureDefined(mBakedTextureDatas[i].mTextureIndex) && !mBakedTextureDatas[i].mIsLoaded)
             {
-                gGL.getTexUnit(0)->bind(getImage( mBakedTextureDatas[i].mTextureIndex, 0 ));
+                gGL.getTexUnit(0)->bind(getImage(mBakedTextureDatas[i].mTextureIndex, 0));
             }
         }
     }
@@ -7116,7 +6805,7 @@ void LLVOAvatar::updateTextures()
             LL_WARNS() << "getTE( " << texture_index << " ) returned 0" <<LL_ENDL;
         }
 
-        LLViewerFetchedTexture *imagep = NULL;
+        LLViewerFetchedTexture *imagep = nullptr;
         for (U32 wearable_index = 0; wearable_index < num_wearables; wearable_index++)
         {
             imagep = LLViewerTextureManager::staticCastToFetchedTexture(getImage(texture_index, wearable_index), true);
@@ -7134,21 +6823,21 @@ void LLVOAvatar::updateTextures()
         {
             const S32 boost_level = getAvatarBakedBoostLevel();
             imagep = LLViewerTextureManager::staticCastToFetchedTexture(getImage(texture_index,0), true);
-            addBakedTextureStats( imagep, mPixelArea, texel_area_ratio, boost_level );
-            // <FS:Ansariel> [Legacy Bake]
-            // Spam if this is a baked texture, not set to default image, without valid host info
-            if (isIndexBakedTexture((ETextureIndex)texture_index)
-                && imagep->getID() != IMG_DEFAULT_AVATAR
-                && imagep->getID() != IMG_INVISIBLE
-                && !isUsingServerBakes()
-                && !imagep->getTargetHost().isOk())
+            if (imagep)
             {
-                LL_WARNS_ONCE("Texture") << "LLVOAvatar::updateTextures No host for texture "
-                                         << imagep->getID() << " for avatar "
-                                         << (isSelf() ? "<myself>" : getID().asString())
-                                         << " on host " << getRegion()->getHost() << LL_ENDL;
+                addBakedTextureStats( imagep, mPixelArea, texel_area_ratio, boost_level );
+                // Spam if this is a baked texture, not set to default image, without valid host info
+                if (imagep->getID() != IMG_DEFAULT_AVATAR
+                    && imagep->getID() != IMG_INVISIBLE
+                    && !isUsingServerBakes()
+                    && !imagep->getTargetHost().isOk())
+                {
+                    LL_WARNS_ONCE("Texture") << "LLVOAvatar::updateTextures No host for texture "
+                                             << imagep->getID() << " for avatar "
+                                             << (isSelf() ? "<myself>" : getID().asString())
+                                             << " on host " << (getRegion() ? getRegion()->getHost() : LLHost()) << LL_ENDL;
+                }
             }
-            // </FS:Ansariel> [Legacy Bake]
         }
     }
 
@@ -7252,6 +6941,11 @@ void LLVOAvatar::checkTextureLoading()
 const F32  SELF_ADDITIONAL_PRI = 0.75f ;
 void LLVOAvatar::addBakedTextureStats( LLViewerFetchedTexture* imagep, F32 pixel_area, F32 texel_area_ratio, S32 boost_level)
 {
+    if (!imagep)
+    {
+        return;
+    }
+
     //Note:
     //if this function is not called for the last MAX_TEXTURE_VIRTUAL_SIZE_RESET_INTERVAL frames,
     //the texture pipeline will stop fetching this texture.
@@ -7306,7 +7000,7 @@ const std::string LLVOAvatar::getImageURL(const U8 te, const LLUUID &uuid)
     }
 
     const LLAvatarAppearanceDictionary::TextureEntry* texture_entry = LLAvatarAppearance::getDictionary()->getTexture((ETextureIndex)te);
-    if (texture_entry != NULL)
+    if (texture_entry != nullptr)
     {
         url = appearance_service_url + "texture/" + getID().asString() + "/" + texture_entry->mDefaultImageName + "/" + uuid.asString();
         //LL_INFOS() << "baked texture url: " << url << LL_ENDL;
@@ -7855,7 +7549,7 @@ LLJoint* LLVOAvatar::getJoint(std::string_view name)
 
 LLJoint *LLVOAvatar::getJoint( S32 joint_num )
 {
-    LLJoint *pJoint = NULL;
+    LLJoint *pJoint = nullptr;
     if (joint_num >= 0)
     {
         if (joint_num < mNumBones)
@@ -7974,41 +7668,7 @@ void LLVOAvatar::rebuildAttachmentOverrides()
     LL_DEBUGS("AnimatedObjects") << "rebuilding" << LL_ENDL;
 
     clearAttachmentOverrides();
-
-    // Handle the case that we're resetting the skeleton of an animated object.
-    LLControlAvatar *control_av = dynamic_cast<LLControlAvatar*>(this);
-    if (control_av)
-    {
-        LLVOVolume *volp = control_av->mRootVolp;
-        if (volp)
-        {
-            LL_DEBUGS("Avatar") << volp->getID() << " adding attachment overrides for root vol, prim count "
-                                << (S32) (1+volp->numChildren()) << LL_ENDL;
-            addAttachmentOverridesForObject(volp);
-        }
-    }
-
-    // Attached objects
-    for (attachment_map_t::iterator iter = mAttachmentPoints.begin();
-         iter != mAttachmentPoints.end();
-         ++iter)
-    {
-        LLViewerJointAttachment *attachment_pt = (*iter).second;
-        if (attachment_pt)
-        {
-            for (LLViewerJointAttachment::attachedobjs_vec_t::iterator at_it = attachment_pt->mAttachedObjects.begin();
-                 at_it != attachment_pt->mAttachedObjects.end(); ++at_it)
-            {
-                LLViewerObject *vo = at_it->get();
-                // Attached animated objects affect joints in their control
-                // avs, not the avs to which they are attached.
-                if (vo && !vo->isAnimatedObject())
-                {
-                    addAttachmentOverridesForObject(vo);
-                }
-            }
-        }
-    }
+    apply_attachment_overrides(*this, nullptr);
 }
 
 //-----------------------------------------------------------------------------
@@ -8019,45 +7679,10 @@ void LLVOAvatar::rebuildAttachmentOverrides()
 // -----------------------------------------------------------------------------
 void LLVOAvatar::updateAttachmentOverrides()
 {
-
     LL_DEBUGS("AnimatedObjects") << "updating" << LL_ENDL;
 
     std::set<LLUUID> meshes_seen;
-
-    // Handle the case that we're updating the skeleton of an animated object.
-    LLControlAvatar *control_av = dynamic_cast<LLControlAvatar*>(this);
-    if (control_av)
-    {
-        LLVOVolume *volp = control_av->mRootVolp;
-        if (volp)
-        {
-            LL_DEBUGS("Avatar") << volp->getID() << " adding attachment overrides for root vol, prim count "
-                                << (S32) (1+volp->numChildren()) << LL_ENDL;
-            addAttachmentOverridesForObject(volp, &meshes_seen);
-        }
-    }
-
-    // Attached objects
-    for (attachment_map_t::iterator iter = mAttachmentPoints.begin();
-         iter != mAttachmentPoints.end();
-         ++iter)
-    {
-        LLViewerJointAttachment *attachment_pt = (*iter).second;
-        if (attachment_pt)
-        {
-            for (LLViewerJointAttachment::attachedobjs_vec_t::iterator at_it = attachment_pt->mAttachedObjects.begin();
-                 at_it != attachment_pt->mAttachedObjects.end(); ++at_it)
-            {
-                LLViewerObject *vo = at_it->get();
-                // Attached animated objects affect joints in their control
-                // avs, not the avs to which they are attached.
-                if (vo && !vo->isAnimatedObject())
-                {
-                    addAttachmentOverridesForObject(vo, &meshes_seen);
-                }
-            }
-        }
-    }
+    apply_attachment_overrides(*this, &meshes_seen);
     // Remove meshes that are no longer present on the skeleton
 
     // have to work with a copy because removeAttachmentOverrides() will change mActiveOverrideMeshes.
@@ -8603,7 +8228,7 @@ void LLVOAvatar::initAttachmentPoints(bool ignore_hud_joints)
             continue;
         }
 
-        LLViewerJointAttachment* attachment = NULL;
+        LLViewerJointAttachment* attachment = nullptr;
         bool newly_created = false;
         if (mAttachmentPoints.find(attachmentID) == mAttachmentPoints.end())
         {
@@ -8678,7 +8303,7 @@ void LLVOAvatar::updateVisualParams()
     ESex avatar_sex = (getVisualParamWeight("male") > 0.5f) ? SEX_MALE : SEX_FEMALE;
     if (getSex() != avatar_sex)
     {
-        if (mIsSitting && findMotion(avatar_sex == SEX_MALE ? ANIM_AGENT_SIT_FEMALE : ANIM_AGENT_SIT) != NULL)
+        if (mIsSitting && findMotion(avatar_sex == SEX_MALE ? ANIM_AGENT_SIT_FEMALE : ANIM_AGENT_SIT) != nullptr)
         {
             // In some cases of gender change server changes sit motion with motion message,
             // but in case of some avatars (legacy?) there is no update from server side,
@@ -8835,7 +8460,7 @@ LLDrawable *LLVOAvatar::createDrawable(LLPipeline *pipeline)
     // Only a single face (one per avatar)
     //this face will be splitted into several if its vertex buffer is too long.
     mDrawable->setState(LLDrawable::ACTIVE);
-    mDrawable->addFace(poolp, NULL);
+    mDrawable->addFace(poolp, nullptr);
     mDrawable->setRenderType(mIsControlAvatar ? LLPipeline::RENDER_TYPE_CONTROL_AV : LLPipeline::RENDER_TYPE_AVATAR);
 
     mNumInitFaces = mDrawable->getNumFaces() ;
@@ -8936,7 +8561,7 @@ void LLVOAvatar::hideSkirt()
 bool LLVOAvatar::setParent(LLViewerObject* parent)
 {
     bool ret ;
-    if (parent == NULL)
+    if (parent == nullptr)
     {
         getOffObject();
         ret = LLViewerObject::setParent(parent);
@@ -9007,7 +8632,7 @@ LLViewerJointAttachment* LLVOAvatar::getTargetAttachmentPoint(LLViewerObject* vi
         attachmentID &= ~ATTACHMENT_ADD;
     }
 
-    LLViewerJointAttachment* attachment = get_if_there(mAttachmentPoints, attachmentID, (LLViewerJointAttachment*)NULL);
+    LLViewerJointAttachment* attachment = get_if_there(mAttachmentPoints, attachmentID, (LLViewerJointAttachment*)nullptr);
 
     if (!attachment)
     {
@@ -9017,7 +8642,7 @@ LLViewerJointAttachment* LLVOAvatar::getTargetAttachmentPoint(LLViewerObject* vi
             << " trying to use 1 (chest)"
             << LL_ENDL;
         }
-        attachment = get_if_there(mAttachmentPoints, 1, (LLViewerJointAttachment*)NULL); // Arbitrary using 1 (chest)
+        attachment = get_if_there(mAttachmentPoints, 1, (LLViewerJointAttachment*)nullptr); // Arbitrary using 1 (chest)
         if (attachment)
         {
             LL_WARNS() << "Object attachment point invalid: " << attachmentID
@@ -9649,7 +9274,7 @@ void LLVOAvatar::getOffObject()
 
     sitDown(false);
 
-    mRoot->getXform()->setParent(NULL); // LLVOAvatar::getOffObject
+    mRoot->getXform()->setParent(nullptr); // LLVOAvatar::getOffObject
     // SL-315
     mRoot->setPosition(cur_position_world);
     mRoot->setRotation(cur_rotation_world);
@@ -9729,7 +9354,7 @@ LLVOAvatar* LLVOAvatar::findAvatarFromAttachment( LLViewerObject* obj )
             return (LLVOAvatar*)obj;
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 S32 LLVOAvatar::getAttachmentCount() const
@@ -9823,7 +9448,7 @@ LLViewerObject *    LLVOAvatar::findAttachmentByID( const LLUUID & target_id ) c
         }
     }
 
-    return NULL;
+    return nullptr;
 }
 
 // virtual
@@ -10488,63 +10113,14 @@ void LLVOAvatar::updateMeshVisibility()
 
     if (getOverallAppearance() == AOA_NORMAL)
     {
-        for (const auto& [attachment_point_id, attachment] : mAttachmentPoints)
+        for_each_attached_object(mAttachmentPoints, [&bake_flag](LLViewerJointAttachment*, LLViewerObject* objectp)
         {
-            if (!attachment)
-                continue;
-
-            for (const auto& objectp : attachment->mAttachedObjects)
+            accumulate_baked_flags(objectp, bake_flag);
+            for (const auto& objectchild : objectp->getChildren())
             {
-                if (objectp.isNull())
-                    continue;
-
-                for (int face_index = 0; face_index < objectp->getNumTEs(); face_index++)
-                {
-                    LLTextureEntry* tex_entry = objectp->getTE(face_index);
-                    if (tex_entry)
-                    {
-                        const auto& tex_id = tex_entry->getID();
-                        bake_flag[BAKED_HEAD] |= (tex_id == IMG_USE_BAKED_HEAD);
-                        bake_flag[BAKED_EYES] |= (tex_id == IMG_USE_BAKED_EYES);
-                        bake_flag[BAKED_HAIR] |= (tex_id == IMG_USE_BAKED_HAIR);
-                        bake_flag[BAKED_LOWER] |= (tex_id == IMG_USE_BAKED_LOWER);
-                        bake_flag[BAKED_UPPER] |= (tex_id == IMG_USE_BAKED_UPPER);
-                        bake_flag[BAKED_SKIRT] |= (tex_id == IMG_USE_BAKED_SKIRT);
-                        bake_flag[BAKED_LEFT_ARM] |= (tex_id == IMG_USE_BAKED_LEFTARM);
-                        bake_flag[BAKED_LEFT_LEG] |= (tex_id == IMG_USE_BAKED_LEFTLEG);
-                        bake_flag[BAKED_AUX1] |= (tex_id == IMG_USE_BAKED_AUX1);
-                        bake_flag[BAKED_AUX2] |= (tex_id == IMG_USE_BAKED_AUX2);
-                        bake_flag[BAKED_AUX3] |= (tex_id == IMG_USE_BAKED_AUX3);
-                    }
-                }
-
-                for (const auto& objectchild : objectp->getChildren())
-                {
-                    if (objectchild.isNull())
-                        continue;
-
-                    for (int face_index = 0; face_index < objectchild->getNumTEs(); face_index++)
-                    {
-                        LLTextureEntry* tex_entry = objectchild->getTE(face_index);
-                        if (tex_entry)
-                        {
-                            const auto& tex_id = tex_entry->getID();
-                            bake_flag[BAKED_HEAD] |= (tex_id == IMG_USE_BAKED_HEAD);
-                            bake_flag[BAKED_EYES] |= (tex_id == IMG_USE_BAKED_EYES);
-                            bake_flag[BAKED_HAIR] |= (tex_id == IMG_USE_BAKED_HAIR);
-                            bake_flag[BAKED_LOWER] |= (tex_id == IMG_USE_BAKED_LOWER);
-                            bake_flag[BAKED_UPPER] |= (tex_id == IMG_USE_BAKED_UPPER);
-                            bake_flag[BAKED_SKIRT] |= (tex_id == IMG_USE_BAKED_SKIRT);
-                            bake_flag[BAKED_LEFT_ARM] |= (tex_id == IMG_USE_BAKED_LEFTARM);
-                            bake_flag[BAKED_LEFT_LEG] |= (tex_id == IMG_USE_BAKED_LEFTLEG);
-                            bake_flag[BAKED_AUX1] |= (tex_id == IMG_USE_BAKED_AUX1);
-                            bake_flag[BAKED_AUX2] |= (tex_id == IMG_USE_BAKED_AUX2);
-                            bake_flag[BAKED_AUX3] |= (tex_id == IMG_USE_BAKED_AUX3);
-                        }
-                    }
-                }
+                accumulate_baked_flags(objectchild.get(), bake_flag);
             }
-        }
+        });
     }
 
     //LL_INFOS() << "head " << bake_flag[BAKED_HEAD] << "eyes " << bake_flag[BAKED_EYES] << "hair " << bake_flag[BAKED_HAIR] << "lower " << bake_flag[BAKED_LOWER] << "upper " << bake_flag[BAKED_UPPER] << "skirt " << bake_flag[BAKED_SKIRT] << LL_ENDL;
@@ -10587,6 +10163,207 @@ void LLVOAvatar::updateMeshVisibility()
     }
 }
 
+void LLVOAvatar::ensureDefaultTEImages()
+{
+    // if user has never specified a texture, assign the default
+    for (U32 i = 0; i < getNumTEs(); i++)
+    {
+        const LLViewerTexture* te_image = getImage(i, 0);
+        if (!te_image || te_image->getID().isNull() || (te_image->getID() == IMG_DEFAULT))
+        {
+            // IMG_DEFAULT_AVATAR = a special texture that's never rendered.
+            const LLUUID& image_id = (i == TEX_HAIR ? IMG_DEFAULT : IMG_DEFAULT_AVATAR);
+            setImage(i, LLViewerTextureManager::getFetchedTexture(image_id), 0);
+        }
+    }
+}
+
+void LLVOAvatar::evaluateBakeLayerStates(bool other_culled, std::vector<bool>& is_baked, std::vector<bool>& use_lkg)
+{
+    static S32 update_counter = 0;
+    is_baked.assign(mBakedTextureDatas.size(), false);
+    use_lkg.assign(mBakedTextureDatas.size(), false);
+
+    mBakedTextureDebugText += llformat("%06d\n", update_counter++);
+    mBakedTextureDebugText += "indx layerset linvld ltda ilb ulkg ltid\n";
+
+    for (S32 i = 0; i < getNumBakes(); i++)
+    {
+        is_baked[i] = isTextureDefined(mBakedTextureDatas[i].mTextureIndex);
+        LLViewerTexLayerSet* layerset = nullptr;
+        bool layerset_invalid = false;
+        if (!other_culled)
+        {
+            // When an avatar is changing clothes and not in Appearance mode,
+            // use the last-known good baked texture until it finishes the first
+            // render of the new layerset.
+            layerset = getTexLayerSet(i);
+            layerset_invalid = layerset && (!layerset->getViewerComposite()->isInitialized()
+                                            || !layerset->isLocalTextureDataAvailable());
+            use_lkg[i] = (!is_baked[i]
+                          && (mBakedTextureDatas[i].mLastTextureID != IMG_DEFAULT_AVATAR)
+                          && layerset_invalid);
+            if (use_lkg[i])
+            {
+                layerset->setUpdatesEnabled(true);
+            }
+        }
+        else
+        {
+            use_lkg[i] = (!is_baked[i]
+                          && mBakedTextureDatas[i].mLastTextureID != IMG_DEFAULT_AVATAR);
+        }
+
+        const char* last_id_string = "*";
+        if (mBakedTextureDatas[i].mLastTextureID == IMG_DEFAULT_AVATAR)
+        {
+            last_id_string = "A";
+        }
+        else if (mBakedTextureDatas[i].mLastTextureID == IMG_DEFAULT)
+        {
+            last_id_string = "D";
+        }
+        else if (mBakedTextureDatas[i].mLastTextureID == IMG_INVISIBLE)
+        {
+            last_id_string = "I";
+        }
+
+        const bool is_ltda = layerset
+            && layerset->getViewerComposite()->isInitialized()
+            && layerset->isLocalTextureDataAvailable();
+        mBakedTextureDebugText += llformat("%4d   %4s     %4d %4d %4d %4d %4s\n",
+                                           i,
+                                           (layerset ? "*" : "0"),
+                                           layerset_invalid,
+                                           is_ltda,
+                                           static_cast<int>(is_baked[i]),
+                                           static_cast<int>(use_lkg[i]),
+                                           last_id_string);
+    }
+}
+
+void LLVOAvatar::applyBakeLayerTexture(S32 index,
+                                       bool is_baked,
+                                       bool use_lkg,
+                                       LLLoadedCallbackEntry::source_callback_list_t* cb_list,
+                                       bool paused)
+{
+    debugColorizeSubMeshes(index, LLColor4::white);
+
+    LLViewerTexLayerSet* layerset = getTexLayerSet(index);
+    if (use_lkg && !isUsingLocalAppearance())
+    {
+        // use last known good layer (no new one)
+        LLViewerFetchedTexture* baked_img = LLViewerTextureManager::getFetchedTexture(mBakedTextureDatas[index].mLastTextureID);
+        mBakedTextureDatas[index].mIsUsed = true;
+
+        debugColorizeSubMeshes(index, LLColor4::red);
+
+        for (LLAvatarJointMesh* mesh : mBakedTextureDatas[index].mJointMeshes)
+        {
+            if (mesh)
+            {
+                mesh->setTexture(baked_img);
+            }
+        }
+    }
+    else if (!isUsingLocalAppearance() && is_baked)
+    {
+        // use new layer
+        LLViewerFetchedTexture* baked_img =
+            LLViewerTextureManager::staticCastToFetchedTexture(
+                getImage(mBakedTextureDatas[index].mTextureIndex, 0), true);
+        if (!baked_img)
+        {
+            return;
+        }
+        if (baked_img->getID() == mBakedTextureDatas[index].mLastTextureID)
+        {
+            // Even though the file may not be finished loading,
+            // we'll consider it loaded and use it (rather than
+            // doing compositing).
+            useBakedTexture(baked_img->getID());
+            mLoadedCallbacksPaused |= !isVisible();
+            checkTextureLoading();
+        }
+        else
+        {
+            mBakedTextureDatas[index].mIsLoaded = false;
+            if ((baked_img->getID() != IMG_INVISIBLE) &&
+                ((index == BAKED_HEAD) || (index == BAKED_UPPER) || (index == BAKED_LOWER)))
+            {
+                baked_img->setLoadedCallback(onBakedTextureMasksLoaded, MORPH_MASK_REQUESTED_DISCARD, true, true, new LLTextureMaskData(mID),
+                    cb_list, paused);
+            }
+            baked_img->setLoadedCallback(onBakedTextureLoaded, SWITCH_TO_BAKED_DISCARD, false, false, new LLUUID(mID),
+                cb_list, paused);
+            if (baked_img->getDiscardLevel() < 0 && !paused)
+            {
+                // mLoadedCallbackTextures will be updated by checkTextureLoading() below
+                mLastTexCallbackAddedTime.reset();
+            }
+
+            // this could add paused texture callbacks
+            mLoadedCallbacksPaused |= paused;
+            checkTextureLoading();
+        }
+    }
+    else if (layerset && isUsingLocalAppearance())
+    {
+        debugColorizeSubMeshes(index, LLColor4::yellow);
+
+        layerset->createComposite();
+        layerset->setUpdatesEnabled(true);
+        mBakedTextureDatas[index].mIsUsed = false;
+
+        for (LLAvatarJointMesh* mesh : mBakedTextureDatas[index].mJointMeshes)
+        {
+            if (mesh)
+            {
+                mesh->setLayerSet(layerset);
+            }
+        }
+    }
+    else
+    {
+        debugColorizeSubMeshes(index, LLColor4::blue);
+    }
+}
+
+void LLVOAvatar::applyFallbackHairTexture()
+{
+    const LLColor4 color = mTexHairColor ? mTexHairColor->getColor() : LLColor4(1, 1, 1, 1);
+    LLViewerTexture* hair_img = getImage(TEX_HAIR, 0);
+    for (LLAvatarJointMesh* mesh : mBakedTextureDatas[BAKED_HAIR].mJointMeshes)
+    {
+        if (mesh)
+        {
+            mesh->setColor(color);
+            mesh->setTexture(hair_img);
+        }
+    }
+}
+
+void LLVOAvatar::syncSelfBakedReadyState(const std::vector<bool>& is_layer_baked, bool other_culled)
+{
+    if (!isSelf())
+    {
+        return;
+    }
+
+    for (const auto& baked_entry : LLAvatarAppearance::getDictionary()->getBakedTextures())
+    {
+        const EBakedTextureIndex baked_index = baked_entry.first;
+        const LLAvatarAppearanceDictionary::BakedEntry* baked_dict = baked_entry.second;
+        const bool is_baked_ready = (is_layer_baked[baked_index] && mBakedTextureDatas[baked_index].mIsLoaded) || other_culled;
+
+        for (const ETextureIndex texture_index : baked_dict->mLocalTextures)
+        {
+            setBakedReady(texture_index, is_baked_ready);
+        }
+    }
+}
+
 //-----------------------------------------------------------------------------
 // updateMeshTextures()
 // Uses the current TE values to set the meshes' and layersets' textures.
@@ -10595,264 +10372,43 @@ void LLVOAvatar::updateMeshVisibility()
 void LLVOAvatar::updateMeshTextures()
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_AVATAR;
-    static S32 update_counter = 0;
     mBakedTextureDebugText.clear();
 
-    // if user has never specified a texture, assign the default
-    for (U32 i=0; i < getNumTEs(); i++)
-    {
-        const LLViewerTexture* te_image = getImage(i, 0);
-        if(!te_image || te_image->getID().isNull() || (te_image->getID() == IMG_DEFAULT))
-        {
-            // IMG_DEFAULT_AVATAR = a special texture that's never rendered.
-            const LLUUID& image_id = (i == TEX_HAIR ? IMG_DEFAULT : IMG_DEFAULT_AVATAR);
-            setImage(i, LLViewerTextureManager::getFetchedTexture(image_id), 0);
-        }
-    }
+    ensureDefaultTEImages();
 
     const bool other_culled = !isSelf() && mCulled;
-    LLLoadedCallbackEntry::source_callback_list_t* src_callback_list = NULL ;
-    bool paused = false;
-    if(!isSelf())
-    {
-        src_callback_list = &mCallbackTextureList ;
-        paused = !isVisible();
-    }
+    LLLoadedCallbackEntry::source_callback_list_t* src_callback_list = isSelf() ? nullptr : &mCallbackTextureList;
+    const bool paused = isSelf() ? false : !isVisible();
 
     std::vector<bool> is_layer_baked;
-    is_layer_baked.resize(mBakedTextureDatas.size(), false);
-
     std::vector<bool> use_lkg_baked_layer; // lkg = "last known good"
-    use_lkg_baked_layer.resize(mBakedTextureDatas.size(), false);
+    evaluateBakeLayerStates(other_culled, is_layer_baked, use_lkg_baked_layer);
 
-    mBakedTextureDebugText += llformat("%06d\n",update_counter++);
-    mBakedTextureDebugText += "indx layerset linvld ltda ilb ulkg ltid\n";
-    // <FS:Beq> BOM OS
-    // for (U32 i=0; i < mBakedTextureDatas.size(); i++)
-    for (S32 i=0; i < getNumBakes(); i++)
+    for (S32 i = 0; i < getNumBakes(); i++)
     {
-        is_layer_baked[i] = isTextureDefined(mBakedTextureDatas[i].mTextureIndex);
-        LLViewerTexLayerSet* layerset = NULL;
-        bool layerset_invalid = false;
-        if (!other_culled)
-        {
-            // When an avatar is changing clothes and not in Appearance mode,
-            // use the last-known good baked texture until it finishes the first
-            // render of the new layerset.
-            layerset = getTexLayerSet(i);
-            layerset_invalid = layerset && ( !layerset->getViewerComposite()->isInitialized()
-                                             || !layerset->isLocalTextureDataAvailable() );
-            use_lkg_baked_layer[i] = (!is_layer_baked[i]
-                                      && (mBakedTextureDatas[i].mLastTextureID != IMG_DEFAULT_AVATAR)
-                                      && layerset_invalid);
-            if (use_lkg_baked_layer[i])
-            {
-                layerset->setUpdatesEnabled(true);
-            }
-        }
-        else
-        {
-            use_lkg_baked_layer[i] = (!is_layer_baked[i]
-                                      && mBakedTextureDatas[i].mLastTextureID != IMG_DEFAULT_AVATAR);
-        }
-
-        std::string last_id_string;
-        if (mBakedTextureDatas[i].mLastTextureID == IMG_DEFAULT_AVATAR)
-            last_id_string = "A";
-        else if (mBakedTextureDatas[i].mLastTextureID == IMG_DEFAULT)
-            last_id_string = "D";
-        else if (mBakedTextureDatas[i].mLastTextureID == IMG_INVISIBLE)
-            last_id_string = "I";
-        else
-            last_id_string = "*";
-        bool is_ltda = layerset
-            && layerset->getViewerComposite()->isInitialized()
-            && layerset->isLocalTextureDataAvailable();
-        mBakedTextureDebugText += llformat("%4d   %4s     %4d %4d %4d %4d %4s\n",
-                                           i,
-                                           (layerset?"*":"0"),
-                                           layerset_invalid,
-                                           is_ltda,
-                                           // <FS:TJ> Fix heap-buffer-overflow with varargs and using bools from std::vector<bool>
-                                           //is_layer_baked[i],
-                                           //use_lkg_baked_layer[i],
-                                           (int)is_layer_baked[i],
-                                           (int)use_lkg_baked_layer[i],
-                                           // </FS:TJ>
-                                           last_id_string.c_str());
-    }
-    // <FS:Beq> BOM OS
-    // for (U32 i=0; i < mBakedTextureDatas.size(); i++)
-    for (S32 i=0; i < getNumBakes(); i++)
-    // </FS:Beq>
-    {
-        debugColorizeSubMeshes(i, LLColor4::white);
-
-        LLViewerTexLayerSet* layerset = getTexLayerSet(i);
-        if (use_lkg_baked_layer[i] && !isUsingLocalAppearance() )
-        {
-            // use last known good layer (no new one)
-            LLViewerFetchedTexture* baked_img = LLViewerTextureManager::getFetchedTexture(mBakedTextureDatas[i].mLastTextureID);
-            mBakedTextureDatas[i].mIsUsed = true;
-
-            debugColorizeSubMeshes(i,LLColor4::red);
-
-            avatar_joint_mesh_list_t::iterator iter = mBakedTextureDatas[i].mJointMeshes.begin();
-            avatar_joint_mesh_list_t::iterator end  = mBakedTextureDatas[i].mJointMeshes.end();
-            for (; iter != end; ++iter)
-            {
-                LLAvatarJointMesh* mesh = (*iter);
-                if (mesh)
-                {
-                    mesh->setTexture( baked_img );
-                }
-            }
-        }
-        else if (!isUsingLocalAppearance() && is_layer_baked[i])
-        {
-            // use new layer
-            LLViewerFetchedTexture* baked_img =
-                LLViewerTextureManager::staticCastToFetchedTexture(
-                    getImage( mBakedTextureDatas[i].mTextureIndex, 0 ), true) ;
-            if( baked_img->getID() == mBakedTextureDatas[i].mLastTextureID )
-            {
-                // Even though the file may not be finished loading,
-                // we'll consider it loaded and use it (rather than
-                // doing compositing).
-                useBakedTexture( baked_img->getID() );
-                                mLoadedCallbacksPaused |= !isVisible();
-                                checkTextureLoading();
-            }
-            else
-            {
-                mBakedTextureDatas[i].mIsLoaded = false;
-                if ( (baked_img->getID() != IMG_INVISIBLE) &&
-                     ((i == BAKED_HEAD) || (i == BAKED_UPPER) || (i == BAKED_LOWER)) )
-                {
-                    baked_img->setLoadedCallback(onBakedTextureMasksLoaded, MORPH_MASK_REQUESTED_DISCARD, true, true, new LLTextureMaskData( mID ),
-                        src_callback_list, paused);
-                }
-                baked_img->setLoadedCallback(onBakedTextureLoaded, SWITCH_TO_BAKED_DISCARD, false, false, new LLUUID( mID ),
-                    src_callback_list, paused );
-                if (baked_img->getDiscardLevel() < 0 && !paused)
-                {
-                    // mLoadedCallbackTextures will be updated by checkTextureLoading() below
-                    mLastTexCallbackAddedTime.reset();
-                }
-
-                // this could add paused texture callbacks
-                mLoadedCallbacksPaused |= paused;
-                checkTextureLoading();
-            }
-        }
-        else if (layerset && isUsingLocalAppearance())
-        {
-            debugColorizeSubMeshes(i,LLColor4::yellow );
-
-            layerset->createComposite();
-            layerset->setUpdatesEnabled( true );
-            mBakedTextureDatas[i].mIsUsed = false;
-
-            avatar_joint_mesh_list_t::iterator iter = mBakedTextureDatas[i].mJointMeshes.begin();
-            avatar_joint_mesh_list_t::iterator end  = mBakedTextureDatas[i].mJointMeshes.end();
-            for (; iter != end; ++iter)
-            {
-                LLAvatarJointMesh* mesh = (*iter);
-                if (mesh)
-                {
-                    mesh->setLayerSet( layerset );
-                }
-            }
-        }
-        else
-        {
-            debugColorizeSubMeshes(i,LLColor4::blue);
-        }
+        applyBakeLayerTexture(i, is_layer_baked[i], use_lkg_baked_layer[i], src_callback_list, paused);
     }
 
-    // set texture and color of hair manually if we are not using a baked image.
+    // Set texture and color of hair manually if we are not using a baked image.
     // This can happen while loading hair for yourself, or for clients that did not
-    // bake a hair texture. Still needed for yourself after 1.22 is depricated.
+    // bake a hair texture.
     if (!is_layer_baked[BAKED_HAIR])
     {
-        const LLColor4 color = mTexHairColor ? mTexHairColor->getColor() : LLColor4(1,1,1,1);
-        LLViewerTexture* hair_img = getImage( TEX_HAIR, 0 );
-        avatar_joint_mesh_list_t::iterator iter = mBakedTextureDatas[BAKED_HAIR].mJointMeshes.begin();
-        avatar_joint_mesh_list_t::iterator end  = mBakedTextureDatas[BAKED_HAIR].mJointMeshes.end();
-        for (; iter != end; ++iter)
-        {
-            LLAvatarJointMesh* mesh = (*iter);
-            if (mesh)
-            {
-                mesh->setColor( color );
-                mesh->setTexture( hair_img );
-            }
-        }
+        applyFallbackHairTexture();
     }
 
+    syncSelfBakedReadyState(is_layer_baked, other_culled);
 
-    for (LLAvatarAppearanceDictionary::BakedTextures::const_iterator baked_iter =
-             LLAvatarAppearance::getDictionary()->getBakedTextures().begin();
-         baked_iter != LLAvatarAppearance::getDictionary()->getBakedTextures().end();
-         ++baked_iter)
-    {
-        const EBakedTextureIndex baked_index = baked_iter->first;
-        const LLAvatarAppearanceDictionary::BakedEntry *baked_dict = baked_iter->second;
-
-        for (texture_vec_t::const_iterator local_tex_iter = baked_dict->mLocalTextures.begin();
-             local_tex_iter != baked_dict->mLocalTextures.end();
-             ++local_tex_iter)
-        {
-            const ETextureIndex texture_index = *local_tex_iter;
-            const bool is_baked_ready = (is_layer_baked[baked_index] && mBakedTextureDatas[baked_index].mIsLoaded) || other_culled;
-            if (isSelf())
-            {
-                setBakedReady(texture_index, is_baked_ready);
-            }
-        }
-    }
-
-    // removeMissingBakedTextures() will call back into this rountine if something is removed, and can blow up the stack
+    // removeMissingBakedTextures() will call back into this routine if something is removed, and can blow up the stack
     static bool call_remove_missing = true;
     if (call_remove_missing)
     {
-        call_remove_missing = false;
-        removeMissingBakedTextures();   // May call back into this function if anything is removed
-        call_remove_missing = true;
+        ScopedBoolGuard guard(call_remove_missing, false);
+        removeMissingBakedTextures(); // May call back into this function if anything is removed
     }
 
-    //refresh bakes on any attached objects
-    for (attachment_map_t::iterator iter = mAttachmentPoints.begin();
-        iter != mAttachmentPoints.end();
-        ++iter)
-    {
-        LLViewerJointAttachment* attachment = iter->second;
-
-        for (LLViewerJointAttachment::attachedobjs_vec_t::iterator attachment_iter = attachment->mAttachedObjects.begin();
-            attachment_iter != attachment->mAttachedObjects.end();
-            ++attachment_iter)
-        {
-            LLViewerObject* attached_object = attachment_iter->get();
-            if (attached_object && !attached_object->isDead())
-            {
-                attached_object->refreshBakeTexture();
-
-                LLViewerObject::const_child_list_t& child_list = attached_object->getChildren();
-                for (LLViewerObject::child_list_t::const_iterator iter = child_list.begin();
-                    iter != child_list.end(); ++iter)
-                {
-                    LLViewerObject* objectp = *iter;
-                    if (objectp && !objectp->isDead())
-                    {
-                        objectp->refreshBakeTexture();
-                    }
-                }
-            }
-        }
-    }
-
-
-
+    // Refresh bakes on any attached objects
+    refresh_attachment_bake_textures(mAttachmentPoints);
 }
 
 // virtual
@@ -11098,7 +10654,7 @@ LLBBox LLVOAvatar::getHUDBBox() const
                  ++attachment_iter)
             {
                 const LLViewerObject* attached_object = attachment_iter->get();
-                if (attached_object == NULL)
+                if (attached_object == nullptr)
                 {
                     LL_WARNS() << "HUD attached object is NULL!" << LL_ENDL;
                     continue;
@@ -11136,7 +10692,7 @@ void LLVOAvatar::onFirstTEMessageReceived()
     {
         mFirstTEMessageReceived = true;
 
-        LLLoadedCallbackEntry::source_callback_list_t* src_callback_list = NULL ;
+        LLLoadedCallbackEntry::source_callback_list_t* src_callback_list = nullptr ;
         bool paused = false ;
         if(!isSelf())
         {
@@ -11789,12 +11345,12 @@ LLViewerTexture* LLVOAvatar::getBakedTexture(const U8 te)
     if (te < 0 || te >= getNumBakes())
     //</FS:Beq>
     {
-        return NULL;
+        return nullptr;
     }
 
     bool is_layer_baked = isTextureDefined(mBakedTextureDatas[te].mTextureIndex);
 
-    LLViewerTexLayerSet* layerset = NULL;
+    LLViewerTexLayerSet* layerset = nullptr;
     layerset = getTexLayerSet(te);
 
 
@@ -11811,15 +11367,15 @@ LLViewerTexture* LLVOAvatar::getBakedTexture(const U8 te)
         return layerset->getViewerComposite();
     }
 
-    return NULL;
+    return nullptr;
 
 
 }
 
 namespace
 {
-    constexpr U32 kBoneUboRingBytes = 128u * 1024u * 1024u; // 128 MB persistent coherent UBO ring
-    constexpr U32 kBoneUboSafetyMargin = 16u * 1024u * 1024u; // 16 MB safety guard before ring overwrite
+    constexpr U32 kBoneUboRingBytes = 32u * 1024u * 1024u; // 32 MB persistent coherent UBO/SSBO ring (~6,000+ bone palettes)
+    constexpr U32 kBoneUboSafetyMargin = 4u * 1024u * 1024u; // 4 MB safety guard before ring overwrite
     constexpr U32 kBoneUboBlockSize = LL_MAX_JOINTS_PER_MESH_OBJECT * 12u * sizeof(F32); // 5,280 bytes
 
     GLuint sBoneUbo = 0;
@@ -11864,11 +11420,29 @@ namespace
             const GLbitfield flags = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
             glBufferStorage(target, static_cast<GLsizeiptr>(kBoneUboRingBytes), nullptr, flags);
             sBoneUboMapped = static_cast<U8*>(glMapBufferRange(target, 0, static_cast<GLsizeiptr>(kBoneUboRingBytes), flags));
+            if (!sBoneUboMapped)
+            {
+                // Buffer storage becomes immutable after glBufferStorage; recreate a mutable buffer for glBufferData fallback.
+                glBindBuffer(target, 0);
+                glDeleteBuffers(1, &sBoneUbo);
+                sBoneUbo = 0;
+                glGenBuffers(1, &sBoneUbo);
+                if (!sBoneUbo)
+                {
+                    return;
+                }
+                glBindBuffer(target, sBoneUbo);
+            }
         }
         if (!sBoneUboMapped)
         {
-            // Fallback for OpenGL < 4.4 contexts: single-palette dynamic buffer
+            // Fallback for OpenGL < 4.4 contexts or failed persistent map: single-palette dynamic buffer
             glBufferData(target, static_cast<GLsizeiptr>(kBoneUboBlockSize), nullptr, GL_STREAM_DRAW);
+            LLVertexBuffer::setBoneRingBytesAllocated(kBoneUboBlockSize);
+        }
+        else
+        {
+            LLVertexBuffer::setBoneRingBytesAllocated(kBoneUboRingBytes);
         }
         glBindBuffer(target, 0);
         sBoneUboHead = 0u;
@@ -11921,6 +11495,12 @@ namespace
 #endif
         }
     }
+    inline GLsizeiptr computeBoneFallbackUploadBytes(const LLVOAvatar::MatrixPaletteCache& mpc)
+    {
+        const U32 available_joints = static_cast<U32>(mpc.mGLMp.size() / 12u);
+        const U32 upload_joints = llmin(llmin(mpc.mJointCount, available_joints), static_cast<U32>(LL_MAX_JOINTS_PER_MESH_OBJECT));
+        return static_cast<GLsizeiptr>(upload_joints * 12u * sizeof(F32));
+    }
 }
 
 void LLVOAvatar::cleanupBoneUboRing()
@@ -11938,6 +11518,7 @@ void LLVOAvatar::cleanupBoneUboRing()
         glDeleteBuffers(1, &sBoneUbo);
         sBoneUbo = 0;
     }
+    LLVertexBuffer::setBoneRingBytesAllocated(0u);
     sBoneUboInitAttempted = false;
     sBoneSsboBound = false;
     sBoneUboHead = 0u;
@@ -12003,10 +11584,10 @@ void LLVOAvatar::bindMatrixPaletteUBO(const MatrixPaletteCache& mpc)
             // Zero GL API calls: pass vec4 offset directly via gl_BaseInstanceARB!
             LLVertexBuffer::sCurrentBoneBaseInstance = mpc.mUboOffset >> 4;
         }
-        else if (!mpc.mGLMp.empty())
+        else if (const GLsizeiptr upload_bytes = computeBoneFallbackUploadBytes(mpc); upload_bytes > 0)
         {
             glBindBuffer(GL_SHADER_STORAGE_BUFFER, sBoneUbo);
-            glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, static_cast<GLsizeiptr>(mpc.mJointCount * 12u * sizeof(F32)), mpc.mGLMp.data());
+            glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, upload_bytes, mpc.mGLMp.data());
             glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
             LLVertexBuffer::sCurrentBoneBaseInstance = 0u;
         }
@@ -12025,10 +11606,10 @@ void LLVOAvatar::bindMatrixPaletteUBO(const MatrixPaletteCache& mpc)
             sLastBoundBoneUboOffset = mpc.mUboOffset;
         }
     }
-    else if (!mpc.mGLMp.empty())
+    else if (const GLsizeiptr upload_bytes = computeBoneFallbackUploadBytes(mpc); upload_bytes > 0)
     {
         glBindBuffer(GL_UNIFORM_BUFFER, sBoneUbo);
-        glBufferSubData(GL_UNIFORM_BUFFER, 0, static_cast<GLsizeiptr>(mpc.mJointCount * 12u * sizeof(F32)), mpc.mGLMp.data());
+        glBufferSubData(GL_UNIFORM_BUFFER, 0, upload_bytes, mpc.mGLMp.data());
         glBindBuffer(GL_UNIFORM_BUFFER, 0);
         glBindBufferRange(GL_UNIFORM_BUFFER,
             LLGLSLShader::UB_AVATAR_MATRIX_PALETTE,
@@ -12191,65 +11772,57 @@ void LLVOAvatar::onBakedTextureMasksLoaded( bool success, LLViewerFetchedTexture
 
             if (!aux_src->getData())
             {
-                // <FS:Ansariel> FIRE-16122: Don't crash if we didn't receive any data
-                //LL_ERRS() << "No auxiliary source (morph mask) data for image id " << id << LL_ENDL;
                 LL_WARNS() << "No auxiliary source (morph mask) data for image id " << id << LL_ENDL;
-                // </FS:Ansariel>
-                return;
             }
-
-            U32 gl_name;
-            LLImageGL::generateTextures(1, &gl_name );
-            stop_glerror();
-
-            gGL.getTexUnit(0)->bindManual(LLTexUnit::TT_TEXTURE, gl_name);
-            stop_glerror();
-
-            LLImageGL::setManualImage(
-                GL_TEXTURE_2D, 0, GL_ALPHA8,
-                aux_src->getWidth(), aux_src->getHeight(),
-                GL_ALPHA, GL_UNSIGNED_BYTE, aux_src->getData());
-            stop_glerror();
-
-            gGL.getTexUnit(0)->setTextureFilteringOption(LLTexUnit::TFO_BILINEAR);
-
-            /* if( id == head_baked->getID() )
-                 if (self->mBakedTextureDatas[BAKED_HEAD].mTexLayerSet)
-                     //LL_INFOS() << "onBakedTextureMasksLoaded for head " << id << " discard = " << discard_level << LL_ENDL;
-                     self->mBakedTextureDatas[BAKED_HEAD].mTexLayerSet->applyMorphMask(aux_src->getData(), aux_src->getWidth(), aux_src->getHeight(), 1);
-                     maskData->mLastDiscardLevel = discard_level; */
-            bool found_texture_id = false;
-            for (LLAvatarAppearanceDictionary::Textures::const_iterator iter = LLAvatarAppearance::getDictionary()->getTextures().begin();
-                 iter != LLAvatarAppearance::getDictionary()->getTextures().end();
-                 ++iter)
+            else
             {
-
-                const LLAvatarAppearanceDictionary::TextureEntry *texture_dict = iter->second;
-                if (texture_dict->mIsUsedByBakedTexture)
+                bool found_texture_id = false;
+                for (LLAvatarAppearanceDictionary::Textures::const_iterator iter = LLAvatarAppearance::getDictionary()->getTextures().begin();
+                     iter != LLAvatarAppearance::getDictionary()->getTextures().end();
+                     ++iter)
                 {
-                    const ETextureIndex texture_index = iter->first;
-                    const LLViewerTexture *baked_img = self->getImage(texture_index, 0);
-                    if (baked_img && id == baked_img->getID())
+                    const LLAvatarAppearanceDictionary::TextureEntry* texture_dict = iter->second;
+                    if (texture_dict->mIsUsedByBakedTexture)
                     {
-                        const EBakedTextureIndex baked_index = texture_dict->mBakedTextureIndex;
-                        self->applyMorphMask(aux_src->getData(), aux_src->getWidth(), aux_src->getHeight(), 1, baked_index);
-                        maskData->mLastDiscardLevel = discard_level;
-                        if (self->mBakedTextureDatas[baked_index].mMaskTexName)
+                        const ETextureIndex texture_index = iter->first;
+                        const LLViewerTexture* baked_img = self->getImage(texture_index, 0);
+                        if (baked_img && id == baked_img->getID())
                         {
-                            LLImageGL::deleteTextures(1, &(self->mBakedTextureDatas[baked_index].mMaskTexName));
+                            U32 gl_name = 0;
+                            LLImageGL::generateTextures(1, &gl_name);
+                            stop_glerror();
+
+                            gGL.getTexUnit(0)->bindManual(LLTexUnit::TT_TEXTURE, gl_name);
+                            stop_glerror();
+
+                            LLImageGL::setManualImage(
+                                GL_TEXTURE_2D, 0, GL_ALPHA8,
+                                aux_src->getWidth(), aux_src->getHeight(),
+                                GL_ALPHA, GL_UNSIGNED_BYTE, aux_src->getData());
+                            stop_glerror();
+
+                            gGL.getTexUnit(0)->setTextureFilteringOption(LLTexUnit::TFO_BILINEAR);
+
+                            const EBakedTextureIndex baked_index = texture_dict->mBakedTextureIndex;
+                            self->applyMorphMask(aux_src->getData(), aux_src->getWidth(), aux_src->getHeight(), 1, baked_index);
+                            maskData->mLastDiscardLevel = discard_level;
+                            if (self->mBakedTextureDatas[baked_index].mMaskTexName)
+                            {
+                                LLImageGL::deleteTextures(1, &(self->mBakedTextureDatas[baked_index].mMaskTexName));
+                            }
+                            self->mBakedTextureDatas[baked_index].mMaskTexName = gl_name;
+                            found_texture_id = true;
+                            break;
                         }
-                        self->mBakedTextureDatas[baked_index].mMaskTexName = gl_name;
-                        found_texture_id = true;
-                        break;
                     }
                 }
+                if (!found_texture_id)
+                {
+                    LL_INFOS() << "unexpected image id: " << id << LL_ENDL;
+                }
+                self->dirtyMesh();
+                self->markBodyPartsComplexityDirty();
             }
-            if (!found_texture_id)
-            {
-                LL_INFOS() << "unexpected image id: " << id << LL_ENDL;
-            }
-            self->dirtyMesh();
-            self->markBodyPartsComplexityDirty();
         }
         else
         {
@@ -14280,6 +13853,19 @@ bool LLVOAvatar::isTextureVisible(LLAvatarAppearanceDefines::ETextureIndex type,
     return false;
 }
 
+void LLVOAvatar::releaseProfileQuery()
+{
+    if (mGPUTimerQuery != 0)
+    {
+        if (gGLManager.mInited && !gGLManager.mIsDisabled && glDeleteQueries)
+        {
+            glDeleteQueries(1, &mGPUTimerQuery);
+        }
+        mGPUTimerQuery = 0;
+    }
+    mGPUProfilePending = false;
+}
+
 void LLVOAvatar::placeProfileQuery()
 {
     if (mGPUTimerQuery == 0)
@@ -14292,6 +13878,11 @@ void LLVOAvatar::placeProfileQuery()
 
 void LLVOAvatar::readProfileQuery(S32 retries)
 {
+    if (mGPUTimerQuery == 0)
+    {
+        mGPUProfilePending = false;
+        return;
+    }
     if (!mGPUProfilePending)
     {
         glEndQuery(GL_TIME_ELAPSED);
@@ -14429,6 +14020,10 @@ void LLVOAvatar::bakedTextureOriginCounts(S32 &sb_count, // server-bake, has ori
     for (std::set<LLUUID>::const_iterator it = baked_ids.begin(); it != baked_ids.end(); ++it)
     {
         LLViewerFetchedTexture *imagep = gTextureList.findImage(*it, TEX_LIST_STANDARD);
+        if (!imagep)
+        {
+            continue;
+        }
         bool has_url = false, has_host = false;
         if (!imagep->getUrl().empty())
         {
@@ -14457,17 +14052,18 @@ void LLVOAvatar::bodySizeChanged()
 
 bool LLVOAvatar::isUsingServerBakes() const
 {
-#if 1
     // Sanity check - visual param for appearance version should match mUseServerBakes
     LLVisualParam* appearance_version_param = getVisualParam(11000);
     llassert(appearance_version_param);
-    F32 wt = appearance_version_param->getWeight();
-    F32 expect_wt = mUseServerBakes ? 1.0f : 0.0f;
-    if (!is_approx_equal(wt,expect_wt))
+    if (appearance_version_param)
     {
-        LL_WARNS() << "wt " << wt << " differs from expected " << expect_wt << LL_ENDL;
+        F32 wt = appearance_version_param->getWeight();
+        F32 expect_wt = mUseServerBakes ? 1.0f : 0.0f;
+        if (!is_approx_equal(wt, expect_wt))
+        {
+            LL_WARNS() << "wt " << wt << " differs from expected " << expect_wt << LL_ENDL;
+        }
     }
-#endif
 
     return mUseServerBakes;
 }

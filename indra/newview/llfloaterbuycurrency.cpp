@@ -318,7 +318,7 @@ void LLFloaterBuyCurrencyUI::onClickCancel()
     LLStatusBar::sendMoneyBalanceRequest();
 }
 
-LLFetchAvatarPaymentInfo* LLFloaterBuyCurrency::sPropertiesRequest = NULL;
+LLFetchAvatarPaymentInfo* LLFloaterBuyCurrency::sPropertiesRequest = nullptr;
 
 // static
 void LLFloaterBuyCurrency::buyCurrency()
@@ -373,7 +373,7 @@ void LLFloaterBuyCurrency::buyCurrency(const std::string& name, S32 price)
 void LLFloaterBuyCurrency::handleBuyCurrency(bool has_piof, bool has_target, const std::string name, S32 price)
 {
     delete sPropertiesRequest;
-    sPropertiesRequest = NULL;
+    sPropertiesRequest = nullptr;
 
     if (has_piof)
     {
@@ -485,7 +485,7 @@ void LLFloaterBuyCurrency::updateCurrencySymbols()
         fbc->updateCurrencySymbols();
 
         // update all text boxes with currency symbols.
-        LLTextBox* tb = NULL;
+        LLTextBox* tb = nullptr;
         static const std::list<std::string> sctb = { "info_need_more", "info_buying", "target_price", "balance_amount",
             "required_amount", "currency_label", "total_amount", "purchase_warning_repurchase" };
         // Do not include balance_amount and total_amount because they are updated on every display when amounts are replaced.

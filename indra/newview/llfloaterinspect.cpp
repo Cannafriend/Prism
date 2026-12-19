@@ -71,7 +71,7 @@ LLFloaterInspect::LLFloaterInspect(const LLSD& key)
     mOwnerNameCacheConnection(),
     mCreatorNameCacheConnection(),
     // <FS:Ansariel> FIRE-22292: Configurable columns
-    mOptionsButton(NULL),
+    mOptionsButton(nullptr),
     mFSInspectColumnConfigConnection(),
     mLastResizeDelta(0)
     // </FS:Ansariel>
@@ -178,7 +178,7 @@ const LLSelectNode* LLFloaterInspect::getSelectedNode() /*const*/
 {
     if(mObjectList->getAllSelected().size() == 0)
     {
-        return NULL;
+        return nullptr;
     }
     LLScrollListItem* first_selected =mObjectList->getFirstSelected();
 
@@ -195,7 +195,7 @@ const LLSelectNode* LLFloaterInspect::getSelectedNode() /*const*/
         } func(first_selected->getUUID());
         return mObjectSelection->getFirstNode(&func);
     }
-    return NULL;
+    return nullptr;
 }
 
 void LLFloaterInspect::onClickCreatorProfile()

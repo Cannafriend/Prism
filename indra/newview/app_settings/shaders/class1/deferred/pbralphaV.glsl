@@ -37,6 +37,7 @@ uniform mat3 normal_matrix;
 uniform mat4 modelview_projection_matrix;
 #endif
 uniform mat4 texture_matrix0;
+invariant gl_Position;
 
 #if !defined(HAS_SKIN)
 uniform mat4 modelview_matrix;
@@ -123,6 +124,7 @@ void main()
 uniform mat4 modelview_projection_matrix;
 
 uniform mat4 texture_matrix0;
+invariant gl_Position;
 
 uniform mat4 modelview_matrix;
 

@@ -1218,7 +1218,7 @@ void FSLSLBridge::create_script_inner()
 void FSLSLBridgeRezCallback::fire(const LLUUID& inv_item)
 {
     // this is the first attach - librock got copied and worn on hand - but the ID is now real.
-    if ((FSLSLBridge::instance().getBridge() != NULL))
+    if ((FSLSLBridge::instance().getBridge() != nullptr))
     {
         LL_INFOS("FSLSLBridge") << "Ignoring bridgerezcallback, already have bridge" << LL_ENDL;
         return;

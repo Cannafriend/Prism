@@ -47,6 +47,7 @@
 #include "stringize.h"
 #include "workqueue.h"
 
+#include <cstdlib>
 #include <map>
 #include <set>
 
@@ -364,7 +365,7 @@ void LLAvatarNameCache::processName(const LLUUID& agent_id, const LLAvatarName& 
         mSignalMap.erase(agent_id);
 
         delete signal;
-        signal = NULL;
+        signal = nullptr;
     }
 
 
@@ -1045,7 +1046,7 @@ bool max_age_from_cache_control(const std::string& cache_control, S32 *max_age)
             subtoken = *subtoken_it;
 
             // Must be a valid integer
-            // *NOTE: atoi() returns 0 for invalid values, so we have to
+            // *NOTE: std::strtol() returns 0 for invalid values, so we have to
             // check the string first.
             // *TODO: Do servers ever send "0000" for zero?  We don't handle it
             LLStringUtil::trim(subtoken);
@@ -1054,7 +1055,7 @@ bool max_age_from_cache_control(const std::string& cache_control, S32 *max_age)
                 *max_age = 0;
                 return true;
             }
-            S32 val = atoi( subtoken.c_str() );
+            S32 val = static_cast<S32>(std::strtol(subtoken.c_str(), nullptr, 10));
             if (val > 0 && val < S32_MAX)
             {
                 *max_age = val;

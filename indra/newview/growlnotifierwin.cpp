@@ -53,7 +53,7 @@ void __cdecl GrowlLogSink( char const *aMessage, int aLevel )
 GrowlNotifierWin::GrowlNotifierWin() :
     mApplicationName("")
 {
-    mGrowlImpl = NULL;
+    mGrowlImpl = nullptr;
     LL_INFOS("GrowlNotifierWin") << "Windows growl notifier initialized." << LL_ENDL;
 
 #ifdef GROWL_HAS_LOG
@@ -68,7 +68,7 @@ GrowlNotifierWin::~GrowlNotifierWin()
     if (mGrowlImpl)
     {
         delete mGrowlImpl;
-        mGrowlImpl = NULL;
+        mGrowlImpl = nullptr;
     }
 }
 
@@ -76,22 +76,14 @@ void GrowlNotifierWin::registerApplication(const std::string& application, const
 {
     mApplicationName = application;
 
-    char **arr = (char**)malloc(sizeof(*arr) * notificationTypes.size());
-    S32 i = 0;
-    for (std::set<std::string>::const_iterator it = notificationTypes.begin(); it != notificationTypes.end(); ++it, ++i)
+    std::vector<const char*> arr;
+    arr.reserve(notificationTypes.size());
+    for (const auto& type_name : notificationTypes)
     {
-        char *string = (char*)malloc(it->size() + 1);
-        strcpy(string, it->c_str());
-        arr[i] = string;
+        arr.push_back(type_name.c_str());
     }
-    mGrowlImpl = new Growl (GROWL_TCP, NULL, application.c_str(), (const char **const)arr, static_cast<int>(notificationTypes.size()),
+    mGrowlImpl = new Growl(GROWL_TCP, nullptr, application.c_str(), arr.data(), static_cast<int>(arr.size()),
         std::string(gDirUtilp->getDefaultSkinDir() + gDirUtilp->getDirDelimiter() + "textures" + gDirUtilp->getDirDelimiter() + "firestorm_icon.png").c_str());
-
-    for (i = 0; i < (S32)notificationTypes.size(); ++i)
-    {
-        free(arr[i]);
-    }
-    free(arr);
 }
 
 void GrowlNotifierWin::showNotification(const std::string& notification_title, const std::string& notification_message,

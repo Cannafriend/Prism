@@ -10,10 +10,12 @@
 #include <wrl.h>
 #include <WebView2.h>
 
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -30,6 +32,7 @@
 #define IDR_INSTALLER_HTML 102
 #define WM_INSTALL_PROGRESS (WM_APP + 1)
 #define WM_INSTALL_DONE     (WM_APP + 2)
+#define WM_WEBVIEW_FAILED   (WM_APP + 3)
 
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
@@ -42,21 +45,20 @@ namespace
     ComPtr<ICoreWebView2Controller> g_controller;
     ComPtr<ICoreWebView2> g_webview;
 
+    std::mutex g_installMutex;
+    std::thread g_installThread;
+    HANDLE g_activeJob = nullptr;
+    std::wstring g_activePayloadPath;
+    std::atomic<bool> g_installing{ false };
+    std::atomic<bool> g_cancelRequested{ false };
+    bool g_fallbackToInno = false;
+
     std::wstring utf8ToWide(const std::string& s)
     {
         if (s.empty()) return {};
         int len = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0);
         std::wstring out(len, L'\0');
         MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), out.data(), len);
-        return out;
-    }
-
-    std::string wideToUtf8(const std::wstring& w)
-    {
-        if (w.empty()) return {};
-        int len = WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), nullptr, 0, nullptr, nullptr);
-        std::string out(len, '\0');
-        WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), out.data(), len, nullptr, nullptr);
         return out;
     }
 
@@ -130,6 +132,90 @@ namespace
         return L"Available";
     }
 
+    // Authenticode-aware footer lookup:
+    // If Setup.exe is Authenticode-signed, the PKCS#7 certificate table is appended at
+    // OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_SECURITY].VirtualAddress (raw file offset),
+    // preceded by 0..7 zero alignment bytes. Scanning backwards from that boundary (or EOF if unsigned)
+    // locates the PRISM001 footer reliably whether unsigned, single-signed, or dual-signed.
+    bool locateEmbeddedPayload(std::ifstream& ifs, uint64_t totalSize, uint64_t& outOffset, uint64_t& outSize)
+    {
+        if (totalSize < 64) return false;
+
+        uint64_t searchEnd = totalSize;
+        uint64_t minPayloadOffset = 0;
+
+        IMAGE_DOS_HEADER dos = {};
+        ifs.seekg(0, std::ios::beg);
+        ifs.read(reinterpret_cast<char*>(&dos), sizeof(dos));
+        if (ifs && dos.e_magic == IMAGE_DOS_SIGNATURE && dos.e_lfanew > 0 &&
+            (uint64_t)dos.e_lfanew + sizeof(IMAGE_NT_HEADERS64) <= totalSize)
+        {
+            IMAGE_NT_HEADERS64 nt = {};
+            ifs.seekg(dos.e_lfanew, std::ios::beg);
+            ifs.read(reinterpret_cast<char*>(&nt), sizeof(nt));
+            if (ifs && nt.Signature == IMAGE_NT_SIGNATURE)
+            {
+                if (nt.OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC &&
+                    nt.OptionalHeader.NumberOfRvaAndSizes > IMAGE_DIRECTORY_ENTRY_SECURITY)
+                {
+                    const IMAGE_DATA_DIRECTORY& sec = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_SECURITY];
+                    if (sec.VirtualAddress != 0 && sec.Size != 0 && (uint64_t)sec.VirtualAddress <= totalSize)
+                    {
+                        searchEnd = sec.VirtualAddress;
+                    }
+                }
+
+                const uint64_t secTableOff = (uint64_t)dos.e_lfanew + sizeof(DWORD) +
+                    sizeof(IMAGE_FILE_HEADER) + nt.FileHeader.SizeOfOptionalHeader;
+                const uint16_t numSections = nt.FileHeader.NumberOfSections;
+                if (numSections > 0 && secTableOff + (uint64_t)numSections * sizeof(IMAGE_SECTION_HEADER) <= totalSize)
+                {
+                    ifs.seekg((std::streamoff)secTableOff, std::ios::beg);
+                    for (uint16_t i = 0; i < numSections; ++i)
+                    {
+                        IMAGE_SECTION_HEADER sh = {};
+                        ifs.read(reinterpret_cast<char*>(&sh), sizeof(sh));
+                        if (!ifs) break;
+                        const uint64_t secEnd = (uint64_t)sh.PointerToRawData + (uint64_t)sh.SizeOfRawData;
+                        if (secEnd > minPayloadOffset) minPayloadOffset = secEnd;
+                    }
+                }
+            }
+        }
+
+        if (searchEnd < 16) return false;
+
+        const uint64_t windowSize = (searchEnd >= 32) ? 32 : searchEnd;
+        const uint64_t windowStart = searchEnd - windowSize;
+        std::vector<char> tail((size_t)windowSize);
+        ifs.seekg((std::streamoff)windowStart, std::ios::beg);
+        ifs.read(tail.data(), (std::streamsize)windowSize);
+        if (!ifs) return false;
+
+        for (int64_t pos = (int64_t)windowSize - 8; pos >= 8; --pos)
+        {
+            if (std::memcmp(tail.data() + pos, kFooterMagic, 8) == 0)
+            {
+                uint64_t payloadOffset = 0;
+                std::memcpy(&payloadOffset, tail.data() + pos - 8, 8);
+                const uint64_t footerStart = windowStart + (uint64_t)pos - 8;
+                if (payloadOffset >= minPayloadOffset && payloadOffset + 2 <= footerStart)
+                {
+                    char mz[2] = {};
+                    ifs.seekg((std::streamoff)payloadOffset, std::ios::beg);
+                    ifs.read(mz, 2);
+                    if (ifs && mz[0] == 'M' && mz[1] == 'Z')
+                    {
+                        outOffset = payloadOffset;
+                        outSize = footerStart - payloadOffset;
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     bool extractEmbeddedPayload(std::wstring& outPath)
     {
         wchar_t selfPath[MAX_PATH] = {};
@@ -138,19 +224,15 @@ namespace
         std::ifstream ifs(selfPath, std::ios::binary | std::ios::ate);
         if (!ifs) return false;
         const int64_t totalSize = ifs.tellg();
-        if (totalSize < 16) return false;
+        if (totalSize < 64) return false;
 
-        ifs.seekg(totalSize - 16, std::ios::beg);
         uint64_t payloadOffset = 0;
-        char magic[8] = {};
-        ifs.read(reinterpret_cast<char*>(&payloadOffset), 8);
-        ifs.read(magic, 8);
-        if (std::memcmp(magic, kFooterMagic, 8) != 0 || payloadOffset >= (uint64_t)(totalSize - 16))
+        uint64_t payloadSize = 0;
+        if (!locateEmbeddedPayload(ifs, (uint64_t)totalSize, payloadOffset, payloadSize))
         {
             return false;
         }
 
-        const uint64_t payloadSize = (uint64_t)(totalSize - 16) - payloadOffset;
         wchar_t tempDir[MAX_PATH] = {};
         GetTempPathW(MAX_PATH, tempDir);
         outPath = std::wstring(tempDir) + L"PrismSetupPayload_" + std::to_wstring(GetCurrentProcessId()) + L".exe";
@@ -163,37 +245,99 @@ namespace
         uint64_t remaining = payloadSize;
         while (remaining > 0)
         {
+            if (g_cancelRequested.load())
+            {
+                ofs.close();
+                DeleteFileW(outPath.c_str());
+                return false;
+            }
             const size_t chunk = (size_t)(remaining < buf.size() ? remaining : buf.size());
             ifs.read(buf.data(), (std::streamsize)chunk);
             ofs.write(buf.data(), (std::streamsize)chunk);
             remaining -= chunk;
         }
-        return ofs.good();
+        ofs.close();
+        if (!ofs.good())
+        {
+            DeleteFileW(outPath.c_str());
+            return false;
+        }
+        return true;
     }
 
-    int runSilentPassthrough(const std::wstring& cmdArgs)
+    HANDLE createKillOnCloseJob()
+    {
+        HANDLE job = CreateJobObjectW(nullptr, nullptr);
+        if (job)
+        {
+            JOBOBJECT_EXTENDED_LIMIT_INFORMATION jeli = {};
+            jeli.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            SetInformationJobObject(job, JobObjectExtendedLimitInformation, &jeli, sizeof(jeli));
+        }
+        return job;
+    }
+
+    int runEmbeddedInno(const std::wstring& cmdArgs)
     {
         std::wstring payloadPath;
         if (!extractEmbeddedPayload(payloadPath)) return 2;
 
-        std::wstring cmd = L"\"" + payloadPath + L"\" " + cmdArgs;
+        std::wstring cmd = L"\"" + payloadPath + L"\"";
+        if (!cmdArgs.empty())
+        {
+            cmd += L" " + cmdArgs;
+        }
         std::vector<wchar_t> cmdBuf(cmd.begin(), cmd.end());
         cmdBuf.push_back(L'\0');
 
+        HANDLE job = createKillOnCloseJob();
         STARTUPINFOW si = { sizeof(si) };
         PROCESS_INFORMATION pi = {};
-        if (!CreateProcessW(nullptr, cmdBuf.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi))
+        if (!CreateProcessW(nullptr, cmdBuf.data(), nullptr, nullptr, FALSE,
+            job ? CREATE_SUSPENDED : 0, nullptr, nullptr, &si, &pi))
         {
+            if (job) CloseHandle(job);
             DeleteFileW(payloadPath.c_str());
             return 3;
+        }
+        if (job)
+        {
+            AssignProcessToJobObject(job, pi.hProcess);
+            ResumeThread(pi.hThread);
         }
         WaitForSingleObject(pi.hProcess, INFINITE);
         DWORD exitCode = 0;
         GetExitCodeProcess(pi.hProcess, &exitCode);
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
+        if (job) CloseHandle(job);
         DeleteFileW(payloadPath.c_str());
         return (int)exitCode;
+    }
+
+    void cancelAndCleanupInstall()
+    {
+        g_cancelRequested.store(true);
+        {
+            std::lock_guard<std::mutex> lock(g_installMutex);
+            if (g_activeJob)
+            {
+                TerminateJobObject(g_activeJob, 1);
+            }
+        }
+        if (g_installThread.joinable())
+        {
+            g_installThread.join();
+        }
+        std::wstring leftoverPath;
+        {
+            std::lock_guard<std::mutex> lock(g_installMutex);
+            leftoverPath.swap(g_activePayloadPath);
+        }
+        if (!leftoverPath.empty())
+        {
+            DeleteFileW(leftoverPath.c_str());
+        }
     }
 
     std::wstring loadHtmlResource()
@@ -267,20 +411,39 @@ namespace
         }
         else if (cmd == L"install")
         {
+            if (g_installing.exchange(true)) return;
+            if (g_installThread.joinable()) g_installThread.join();
+            g_cancelRequested.store(false);
+
             std::wstring dir = extractJsonString(msg, L"dir");
             std::wstring lang = extractJsonString(msg, L"lang");
             std::wstring tasks = extractJsonString(msg, L"tasks");
 
-            std::thread([dir, lang, tasks]() {
-                PostMessageW(g_hwnd, WM_INSTALL_PROGRESS, 12, (LPARAM)new std::wstring(L"Extracting installer package..."));
+            g_installThread = std::thread([dir, lang, tasks]() {
+                auto postProgress = [](int pct, const wchar_t* text) {
+                    if (!g_cancelRequested.load() && IsWindow(g_hwnd))
+                    {
+                        PostMessageW(g_hwnd, WM_INSTALL_PROGRESS, pct, (LPARAM)new std::wstring(text));
+                    }
+                };
+
+                postProgress(12, L"Extracting installer package...");
                 std::wstring payloadPath;
                 if (!extractEmbeddedPayload(payloadPath))
                 {
-                    PostMessageW(g_hwnd, WM_INSTALL_DONE, 2, 0);
+                    g_installing.store(false);
+                    if (!g_cancelRequested.load() && IsWindow(g_hwnd))
+                    {
+                        PostMessageW(g_hwnd, WM_INSTALL_DONE, 2, 0);
+                    }
                     return;
                 }
+                {
+                    std::lock_guard<std::mutex> lock(g_installMutex);
+                    g_activePayloadPath = payloadPath;
+                }
 
-                PostMessageW(g_hwnd, WM_INSTALL_PROGRESS, 28, (LPARAM)new std::wstring(L"Installing Prism files..."));
+                postProgress(28, L"Installing Prism files...");
                 std::wstring args = L"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /DIR=\"" + dir + L"\"";
                 if (!lang.empty()) args += L" /LANG=" + lang;
                 args += L" /TASKS=\"" + tasks + L"\"";
@@ -289,34 +452,84 @@ namespace
                 std::vector<wchar_t> cmdBuf(fullCmd.begin(), fullCmd.end());
                 cmdBuf.push_back(L'\0');
 
+                HANDLE job = createKillOnCloseJob();
                 STARTUPINFOW si = { sizeof(si) };
                 PROCESS_INFORMATION pi = {};
-                if (!CreateProcessW(nullptr, cmdBuf.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi))
+                if (!CreateProcessW(nullptr, cmdBuf.data(), nullptr, nullptr, FALSE,
+                    job ? CREATE_SUSPENDED : 0, nullptr, nullptr, &si, &pi))
                 {
+                    if (job) CloseHandle(job);
                     DeleteFileW(payloadPath.c_str());
-                    PostMessageW(g_hwnd, WM_INSTALL_DONE, 3, 0);
+                    {
+                        std::lock_guard<std::mutex> lock(g_installMutex);
+                        g_activePayloadPath.clear();
+                    }
+                    g_installing.store(false);
+                    if (!g_cancelRequested.load() && IsWindow(g_hwnd))
+                    {
+                        PostMessageW(g_hwnd, WM_INSTALL_DONE, 3, 0);
+                    }
                     return;
+                }
+
+                if (job)
+                {
+                    AssignProcessToJobObject(job, pi.hProcess);
+                    {
+                        std::lock_guard<std::mutex> lock(g_installMutex);
+                        g_activeJob = job;
+                    }
+                    ResumeThread(pi.hThread);
                 }
 
                 int pct = 32;
                 while (WaitForSingleObject(pi.hProcess, 400) == WAIT_TIMEOUT)
                 {
+                    if (g_cancelRequested.load())
+                    {
+                        if (job) TerminateJobObject(job, 1);
+                        else TerminateProcess(pi.hProcess, 1);
+                        WaitForSingleObject(pi.hProcess, 5000);
+                        break;
+                    }
                     if (pct < 92) pct += 4;
                     const wchar_t* lbl = (pct < 60) ? L"Extracting Prism viewer binaries..." :
                                          (pct < 82) ? L"Installing shaders & skins..." :
                                                       L"Finalizing shortcuts & handlers...";
-                    PostMessageW(g_hwnd, WM_INSTALL_PROGRESS, pct, (LPARAM)new std::wstring(lbl));
+                    postProgress(pct, lbl);
                 }
 
                 DWORD exitCode = 0;
                 GetExitCodeProcess(pi.hProcess, &exitCode);
                 CloseHandle(pi.hThread);
                 CloseHandle(pi.hProcess);
-                DeleteFileW(payloadPath.c_str());
+                {
+                    std::lock_guard<std::mutex> lock(g_installMutex);
+                    g_activeJob = nullptr;
+                }
+                if (job) CloseHandle(job);
 
-                PostMessageW(g_hwnd, WM_INSTALL_PROGRESS, 100, (LPARAM)new std::wstring(L"Complete!"));
-                PostMessageW(g_hwnd, WM_INSTALL_DONE, (WPARAM)exitCode, 0);
-            }).detach();
+                // Retry DeleteFile briefly in case child process handle release lags a few ms
+                for (int attempt = 0; attempt < 10; ++attempt)
+                {
+                    if (DeleteFileW(payloadPath.c_str()) || GetLastError() == ERROR_FILE_NOT_FOUND)
+                    {
+                        break;
+                    }
+                    Sleep(100);
+                }
+                {
+                    std::lock_guard<std::mutex> lock(g_installMutex);
+                    g_activePayloadPath.clear();
+                }
+
+                g_installing.store(false);
+                if (!g_cancelRequested.load() && IsWindow(g_hwnd))
+                {
+                    postProgress(100, L"Complete!");
+                    PostMessageW(g_hwnd, WM_INSTALL_DONE, (WPARAM)exitCode, 0);
+                }
+            });
         }
         else if (cmd == L"launch")
         {
@@ -354,7 +567,12 @@ namespace
         case WM_INSTALL_DONE:
             runScript(L"window.onInstallComplete(" + std::to_wstring((int)wParam) + L");");
             return 0;
+        case WM_WEBVIEW_FAILED:
+            g_fallbackToInno = true;
+            DestroyWindow(hwnd);
+            return 0;
         case WM_DESTROY:
+            cancelAndCleanupInstall();
             PostQuitMessage(0);
             return 0;
         }
@@ -370,7 +588,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR lpCmdLine, int)
         cmdLine.find(L"/SILENT") != std::wstring::npos ||
         cmdLine.find(L"/silent") != std::wstring::npos)
     {
-        return runSilentPassthrough(cmdLine);
+        return runEmbeddedInno(cmdLine);
     }
 
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -405,18 +623,26 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR lpCmdLine, int)
     GetTempPathW(MAX_PATH, tempDir);
     std::wstring udf = std::wstring(tempDir) + L"PrismSetupWebView2";
 
-    CreateCoreWebView2EnvironmentWithOptions(
+    HRESULT envHr = CreateCoreWebView2EnvironmentWithOptions(
         nullptr, udf.c_str(), nullptr,
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
             [](HRESULT hr, ICoreWebView2Environment* env) -> HRESULT
             {
-                if (FAILED(hr) || !env) return hr;
-                env->CreateCoreWebView2Controller(
+                if (FAILED(hr) || !env)
+                {
+                    if (IsWindow(g_hwnd)) PostMessageW(g_hwnd, WM_WEBVIEW_FAILED, 0, 0);
+                    return hr;
+                }
+                HRESULT ctrlHr = env->CreateCoreWebView2Controller(
                     g_hwnd,
                     Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
                         [](HRESULT hr2, ICoreWebView2Controller* ctrl) -> HRESULT
                         {
-                            if (FAILED(hr2) || !ctrl) return hr2;
+                            if (FAILED(hr2) || !ctrl)
+                            {
+                                if (IsWindow(g_hwnd)) PostMessageW(g_hwnd, WM_WEBVIEW_FAILED, 0, 0);
+                                return hr2;
+                            }
                             g_controller = ctrl;
                             g_controller->get_CoreWebView2(&g_webview);
 
@@ -450,8 +676,19 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR lpCmdLine, int)
                             g_webview->NavigateToString(loadHtmlResource().c_str());
                             return S_OK;
                         }).Get());
-                return S_OK;
+                if (FAILED(ctrlHr) && IsWindow(g_hwnd))
+                {
+                    PostMessageW(g_hwnd, WM_WEBVIEW_FAILED, 0, 0);
+                }
+                return ctrlHr;
             }).Get());
+
+    if (FAILED(envHr))
+    {
+        // WebView2 runtime not installed or unavailable: fall back cleanly to Inno Setup wizard
+        g_fallbackToInno = true;
+        DestroyWindow(g_hwnd);
+    }
 
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0))
@@ -460,6 +697,14 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR lpCmdLine, int)
         DispatchMessageW(&m);
     }
 
+    cancelAndCleanupInstall();
+    g_webview.Reset();
+    g_controller.Reset();
     CoUninitialize();
+
+    if (g_fallbackToInno)
+    {
+        return runEmbeddedInno(cmdLine);
+    }
     return 0;
 }

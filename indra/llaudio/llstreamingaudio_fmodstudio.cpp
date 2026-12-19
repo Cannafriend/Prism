@@ -51,7 +51,7 @@ public:
 
     const std::string& getURL()     { return mInternetStreamURL; }
 
-    FMOD_RESULT getOpenState(FMOD_OPENSTATE& openstate, unsigned int* percentbuffered = NULL, bool* starving = NULL, bool* diskbusy = NULL);
+    FMOD_RESULT getOpenState(FMOD_OPENSTATE& openstate, unsigned int* percentbuffered = nullptr, bool* starving = nullptr, bool* diskbusy = nullptr);
 protected:
     FMOD::System* mSystem;
     FMOD::ChannelGroup* mChannelGroup;
@@ -69,9 +69,9 @@ protected:
 //---------------------------------------------------------------------------
 LLStreamingAudio_FMODSTUDIO::LLStreamingAudio_FMODSTUDIO(FMOD::System *system) :
 mSystem(system),
-mCurrentInternetStreamp(NULL),
-mStreamGroup(NULL),
-mFMODInternetStreamChannelp(NULL),
+mCurrentInternetStreamp(nullptr),
+mStreamGroup(nullptr),
+mFMODInternetStreamChannelp(nullptr),
 mGain(1.0f),
 mWasAlreadyPlaying(false)
 {
@@ -132,13 +132,13 @@ void LLStreamingAudio_FMODSTUDIO::update()
 {
     if (!releaseDeadStreams())
     {
-        llassert_always(mCurrentInternetStreamp == NULL);
+        llassert_always(mCurrentInternetStreamp == nullptr);
         return;
     }
 
     if (!mPendingURL.empty())
     {
-        llassert_always(mCurrentInternetStreamp == NULL);
+        llassert_always(mCurrentInternetStreamp == nullptr);
         LL_INFOS() << "Starting internet stream: " << mPendingURL << LL_ENDL;
         mCurrentInternetStreamp = new LLAudioStreamManagerFMODSTUDIO(mSystem, mStreamGroup, mPendingURL);
         mURL = mPendingURL;
@@ -351,7 +351,7 @@ void LLStreamingAudio_FMODSTUDIO::stop()
     {
         Check_FMOD_Error(mFMODInternetStreamChannelp->setPaused(true), "FMOD::Channel::setPaused");
         Check_FMOD_Error(mFMODInternetStreamChannelp->setPriority(0), "FMOD::Channel::setPriority");
-        mFMODInternetStreamChannelp = NULL;
+        mFMODInternetStreamChannelp = nullptr;
 
         // <FS:Ansariel> Stream meta data display
         mMetadata.clear();
@@ -371,7 +371,7 @@ void LLStreamingAudio_FMODSTUDIO::stop()
             LL_WARNS() << "Pushing stream to dead list: " << mCurrentInternetStreamp->getURL() << LL_ENDL;
             mDeadStreams.push_back(mCurrentInternetStreamp);
         }
-        mCurrentInternetStreamp = NULL;
+        mCurrentInternetStreamp = nullptr;
     }
 }
 
@@ -445,8 +445,8 @@ void LLStreamingAudio_FMODSTUDIO::setGain(F32 vol)
 LLAudioStreamManagerFMODSTUDIO::LLAudioStreamManagerFMODSTUDIO(FMOD::System *system, FMOD::ChannelGroup *group, const std::string& url) :
 mSystem(system),
 mChannelGroup(group),
-mStreamChannel(NULL),
-mInternetStream(NULL),
+mStreamChannel(nullptr),
+mInternetStream(nullptr),
 mReady(false)
 {
     mInternetStreamURL = url;
@@ -472,7 +472,7 @@ FMOD::Channel *LLAudioStreamManagerFMODSTUDIO::startStream()
     if (!mInternetStream || Check_FMOD_Error(getOpenState(open_state), "FMOD::Sound::getOpenState") || open_state != FMOD_OPENSTATE_READY)
     {
         LL_WARNS() << "No internet stream to start playing!" << LL_ENDL;
-        return NULL;
+        return nullptr;
     }
 
     if (mStreamChannel)
@@ -502,8 +502,8 @@ bool LLAudioStreamManagerFMODSTUDIO::stopStream()
 
         if (close && !Check_FMOD_Error(mInternetStream->release(), "FMOD::Sound::release"))
         {
-            mStreamChannel = NULL;
-            mInternetStream = NULL;
+            mStreamChannel = nullptr;
+            mInternetStream = nullptr;
             return true;
         }
         else

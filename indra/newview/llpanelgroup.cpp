@@ -93,7 +93,7 @@ LLPanelGroup::LLPanelGroup()
 :   LLPanel(),
     LLGroupMgrObserver( LLUUID() ),
     mSkipRefresh(false),
-    mButtonJoin(NULL),
+    mButtonJoin(nullptr),
     mIsUsingTabContainer(false) // <FS:Ansariel> TabContainer switch
 {
     // Set up the factory callbacks.
@@ -239,7 +239,7 @@ bool LLPanelGroup::postBuild()
     gAgent.addListener(this, "new group");
     // <FS:PP>
 
-    childSetCommitCallback("back",boost::bind(&LLPanelGroup::onBackBtnClick,this),NULL);
+    childSetCommitCallback("back",boost::bind(&LLPanelGroup::onBackBtnClick,this),nullptr);
 
     LLPanelGroupTab* panel_general = findChild<LLPanelGroupTab>("group_general_tab_panel");
     LLPanelGroupTab* panel_roles = findChild<LLPanelGroupTab>("group_roles_tab_panel");

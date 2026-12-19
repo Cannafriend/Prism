@@ -66,7 +66,7 @@ std::string getStartupStateFromLog(std::string& sllog);
 // </FS:CR>
 
 int LLCrashLogger::ssl_mutex_count = 0;
-LLCoreInt::HttpMutex ** LLCrashLogger::ssl_mutex_list = NULL;
+LLCoreInt::HttpMutex ** LLCrashLogger::ssl_mutex_list = nullptr;
 
 #define CRASH_UPLOAD_RETRIES 3 /* seconds */
 #define CRASH_UPLOAD_TIMEOUT 180 /* seconds */
@@ -99,7 +99,7 @@ void LLCrashLoggerHandler::onFailure(LLCore::HttpResponse * response, LLCore::Ht
 
 LLCrashLogger::LLCrashLogger() :
 // [SL:KB] - Patch: Viewer-CrashLookup | Checked: 2011-03-24 (Catznip-2.6.0a) | Added: Catznip-2.6.0a
-    mCrashLookup(NULL),
+    mCrashLookup(nullptr),
 // [/SL:KB]
     mCrashBehavior(CRASH_BEHAVIOR_ASK),
     mCrashInPreviousExec(false),
@@ -254,12 +254,12 @@ void LLCrashLogger::gatherFiles()
         if(mDebugLog.has("CAFilename"))
         {
             LLCore::HttpRequest::setStaticPolicyOption(LLCore::HttpRequest::PO_CA_FILE,
-                LLCore::HttpRequest::GLOBAL_POLICY_ID, mDebugLog["CAFilename"].asString(), NULL);
+                LLCore::HttpRequest::GLOBAL_POLICY_ID, mDebugLog["CAFilename"].asString(), nullptr);
         }
         else
         {
             LLCore::HttpRequest::setStaticPolicyOption(LLCore::HttpRequest::PO_CA_FILE,
-                LLCore::HttpRequest::GLOBAL_POLICY_ID, gDirUtilp->getCAFile(), NULL);
+                LLCore::HttpRequest::GLOBAL_POLICY_ID, gDirUtilp->getCAFile(), nullptr);
         }
 
         LL_INFOS("CRASHREPORT") << "Using log file from debug log " << mFileMap["SecondLifeLog"] << LL_ENDL;
@@ -786,7 +786,7 @@ void LLCrashLogger::init_curl()
 
 void LLCrashLogger::term_curl()
 {
-    CRYPTO_set_locking_callback(NULL);
+    CRYPTO_set_locking_callback(nullptr);
     for (int i(0); i < ssl_mutex_count; ++i)
     {
         delete ssl_mutex_list[i];

@@ -71,8 +71,7 @@ void LLURL::init(const char * url)
 
     char url_copy[MAX_STRING];      /* Flawfinder: ignore */
 
-    strncpy (url_copy,url, MAX_STRING -1);      /* Flawfinder: ignore */
-    url_copy[MAX_STRING -1] = '\0';
+    LLStringUtil::copy(url_copy, url, sizeof(url_copy));
 
     char *parse;
     char *leftover_url = url_copy;
@@ -81,8 +80,7 @@ void LLURL::init(const char * url)
     // copy and lop off tag
     if ((parse = strchr(url_copy,'#')))
     {
-        strncpy(mTag,parse+1, LL_MAX_PATH -1);      /* Flawfinder: ignore */
-        mTag[LL_MAX_PATH -1] = '\0';
+        LLStringUtil::copy(mTag, parse + 1, sizeof(mTag));
         *parse = '\0';
     }
 
@@ -90,8 +88,7 @@ void LLURL::init(const char * url)
     if ((parse = strchr(url_copy,':')))
     {
         *parse = '\0';
-        strncpy(mURI,leftover_url, LL_MAX_PATH -1);     /* Flawfinder: ignore */
-        mURI[LL_MAX_PATH -1] = '\0';
+        LLStringUtil::copy(mURI, leftover_url, sizeof(mURI));
         leftover_url = parse + 1;
     }
 
@@ -101,15 +98,16 @@ void LLURL::init(const char * url)
         leftover_url += 2; // skip the "//"
 
         span = strcspn(leftover_url, "/");
-        strncat(mAuthority,leftover_url,span);      /* Flawfinder: ignore */
+        const size_t auth_len = llmin(span, sizeof(mAuthority) - 1);
+        memcpy(mAuthority, leftover_url, auth_len);
+        mAuthority[auth_len] = '\0';
         leftover_url += span;
     }
 
     if ((parse = strrchr(leftover_url,'.')))
     {
         // copy and lop off extension
-        strncpy(mExtension,parse+1, LL_MAX_PATH -1);        /* Flawfinder: ignore */
-        mExtension[LL_MAX_PATH -1] = '\0';
+        LLStringUtil::copy(mExtension, parse + 1, sizeof(mExtension));
         *parse = '\0';
     }
 
@@ -123,13 +121,11 @@ void LLURL::init(const char * url)
     }
 
     // copy and lop off filename
-    strncpy(mFilename,parse, LL_MAX_PATH -1);/* Flawfinder: ignore */
-    mFilename[LL_MAX_PATH -1] = '\0';
+    LLStringUtil::copy(mFilename, parse, sizeof(mFilename));
     *parse = '\0';
 
     // what's left should be the path
-    strncpy(mPath,leftover_url, LL_MAX_PATH -1);        /* Flawfinder: ignore */
-    mPath[LL_MAX_PATH -1] = '\0';
+    LLStringUtil::copy(mPath, leftover_url, sizeof(mPath));
 
 //  LL_INFOS() << url << "  decomposed into: " << LL_ENDL;
 //  LL_INFOS() << "  URI : <" << mURI << ">" << LL_ENDL;
@@ -178,117 +174,108 @@ bool LLURL::operator!=(const LLURL& rhs) const
 
 const char * LLURL::getFQURL() const
 {
-    char        fqurl[LL_MAX_PATH];     /* Flawfinder: ignore */
-
-    fqurl[0] = '\0';
+    std::string fqurl;
+    fqurl.reserve(LL_MAX_PATH);
 
     if (mURI[0])
     {
-        strncat(fqurl,mURI, LL_MAX_PATH - strlen(fqurl) -1);        /* Flawfinder: ignore */
-        strcat(fqurl,":");      /* Flawfinder: ignore */
+        fqurl.append(mURI);
+        fqurl.push_back(':');
         if (mAuthority[0])
         {
-            strcat(fqurl,"//");     /* Flawfinder: ignore */
+            fqurl.append("//");
         }
     }
 
     if (mAuthority[0])
     {
-        strncat(fqurl,mAuthority, LL_MAX_PATH - strlen(fqurl) -1);      /* Flawfinder: ignore */
+        fqurl.append(mAuthority);
     }
 
-    strncat(fqurl,mPath, LL_MAX_PATH - strlen(fqurl) -1);       /* Flawfinder: ignore */
-
-    strncat(fqurl,mFilename, LL_MAX_PATH - strlen(fqurl) -1);       /* Flawfinder: ignore */
+    fqurl.append(mPath);
+    fqurl.append(mFilename);
 
     if (mExtension[0])
     {
-        strcat(fqurl,".");      /* Flawfinder: ignore */
-        strncat(fqurl,mExtension, LL_MAX_PATH - strlen(fqurl) -1);      /* Flawfinder: ignore */
+        fqurl.push_back('.');
+        fqurl.append(mExtension);
     }
 
     if (mTag[0])
     {
-        strcat(fqurl,"#");      /* Flawfinder: ignore */
-        strncat(fqurl,mTag, LL_MAX_PATH - strlen(fqurl) -1);        /* Flawfinder: ignore */
+        fqurl.push_back('#');
+        fqurl.append(mTag);
     }
 
-    strncpy(LLURL::sReturnString,fqurl, LL_MAX_PATH -1);        /* Flawfinder: ignore */
-    LLURL::sReturnString[LL_MAX_PATH -1] = '\0';
+    snprintf(LLURL::sReturnString, sizeof(LLURL::sReturnString), "%s", fqurl.c_str());
 
-    return(LLURL::sReturnString);
+    return LLURL::sReturnString;
 }
 
 
 const char* LLURL::updateRelativePath(const LLURL &url)
 {
-    char new_path[LL_MAX_PATH];     /* Flawfinder: ignore */
-    char tmp_path[LL_MAX_PATH];     /* Flawfinder: ignore */
-
-    char *parse;
-
     if (mPath[0] != '/')
     {
-        //start with existing path
-        strncpy (new_path,url.mPath, LL_MAX_PATH -1);       /* Flawfinder: ignore */
-        new_path[LL_MAX_PATH -1] = '\0';
-        strncpy (tmp_path,mPath, LL_MAX_PATH -1);       /* Flawfinder: ignore */
-        tmp_path[LL_MAX_PATH -1] = '\0';
+        // start with existing path
+        std::string new_path(url.mPath);
+        const std::string rel_path(mPath);
 
-        parse = strtok(tmp_path,"/");
-        while (parse)
+        size_t pos = 0;
+        while (pos < rel_path.size())
         {
-            if (!strcmp(parse,"."))
+            size_t slash = rel_path.find('/', pos);
+            std::string seg = (slash == std::string::npos)
+                ? rel_path.substr(pos)
+                : rel_path.substr(pos, slash - pos);
+            pos = (slash == std::string::npos) ? rel_path.size() : slash + 1;
+
+            if (seg.empty() || seg == ".")
             {
-                // skip this, it's meaningless
+                // skip empty or current-directory segments
+                continue;
             }
-            else if (!strcmp(parse,".."))
+            else if (seg == "..")
             {
-                if ((parse = strrchr(new_path, '/')))
+                size_t last_slash = new_path.rfind('/');
+                if (last_slash != std::string::npos)
                 {
-                    *parse = '\0';
-                    if ((parse = strrchr(new_path, '/')))
+                    new_path.erase(last_slash);
+                    size_t prev_slash = new_path.rfind('/');
+                    if (prev_slash != std::string::npos)
                     {
-                        *(parse+1) = '\0';
+                        new_path.erase(prev_slash + 1);
                     }
                     else
                     {
-                        new_path[0] = '\0';
+                        new_path.clear();
                     }
                 }
                 else
                 {
-                    strcat(new_path,"../");     /* Flawfinder: ignore */
+                    new_path.append("../");
                 }
-
             }
             else
             {
-                strncat(new_path,parse, LL_MAX_PATH - strlen(new_path) -1 );        /* Flawfinder: ignore */
-                strcat(new_path,"/");       /* Flawfinder: ignore */
+                new_path.append(seg);
+                new_path.push_back('/');
             }
-            parse = strtok(NULL,"/");
         }
-        strncpy(mPath,new_path, LL_MAX_PATH -1);        /* Flawfinder: ignore */
-        mPath[LL_MAX_PATH -1] = '\0';
+        snprintf(mPath, sizeof(mPath), "%s", new_path.c_str());
     }
     return mPath;
 }
 
 const char * LLURL::getFullPath()
 {
-    strncpy(LLURL::sReturnString,mPath, LL_MAX_PATH -1);        /* Flawfinder: ignore */
-    LLURL::sReturnString[LL_MAX_PATH -1] = '\0';
-    strncat(LLURL::sReturnString,mFilename, LL_MAX_PATH - strlen(LLURL::sReturnString) -1);     /* Flawfinder: ignore */
-    strcat(LLURL::sReturnString,".");       /* Flawfinder: ignore */
-    strncat(LLURL::sReturnString,mExtension, LL_MAX_PATH - strlen(LLURL::sReturnString) -1);        /* Flawfinder: ignore */
-    return(sReturnString);
+    snprintf(LLURL::sReturnString, sizeof(LLURL::sReturnString), "%s%s.%s", mPath, mFilename, mExtension);
+    return sReturnString;
 }
 
 const char * LLURL::getAuthority()
 {
-    strncpy(LLURL::sReturnString,mAuthority, LL_MAX_PATH -1);               /* Flawfinder: ignore */
-    LLURL::sReturnString[LL_MAX_PATH -1] = '\0';
+    LLStringUtil::copy(LLURL::sReturnString, mAuthority, sizeof(LLURL::sReturnString));
     return(sReturnString);
 }
 

@@ -47,7 +47,7 @@ LLChannelManager::LLChannelManager()
 {
     LLAppViewer::instance()->setOnLoginCompletedCallback(boost::bind(&LLChannelManager::onLoginCompleted, this));
     mChannelList.clear();
-    mStartUpChannel = NULL;
+    mStartUpChannel = nullptr;
 
     if(!gViewerWindow)
     {
@@ -186,7 +186,7 @@ void LLChannelManager::onStartUpToastClose()
         mStartUpChannel->setVisible(false);
         mStartUpChannel->closeStartUpToast();
         removeChannelByID(STARTUP_CHANNEL_UUID);
-        mStartUpChannel = NULL;
+        mStartUpChannel = nullptr;
     }
 
     // set StartUp Toast Flag to allow all other channels to show incoming toasts
@@ -237,7 +237,7 @@ LLScreenChannelBase* LLChannelManager::findChannelByID(const LLUUID& id)
         return (*it).channel.get();
     }
 
-    return NULL;
+    return nullptr;
 }
 
 //--------------------------------------------------------------------------
@@ -268,7 +268,7 @@ void LLChannelManager::killToastsFromChannel(const LLUUID& channel_id, const LLS
     LLScreenChannel
             * screen_channel =
                     dynamic_cast<LLScreenChannel*> (findChannelByID(channel_id));
-    if (screen_channel != NULL)
+    if (screen_channel != nullptr)
     {
         screen_channel->killMatchedToasts(matcher);
     }
@@ -281,7 +281,7 @@ LLNotificationsUI::LLScreenChannel* LLChannelManager::getNotificationScreenChann
     (LLNotificationsUI::LLChannelManager::getInstance()->
                                         findChannelByID(NOTIFICATION_CHANNEL_UUID));
 
-    if (channel == NULL)
+    if (channel == nullptr)
     {
         LL_WARNS() << "Can't find screen channel by NotificationChannelUUID" << LL_ENDL;
         llassert(!"Can't find screen channel by NotificationChannelUUID");

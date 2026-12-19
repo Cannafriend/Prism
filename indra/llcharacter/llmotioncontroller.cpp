@@ -30,6 +30,7 @@
 #include "linden_common.h"
 
 #include "llmotioncontroller.h"
+#include "llcharacter.h"
 #include "llfasttimer.h"
 #include "llkeyframemotion.h"
 #include "llmath.h"
@@ -93,7 +94,7 @@ bool LLMotionRegistry::registerMotion( const LLUUID& id, LLMotionConstructor con
 //-----------------------------------------------------------------------------
 void LLMotionRegistry::markBad( const LLUUID& id )
 {
-    mMotionTable[id] = LLMotionConstructor(NULL);
+    mMotionTable[id] = LLMotionConstructor(nullptr);
 }
 
 //-----------------------------------------------------------------------------
@@ -101,10 +102,10 @@ void LLMotionRegistry::markBad( const LLUUID& id )
 //-----------------------------------------------------------------------------
 LLMotion *LLMotionRegistry::createMotion( const LLUUID &id )
 {
-    LLMotionConstructor constructor = get_if_there(mMotionTable, id, LLMotionConstructor(NULL));
-    LLMotion* motion = NULL;
+    LLMotionConstructor constructor = get_if_there(mMotionTable, id, LLMotionConstructor(nullptr));
+    LLMotion* motion = nullptr;
 
-    if ( constructor == NULL )
+    if ( constructor == nullptr )
     {
         // *FIX: need to replace with a better default scheme. RN
         motion = LLKeyframeMotion::create(id);
@@ -130,7 +131,7 @@ LLMotion *LLMotionRegistry::createMotion( const LLUUID &id )
 LLMotionController::LLMotionController()
     : mTimeFactor(sCurrentTimeFactor),
       mUpdateFactor(1.f), // <FS:Ansariel> Fix impostered animation speed based on a fix by Henri Beauchamp
-      mCharacter(NULL),
+      mCharacter(nullptr),
       mAnimTime(0.f),
       mPrevTimerElapsed(0.f),
       mLastTime(0.0f),
@@ -349,7 +350,7 @@ LLMotion* LLMotionController::createMotion( const LLUUID &id )
     // <FS:Ansariel> Don't try to create invalid motions
     if (id.isNull())
     {
-        return NULL;
+        return nullptr;
     }
     // </FS:Ansariel>
 
@@ -363,7 +364,7 @@ LLMotion* LLMotionController::createMotion( const LLUUID &id )
         motion = sRegistry.createMotion(id);
         if (!motion)
         {
-            return NULL;
+            return nullptr;
         }
 
         // look up name for default motions
@@ -381,7 +382,7 @@ LLMotion* LLMotionController::createMotion( const LLUUID &id )
             LL_INFOS() << "Motion " << id << " init failed." << LL_ENDL;
             sRegistry.markBad(id);
             delete motion;
-            return NULL;
+            return nullptr;
         case LLMotion::STATUS_HOLD:
             mLoadingMotions.insert(motion);
             break;
@@ -417,7 +418,7 @@ bool LLMotionController::startMotion(const LLUUID &id, F32 start_offset)
     {
         deprecateMotionInstance(motion);
         // force creation of new instance
-        motion = NULL;
+        motion = nullptr;
     }
 
     // create new motion instance
@@ -1037,7 +1038,7 @@ bool LLMotionController::activateMotionInstance(LLMotion *motion, F32 time)
     LL_PROFILE_ZONE_SCOPED_CATEGORY_AVATAR;
     // It's not clear why the getWeight() line seems to be crashing this, but
     // hopefully this fixes it.
-    if (motion == NULL || motion->getPose() == NULL)
+    if (motion == nullptr || motion->getPose() == nullptr)
     {
         return false;
     }
@@ -1152,7 +1153,7 @@ LLMotion* LLMotionController::findMotion(const LLUUID& id) const
     motion_map_t::const_iterator iter = mAllMotions.find(id);
     if(iter == mAllMotions.end())
     {
-        return NULL;
+        return nullptr;
     }
     else
     {

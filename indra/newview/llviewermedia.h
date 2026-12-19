@@ -46,6 +46,7 @@
 
 class LLViewerMediaImpl;
 class LLUUID;
+class LLVector3d;
 class LLViewerMediaTexture;
 class LLMediaEntry;
 class LLVOVolume;
@@ -169,7 +170,7 @@ private:
     void onAuthSubmit(const LLSD& notification, const LLSD& response);
     static bool parseRawCookie(const std::string raw_cookie, std::string& name, std::string& value, std::string& path, bool& httponly, bool& secure);
     void setOpenIDCookie(const std::string& url);
-    void onTeleportFinished();
+    void onTeleportFinished(const LLVector3d& pos, const bool& local);
 
     static void openIDSetupCoro(std::string openidUrl, std::string openidToken);
     static void getOpenIDCookieCoro(std::string url);
@@ -177,7 +178,7 @@ private:
 
     bool mAnyMediaShowing;
     bool mAnyMediaPlaying;
-    S32 mMaxIntances = 8;
+    S32 mMaxIntances = 4;
     LLURL mOpenIDURL;
     std::string mOpenIDCookie;
     LLPluginClassMedia* mSpareBrowserMediaSource;
@@ -437,6 +438,8 @@ public:
     bool isInAgentParcel() const;
 
     // get currently active notification associated with this media instance
+    bool hasLoadedMediaSource() const { return mMediaSource != nullptr; }
+
     LLNotificationPtr getCurrentNotification() const;
 
 private:
@@ -471,6 +474,8 @@ private:
     bool mSuspendUpdates;
     bool mTextureUpdatePending = false;
     bool mVisible;
+    F64 mHiddenAccumSec = 0.0;
+    F64 mLastVisibleTime = 0.0;
     ECursorType mLastSetCursor;
     EMediaNavState mMediaNavState;
     F64 mInterest;

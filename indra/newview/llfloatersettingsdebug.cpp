@@ -66,8 +66,8 @@ LLFloaterSettingsDebug::LLFloaterSettingsDebug(const LLSD& key)
     mOldSearchTerm = std::string("---");
 
     // proper initialisation
-    mCurrentControlVariable = NULL;
-    mOldControlVariable = NULL;
+    mCurrentControlVariable = nullptr;
+    mOldControlVariable = nullptr;
 }
 
 LLFloaterSettingsDebug::~LLFloaterSettingsDebug()
@@ -218,7 +218,7 @@ bool LLFloaterSettingsDebug::postBuild()
 
 LLControlVariable* LLFloaterSettingsDebug::getControlVariable()
 {
-    LLControlVariable* controlp = NULL;
+    LLControlVariable* controlp = nullptr;
 
     LLScrollListItem* item = mSettingsScrollList->getFirstSelected();
     if (item)

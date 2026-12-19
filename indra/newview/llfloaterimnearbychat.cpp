@@ -173,7 +173,7 @@ bool cb_do_nothing()
 LLFloaterIMNearbyChat::LLFloaterIMNearbyChat(const LLSD& llsd)
 :   LLFloaterIMSessionTab(LLSD(LLUUID::null)),
     //mOutputMonitor(NULL),
-    mSpeakerMgr(NULL),
+    mSpeakerMgr(nullptr),
     mExpandedHeight(COLLAPSED_HEIGHT + EXPANDED_HEIGHT)
 {
     mIsP2PChat = false;
@@ -435,8 +435,8 @@ bool LLFloaterIMNearbyChat::isChatVisible() const
     bool isVisible = false;
     LLFloaterIMContainer* im_box = LLFloaterIMContainer::getInstance();
     // Is the IM floater container ever null?
-    llassert(im_box != NULL);
-    if (im_box != NULL)
+    llassert(im_box != nullptr);
+    if (im_box != nullptr)
     {
         isVisible =
                 isChatMultiTab() && gSavedPerAccountSettings.getBOOL("NearbyChatIsNotTornOff")?
@@ -450,7 +450,7 @@ bool LLFloaterIMNearbyChat::isChatVisible() const
 void LLFloaterIMNearbyChat::showHistory()
 {
     openFloater();
-    LLFloaterIMContainer::getInstance()->selectConversation(LLUUID(NULL));
+    LLFloaterIMContainer::getInstance()->selectConversation(LLUUID(nullptr));
 
     if(!isMessagePaneExpanded())
     {
@@ -891,7 +891,7 @@ void LLFloaterIMNearbyChat::startChat(const char* line)
     {
         if(!nearby_chat->isTornOff())
         {
-            LLFloaterIMContainer::getInstance()->selectConversation(LLUUID(NULL));
+            LLFloaterIMContainer::getInstance()->selectConversation(LLUUID(nullptr));
         }
         if(nearby_chat->isMinimized())
         {
@@ -961,7 +961,7 @@ LLWString LLFloaterIMNearbyChat::stripChannelNumber(const LLWString &mesg, S32* 
             pos++;
         }
 
-        sLastSpecialChatChannel = strtol(wstring_to_utf8str(channel_string).c_str(), NULL, 10);
+        sLastSpecialChatChannel = strtol(wstring_to_utf8str(channel_string).c_str(), nullptr, 10);
         *channel = sLastSpecialChatChannel;
         return mesg.substr(pos, mesg.length() - pos);
     }

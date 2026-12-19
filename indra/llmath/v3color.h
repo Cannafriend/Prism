@@ -35,8 +35,7 @@ class LLVector4;
 #include "llsd.h"
 #include "v3math.h" // needed for linearColor3v implemtation below
 #include <string.h>
-
-#include <string.h> // <FS:ND/> for strlen/strncpy
+#include <cstring>
 
 //  LLColor3 = |r g b|
 
@@ -216,7 +215,7 @@ inline LLColor3::LLColor3(const char* color_string) // takes a string of format 
     }
 
     char tempstr[7];
-    strncpy(tempstr, color_string, 6); /* Flawfinder: ignore */
+    std::memcpy(tempstr, color_string, 6);
     tempstr[6] = '\0';
     mV[VBLUE]  = (F32)strtol(&tempstr[4], nullptr, 16) / 255.f;
     tempstr[4] = '\0';

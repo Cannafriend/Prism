@@ -616,7 +616,7 @@ void LLKeywords::collectSegmentOps(segment_ops_t& ops, const LLWString& wtext, b
             // Check against delimiters
             {
                 S32 seg_start = 0;
-                LLKeywordToken* cur_delimiter = NULL;
+                LLKeywordToken* cur_delimiter = nullptr;
                 auto delimiter_it = mDelimiterTokenByFirstChar.find(*cur);
                 if (delimiter_it != mDelimiterTokenByFirstChar.end())
                 {
@@ -695,7 +695,7 @@ void LLKeywords::collectSegmentOps(segment_ops_t& ops, const LLWString& wtext, b
                         else
                         {
                             // Not a valid long bracket (e.g., --[abc), skip this delimiter
-                            cur_delimiter = NULL;
+                            cur_delimiter = nullptr;
                         }
                     }
 
@@ -1053,12 +1053,12 @@ bool LLKeywords::loadFromLegacyFile(const std::string& filename)
         LL_WARNS() << "Could not read the script library (" << filename << ")" << LL_ENDL;
         return false;
     }
-    for (LLXMLNode* pNode = xml_root->getFirstChild(); pNode != NULL; pNode = pNode->getNextSibling())
+    for (LLXMLNode* pNode = xml_root->getFirstChild(); pNode != nullptr; pNode = pNode->getNextSibling())
     {
         if (pNode->hasName("keywords"))
         {
             std::string keyword;
-            for (LLXMLNode* pStringNode = pNode->getFirstChild(); pStringNode != NULL; pStringNode = pStringNode->getNextSibling())
+            for (LLXMLNode* pStringNode = pNode->getFirstChild(); pStringNode != nullptr; pStringNode = pStringNode->getNextSibling())
             {
                 std::string tool_tip;
                 // <FS:Trish> FIRE-34900: Keep the color table reference so color preference changes apply live, like the other tokens

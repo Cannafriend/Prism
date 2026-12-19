@@ -30,7 +30,7 @@ LLIMModel::LLIMModel()
 
 LLIMModel::LLIMSession* LLIMModel::findIMSession(const LLUUID&) const
 {
-    return NULL;
+    return nullptr;
 }
 
 bool LLIMModel::LLIMSession::isOutgoingAdHoc() const
@@ -58,7 +58,7 @@ void LLIMMgr::removeSessionObserver(LLIMSessionObserver*)
 LLAvatarTracker LLAvatarTracker::sInstance;
 
 LLAvatarTracker::LLAvatarTracker()
-:   mTrackingData(NULL),
+:   mTrackingData(nullptr),
     mTrackedAgentValid(false),
     mModifyMask(0),
     mIsNotifyObservers(false)
@@ -83,7 +83,7 @@ void LLLogChat::renameLogFile(const std::string&, const std::string&)
 
 FSFloaterIM* FSFloaterIM::findInstance(const LLUUID&)
 {
-    return NULL;
+    return nullptr;
 }
 
 boost::signals2::connection FSFloaterIM::setIMFloaterShowedCallback(
@@ -94,7 +94,7 @@ boost::signals2::connection FSFloaterIM::setIMFloaterShowedCallback(
 
 bool LLFloater::isVisible(const LLFloater* floater)
 {
-    tut::ensure("fixture has no IM floater", floater == NULL);
+    tut::ensure("fixture has no IM floater", floater == nullptr);
     return false;
 }
 
@@ -239,7 +239,7 @@ template<> template<> void object_t::test<1>()
         archived_time);
 
     const LLConversation* discovered = log.getConversation(session_id);
-    ensure("remote direct conversation is discoverable", discovered != NULL);
+    ensure("remote direct conversation is discoverable", discovered != nullptr);
     ensure_equals("remote conversation is unique", log.getConversations().size(), size_t(1));
     ensure("remote conversation is P2P",
            discovered->getConversationType() == LLIMModel::LLIMSession::P2P_SESSION);
@@ -297,7 +297,7 @@ template<> template<> void object_t::test<2>()
     log.removeObserver(&observer);
 
     const LLConversation* updated = log.getConversation(session_id);
-    ensure("updated conversation remains present", updated != NULL);
+    ensure("updated conversation remains present", updated != nullptr);
     ensure_equals("updated conversation remains unique", log.getConversations().size(), size_t(1));
     ensure("newer archive time applied", updated->getTime() == newer_time);
     ensure_equals("formatted archive time refreshed", updated->getTimestamp(),

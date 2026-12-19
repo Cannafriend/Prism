@@ -122,7 +122,6 @@
 #include "fsfloaterperformance.h"
 #include "llfloaterperms.h"
 #include "llfloaterpreference.h"
-#include "llfloaterpreferencesgraphicsadvanced.h"
 #include "llfloaterpreferenceviewadvanced.h"
 #include "llfloaterpreviewtrash.h"
 #include "llfloaterprofile.h"

@@ -36,6 +36,7 @@
 #include "llerror.h"
 #include "llmath.h"
 #include "llrand.h"
+#include "llstring.h"
 
 #include "fmodstudio/fmod.hpp"
 #include "fmodstudio/fmod_errors.h"
@@ -97,7 +98,7 @@ static void set_device(FMOD::System* system, const LLUUID& device_uuid)
 
             for (int i = 0; i < drivercount; ++i)
             {
-                if (!Check_FMOD_Error(system->getDriverInfo(i, NULL, 0, &guid, &r_samplerate, NULL, &r_channels), "FMOD::System::getDriverInfo"))
+                if (!Check_FMOD_Error(system->getDriverInfo(i, nullptr, 0, &guid, &r_samplerate, nullptr, &r_channels), "FMOD::System::getDriverInfo"))
                 {
                     LLUUID driver_guid = FMOD_GUID_to_LLUUID(guid);
 
@@ -184,11 +185,11 @@ static FMOD_RESULT F_CALL systemCallback(FMOD_SYSTEM *system, FMOD_SYSTEM_CALLBA
 
 LLAudioEngine_FMODSTUDIO::LLAudioEngine_FMODSTUDIO(bool enable_profiler, U32 resample_method)
 :   mInited(false),
-    mWindGen(NULL),
-    mWindDSP(NULL),
-    mSystem(NULL),
+    mWindGen(nullptr),
+    mWindDSP(nullptr),
+    mSystem(nullptr),
     mEnableProfiler(enable_profiler),
-    mWindDSPDesc(NULL),
+    mWindDSPDesc(nullptr),
     mResampleMethod(resample_method),
     mSelectedDeviceUUID()
 {
@@ -263,7 +264,7 @@ bool LLAudioEngine_FMODSTUDIO::init(void* userdata, const std::string &app_title
     if (!audio_ok)
     {
         const char* env_string = getenv("LL_BAD_FMOD_PULSEAUDIO");
-        if (NULL == env_string)
+        if (nullptr == env_string)
         {
             LL_DEBUGS("AppInit") << "Trying PulseAudio audio output..." << LL_ENDL;
             if ((result = mSystem->setOutput(FMOD_OUTPUTTYPE_PULSEAUDIO)) == FMOD_OK &&
@@ -285,7 +286,7 @@ bool LLAudioEngine_FMODSTUDIO::init(void* userdata, const std::string &app_title
     if (!audio_ok)
     {
         const char* env_string = getenv("LL_BAD_FMOD_ALSA");
-        if (NULL == env_string)
+        if (nullptr == env_string)
         {
             LL_DEBUGS("AppInit") << "Trying ALSA audio output..." << LL_ENDL;
             if ((result = mSystem->setOutput(FMOD_OUTPUTTYPE_ALSA)) == FMOD_OK &&
@@ -375,7 +376,7 @@ bool LLAudioEngine_FMODSTUDIO::init(void* userdata, const std::string &app_title
     LL_INFOS("AppInit") << "LLAudioEngine_FMODSTUDIO::init(): r_bufferlength=" << r_bufferlength << " bytes" << LL_ENDL;
     LL_INFOS("AppInit") << "LLAudioEngine_FMODSTUDIO::init(): r_numbuffers=" << r_numbuffers << LL_ENDL;
 
-    mSystem->getDriverInfo(0, r_name, 511, NULL, &r_samplerate, NULL, &r_channels);
+    mSystem->getDriverInfo(0, r_name, 511, nullptr, &r_samplerate, nullptr, &r_channels);
     r_name[511] = '\0';
     LL_INFOS("AppInit") << "LLAudioEngine_FMODSTUDIO::init(): r_name=\"" << r_name << "\"" << LL_ENDL;
     LL_INFOS("AppInit") << "LLAudioEngine_FMODSTUDIO::init(): r_samplerate=" << r_samplerate << "Hz" << LL_ENDL;
@@ -409,7 +410,7 @@ LLAudioEngine_FMODSTUDIO::output_device_map_t LLAudioEngine_FMODSTUDIO::getDevic
         for (int i = 0; i < drivercount; ++i)
         {
             memset(r_name, 0, sizeof(r_name));
-            if (!Check_FMOD_Error(mSystem->getDriverInfo(i, r_name, 511, &guid, &r_samplerate, NULL, &r_channels), "FMOD::System::getDriverInfo"))
+            if (!Check_FMOD_Error(mSystem->getDriverInfo(i, r_name, 511, &guid, &r_samplerate, nullptr, &r_channels), "FMOD::System::getDriverInfo"))
             {
                 LLUUID driver_guid = FMOD_GUID_to_LLUUID(guid);
                 driver_map.insert(std::make_pair(driver_guid, r_name));
@@ -520,7 +521,7 @@ void LLAudioEngine_FMODSTUDIO::shutdown()
     LL_INFOS("FMOD") << "LLAudioEngine_FMODSTUDIO::shutdown() done closing FMOD Studio" << LL_ENDL;
 
     delete mListenerp;
-    mListenerp = NULL;
+    mListenerp = nullptr;
 }
 
 
@@ -547,7 +548,7 @@ bool LLAudioEngine_FMODSTUDIO::initWind()
     if (!mWindDSP)
     {
         memset(mWindDSPDesc, 0, sizeof(*mWindDSPDesc)); //Set everything to zero
-        strncpy(mWindDSPDesc->name, "Wind Unit", sizeof(mWindDSPDesc->name));
+        LLStringUtil::copy(mWindDSPDesc->name, "Wind Unit", sizeof(mWindDSPDesc->name));
         mWindDSPDesc->pluginsdkversion = FMOD_PLUGIN_SDK_VERSION;
         mWindDSPDesc->read = &windCallback; // Assign callback - may be called from arbitrary threads
         if (Check_FMOD_Error(mSystem->createDSP(mWindDSPDesc, &mWindDSP), "FMOD::createDSP"))
@@ -593,21 +594,21 @@ void LLAudioEngine_FMODSTUDIO::cleanupWind()
 {
     if (mWindDSP)
     {
-        FMOD::ChannelGroup* master_group = NULL;
+        FMOD::ChannelGroup* master_group = nullptr;
         if (!Check_FMOD_Error(mSystem->getMasterChannelGroup(&master_group), "FMOD::System::getMasterChannelGroup")
             && master_group)
         {
             Check_FMOD_Error(master_group->removeDSP(mWindDSP), "FMOD::ChannelGroup::removeDSP");
         }
         Check_FMOD_Error(mWindDSP->release(), "FMOD::DSP::release");
-        mWindDSP = NULL;
+        mWindDSP = nullptr;
     }
 
     delete mWindDSPDesc;
-    mWindDSPDesc = NULL;
+    mWindDSPDesc = nullptr;
 
     delete mWindGen;
-    mWindGen = NULL;
+    mWindGen = nullptr;
 }
 
 
@@ -653,7 +654,7 @@ void LLAudioEngine_FMODSTUDIO::setInternalGain(F32 gain)
 
     gain = llclamp(gain, 0.0f, 1.0f);
 
-    FMOD::ChannelGroup* master_group = NULL;
+    FMOD::ChannelGroup* master_group = nullptr;
     if (!Check_FMOD_Error(mSystem->getMasterChannelGroup(&master_group), "FMOD::System::getMasterChannelGroup")
         && master_group)
     {
@@ -673,7 +674,7 @@ void LLAudioEngine_FMODSTUDIO::setInternalGain(F32 gain)
 // LLAudioChannelFMODSTUDIO implementation
 //
 
-LLAudioChannelFMODSTUDIO::LLAudioChannelFMODSTUDIO(FMOD::System *system) : LLAudioChannel(), mSystemp(system), mChannelp(NULL), mLastSamplePos(0)
+LLAudioChannelFMODSTUDIO::LLAudioChannelFMODSTUDIO(FMOD::System *system) : LLAudioChannel(), mSystemp(system), mChannelp(nullptr), mLastSamplePos(0)
 {
 }
 
@@ -714,7 +715,7 @@ bool LLAudioChannelFMODSTUDIO::updateBuffer()
         // setup.
         if (!mChannelp)
         {
-            FMOD_RESULT result = getSystem()->playSound(soundp, NULL /*free channel?*/, true, &mChannelp);
+            FMOD_RESULT result = getSystem()->playSound(soundp, nullptr /*free channel?*/, true, &mChannelp);
             Check_FMOD_Error(result, "FMOD::System::playSound");
         }
 
@@ -816,8 +817,8 @@ void LLAudioChannelFMODSTUDIO::cleanup()
     //Cleaning up channel mChannelID
     Check_FMOD_Error(mChannelp->stop(), "FMOD::Channel::stop");
 
-    mCurrentBufferp = NULL;
-    mChannelp = NULL;
+    mCurrentBufferp = nullptr;
+    mChannelp = nullptr;
 }
 
 
@@ -884,7 +885,7 @@ bool LLAudioChannelFMODSTUDIO::isPlaying()
 //
 
 
-LLAudioBufferFMODSTUDIO::LLAudioBufferFMODSTUDIO(FMOD::System *system) : mSystemp(system), mSoundp(NULL)
+LLAudioBufferFMODSTUDIO::LLAudioBufferFMODSTUDIO(FMOD::System *system) : mSystemp(system), mSoundp(nullptr)
 {
 }
 
@@ -894,7 +895,7 @@ LLAudioBufferFMODSTUDIO::~LLAudioBufferFMODSTUDIO()
     if (mSoundp)
     {
         Check_FMOD_Error(mSoundp->release(), "FMOD::Sound::Release");
-        mSoundp = NULL;
+        mSoundp = nullptr;
     }
 }
 
@@ -919,7 +920,7 @@ bool LLAudioBufferFMODSTUDIO::loadWAV(const std::string& filename)
     {
         // If there's already something loaded in this buffer, clean it up.
         Check_FMOD_Error(mSoundp->release(), "FMOD::Sound::release");
-        mSoundp = NULL;
+        mSoundp = nullptr;
     }
 
     FMOD_MODE base_mode = FMOD_LOOP_NORMAL;
@@ -987,7 +988,7 @@ FMOD_RESULT F_CALL windCallback(FMOD_DSP_STATE *dsp_state, float *inbuffer, floa
     // outbuffer = the buffer passed from the previous DSP unit.
     // length = length in samples at this mix time.
 
-    LLWindGen<LLAudioEngine_FMODSTUDIO::MIXBUFFERFORMAT> *windgen = NULL;
+    LLWindGen<LLAudioEngine_FMODSTUDIO::MIXBUFFERFORMAT> *windgen = nullptr;
     FMOD::DSP *thisdsp = (FMOD::DSP *)dsp_state->instance;
 
     thisdsp->getUserData((void **)&windgen);

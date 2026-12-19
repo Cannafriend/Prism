@@ -60,20 +60,20 @@
 
 static void get_voice_participants_uuids(uuid_vec_t& speakers_uuids);
 
-LLVoiceChannel* FSFloaterVoiceControls::sCurrentVoiceChannel = NULL;
+LLVoiceChannel* FSFloaterVoiceControls::sCurrentVoiceChannel = nullptr;
 
 FSFloaterVoiceControls::FSFloaterVoiceControls(const LLSD& key)
-: LLTransientDockableFloater(NULL, false, key)
-, mSpeakerManager(NULL)
-, mParticipants(NULL)
-, mAvatarList(NULL)
+: LLTransientDockableFloater(nullptr, false, key)
+, mSpeakerManager(nullptr)
+, mParticipants(nullptr)
+, mAvatarList(nullptr)
 , mVoiceType(VC_LOCAL_CHAT)
-, mAgentPanel(NULL)
-, mSpeakingIndicator(NULL)
+, mAgentPanel(nullptr)
+, mSpeakingIndicator(nullptr)
 , mIsModeratorMutedVoice(false)
 , mInitParticipantsVoiceState(false)
-, mVolumeSlider(NULL)
-, mMuteButton(NULL)
+, mVolumeSlider(nullptr)
+, mMuteButton(nullptr)
 , mIsRlvShowNearbyRestricted(false)
 {
     static LLUICachedControl<S32> voice_left_remove_delay ("VoiceParticipantLeftRemoveDelay", 10);
@@ -94,7 +94,7 @@ FSFloaterVoiceControls::~FSFloaterVoiceControls()
     delete mSpeakerDelayRemover;
 
     delete mParticipants;
-    mParticipants = NULL;
+    mParticipants = nullptr;
 
     mAvatarListRefreshConnection.disconnect();
     mVoiceChannelStateChangeConnection.disconnect();
@@ -181,7 +181,7 @@ void FSFloaterVoiceControls::setFocus( bool b )
 // virtual
 void FSFloaterVoiceControls::onParticipantsChanged()
 {
-    if (NULL == mParticipants) return;
+    if (nullptr == mParticipants) return;
     updateParticipantsVoiceState();
 
     // Add newly joined participants.
@@ -220,7 +220,7 @@ void FSFloaterVoiceControls::updateSession()
         }
         else
         {
-            mSpeakerManager = NULL;
+            mSpeakerManager = nullptr;
         }
     }
 
@@ -255,7 +255,7 @@ void FSFloaterVoiceControls::updateSession()
         }
     }
 
-    if (NULL == mSpeakerManager)
+    if (nullptr == mSpeakerManager)
     {
         // By default show nearby chat participants
         mSpeakerManager = LLLocalSpeakerMgr::getInstance();
@@ -299,7 +299,7 @@ void FSFloaterVoiceControls::refreshParticipantList()
     //mAvatarList->setVisible(!non_avatar_caller);
     updateListVisibility();
 
-    llassert(mParticipants == NULL); // check for possible memory leak
+    llassert(mParticipants == nullptr); // check for possible memory leak
     mParticipants = new FSParticipantList(mSpeakerManager, mAvatarList, true, mVoiceType != VC_GROUP_CHAT && mVoiceType != VC_AD_HOC_CHAT, false);
     mParticipants->setValidateSpeakerCallback(boost::bind(&FSFloaterVoiceControls::validateSpeaker, this, _1));
     const U32 speaker_sort_order = gSavedSettings.getU32("SpeakerParticipantDefaultOrder");
@@ -797,7 +797,7 @@ void FSFloaterVoiceControls::reset(const LLVoiceChannel::EState& new_state)
     mSpeakerStateMap.clear();
 
     delete mParticipants;
-    mParticipants = NULL;
+    mParticipants = nullptr;
     mAvatarList->clear();
 
     // These ifs were added instead of simply showing "loading" to make VCP work correctly in parcels
@@ -824,7 +824,7 @@ void FSFloaterVoiceControls::reset(const LLVoiceChannel::EState& new_state)
     //mAvatarList->setVisible(true);
     updateListVisibility();
 
-    mSpeakerManager = NULL;
+    mSpeakerManager = nullptr;
 }
 
 void FSFloaterVoiceControls::toggleRlvShowNearbyRestriction(bool restricted)

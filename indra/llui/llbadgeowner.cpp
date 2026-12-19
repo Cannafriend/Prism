@@ -36,7 +36,7 @@
 
 LLBadgeOwner::LLBadgeOwner(LLHandle< LLView > viewHandle)
     : mHasBadgeHolderParent(false),
-    mBadge(NULL),
+    mBadge(nullptr),
     mBadgeOwnerView(viewHandle)
 {
 }
@@ -67,7 +67,7 @@ void LLBadgeOwner::reshapeBadge(const LLRect& new_rect)
 // <FS:Ansariel> Re-add setBadgeLabel
 void LLBadgeOwner::setBadgeLabel(const LLStringExplicit& label)
 {
-    if (mBadge == NULL)
+    if (mBadge == nullptr)
     {
         mBadge = createBadge(LLUICtrlFactory::getDefaultParams<LLBadge>());
 
@@ -114,7 +114,7 @@ void LLBadgeOwner::addBadgeToParentHolder()
 
     if (mBadge && owner_view)
     {
-        LLBadgeHolder * badge_holder = NULL;
+        LLBadgeHolder * badge_holder = nullptr;
 
         // Find the appropriate holder for the badge
         LLView * parent = owner_view->getParent();

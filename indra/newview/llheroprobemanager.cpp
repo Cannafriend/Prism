@@ -49,17 +49,6 @@ extern bool gTeleportDisplay;
 //defined in llvertexbuffer.cpp
 extern U32 nhpo2(U32 v);
 
-static void touch_default_probe(LLReflectionMap* probe)
-{
-    if (LLViewerCamera::getInstance())
-    {
-        LLVector3 origin = LLViewerCamera::getInstance()->getOrigin();
-        origin.mV[2] += 64.f;
-
-        probe->mOrigin.load3(origin.mV);
-    }
-}
-
 LLHeroProbeManager::LLHeroProbeManager()
 {
 }
@@ -519,7 +508,7 @@ void LLHeroProbeManager::initReflectionMaps()
         mDefaultProbe->mDistance  = gSavedSettings.getF32("RenderHeroProbeDistance");
         mDefaultProbe->mRadius = 4096.f;
         mDefaultProbe->mProbeIndex = 0;
-        touch_default_probe(mDefaultProbe);
+        LLReflectionMapManager::touchDefaultProbe(mDefaultProbe);
     }
 }
 

@@ -824,7 +824,7 @@ S32 OmnifilterEngine::exportRuleSetToNotecard(std::string_view new_name, LLPoint
     // The callback from omnifilter floater will copy the concents of the current rule set into the notecard.
     std::function<void(const LLUUID&)> callback_function =
         std::bind(&OmnifilterEngine::exportNotecardCreatedCallback, this, std::placeholders::_1);
-    menu_create_inventory_item(NULL, LLUUID::null, LLSD("notecard"), LLUUID::null, callback_function);
+    menu_create_inventory_item(nullptr, LLUUID::null, LLSD("notecard"), LLUUID::null, callback_function);
 
     return 1;
 }

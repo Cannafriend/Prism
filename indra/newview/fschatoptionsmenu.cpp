@@ -119,23 +119,23 @@ bool FSChatOptionsMenu::onMenuItemVisible(const LLSD& userdata, LLUICtrl* source
 
     if (option == "typing_chevron")
     {
-        return (dynamic_cast<FSFloaterIM*>(source) != NULL);
+        return (dynamic_cast<FSFloaterIM*>(source) != nullptr);
     }
     else if (option == "show_chat_bar")
     {
-        return (dynamic_cast<FSFloaterNearbyChat*>(source) != NULL);
+        return (dynamic_cast<FSFloaterNearbyChat*>(source) != nullptr);
     }
     else if (option == "show_channel_selection")
     {
-        return (dynamic_cast<FSFloaterNearbyChat*>(source) != NULL);
+        return (dynamic_cast<FSFloaterNearbyChat*>(source) != nullptr);
     }
     else if (option == "show_send_button")
     {
-        return (dynamic_cast<FSFloaterNearbyChat*>(source) != NULL);
+        return (dynamic_cast<FSFloaterNearbyChat*>(source) != nullptr);
     }
     else if (option == "show_im_send_button")
     {
-        return (dynamic_cast<FSFloaterIM*>(source) != NULL);
+        return (dynamic_cast<FSFloaterIM*>(source) != nullptr);
     }
     else if (option == "show_mini_icons")
     {

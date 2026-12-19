@@ -260,9 +260,9 @@ bool LLTexUnit::bind(LLTexture* texture, bool for_rendering, bool forceBind)
     {
         gGL.flush();
 
-        LLImageGL* gl_tex = NULL ;
+        LLImageGL* gl_tex = nullptr ;
 
-        if (texture != NULL && (gl_tex = texture->getGLTexture()))
+        if (texture != nullptr && (gl_tex = texture->getGLTexture()))
         {
             if (gl_tex->getTexName()) //if texture exists
             {
@@ -377,7 +377,7 @@ bool LLTexUnit::bind(LLCubeMap* cubeMap)
 
     gGL.flush();
 
-    if (cubeMap == NULL)
+    if (cubeMap == nullptr)
     {
         LL_WARNS() << "NULL LLTexUnit::bind cubemap" << LL_ENDL;
         return false;
@@ -827,11 +827,20 @@ LLRender::~LLRender()
 bool LLRender::init(bool needs_vertex_buffer)
 {
 #if GL_ARB_debug_output && !LL_DARWIN
-    if (gGLManager.mHasDebugOutput && gDebugGL)
+    if (gGLManager.mHasDebugOutput && (gDebugGL || gGLDebugOutput) && glDebugMessageCallback != nullptr)
     { //setup debug output callback
-        //glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DEBUG_SEVERITY_LOW_ARB, 0, NULL, GL_TRUE);
-        glDebugMessageCallback((GLDEBUGPROC) gl_debug_callback, NULL);
+        glEnable(GL_DEBUG_OUTPUT);
+        if (glDebugMessageControl != nullptr && gGLDebugOutput && !gDebugGL)
+        {
+            glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DONT_CARE, 0, nullptr, GL_FALSE);
+            glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DEBUG_SEVERITY_HIGH, 0, nullptr, GL_TRUE);
+            glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DEBUG_SEVERITY_MEDIUM, 0, nullptr, GL_TRUE);
+        }
+        glDebugMessageCallback((GLDEBUGPROC) gl_debug_callback, nullptr);
         glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
+        LL_INFOS("RenderInit") << "OpenGL debug output active (PrismGLDebugOutput="
+                               << (gGLDebugOutput ? "TRUE" : "FALSE")
+                               << ", gDebugGL=" << (gDebugGL ? "TRUE" : "FALSE") << ")" << LL_ENDL;
     }
 #endif
 
@@ -1477,7 +1486,7 @@ LLLightState* LLRender::getLight(U32 index)
         return &mLightState[index];
     }
 
-    return NULL;
+    return nullptr;
 }
 
 void LLRender::setAmbientLightColor(const LLColor4& color)
@@ -1960,7 +1969,7 @@ void LLRender::color3fv(const GLfloat* c)
 void LLRender::diffuseColor3f(F32 r, F32 g, F32 b)
 {
     LLGLSLShader* shader = LLGLSLShader::sCurBoundShaderPtr;
-    llassert(shader != NULL);
+    llassert(shader != nullptr);
 
     if (shader)
     {
@@ -1971,7 +1980,7 @@ void LLRender::diffuseColor3f(F32 r, F32 g, F32 b)
 void LLRender::diffuseColor3fv(const F32* c)
 {
     LLGLSLShader* shader = LLGLSLShader::sCurBoundShaderPtr;
-    llassert(shader != NULL);
+    llassert(shader != nullptr);
 
     if (shader)
     {
@@ -1982,7 +1991,7 @@ void LLRender::diffuseColor3fv(const F32* c)
 void LLRender::diffuseColor4f(F32 r, F32 g, F32 b, F32 a)
 {
     LLGLSLShader* shader = LLGLSLShader::sCurBoundShaderPtr;
-    llassert(shader != NULL);
+    llassert(shader != nullptr);
 
     if (shader)
     {
@@ -1993,7 +2002,7 @@ void LLRender::diffuseColor4f(F32 r, F32 g, F32 b, F32 a)
 void LLRender::diffuseColor4fv(const F32* c)
 {
     LLGLSLShader* shader = LLGLSLShader::sCurBoundShaderPtr;
-    llassert(shader != NULL);
+    llassert(shader != nullptr);
 
     if (shader)
     {
@@ -2004,7 +2013,7 @@ void LLRender::diffuseColor4fv(const F32* c)
 void LLRender::diffuseColor4ubv(const U8* c)
 {
     LLGLSLShader* shader = LLGLSLShader::sCurBoundShaderPtr;
-    llassert(shader != NULL);
+    llassert(shader != nullptr);
 
     if (shader)
     {
@@ -2015,7 +2024,7 @@ void LLRender::diffuseColor4ubv(const U8* c)
 void LLRender::diffuseColor4ub(U8 r, U8 g, U8 b, U8 a)
 {
     LLGLSLShader* shader = LLGLSLShader::sCurBoundShaderPtr;
-    llassert(shader != NULL);
+    llassert(shader != nullptr);
 
     if (shader)
     {

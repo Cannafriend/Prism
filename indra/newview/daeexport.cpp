@@ -356,7 +356,7 @@ void ColladaExportFloater::CacheReadResponder::setData(U8* data, S32 datasize, S
     if (imageformat == IMG_CODEC_TGA && mFormattedImage->getCodec() == IMG_CODEC_J2C)
     {
         LL_WARNS("export") << "FAILED: texture " << mID << " is formatted as TGA. Not saving." << LL_ENDL;
-        mFormattedImage = NULL;
+        mFormattedImage = nullptr;
         mImageSize = 0;
         return;
     }
@@ -370,7 +370,7 @@ void ColladaExportFloater::CacheReadResponder::setData(U8* data, S32 datasize, S
         else
         {
             LL_WARNS("export") << "FAILED: texture " << mID << " in wrong format." << LL_ENDL;
-            mFormattedImage = NULL;
+            mFormattedImage = nullptr;
             mImageSize = 0;
             return;
         }
@@ -409,7 +409,7 @@ void ColladaExportFloater::CacheReadResponder::completed(bool success)
 
                 if (mFormattedImage->decode(raw, 0))
                 {
-                    LLPointer<LLImageFormatted> img = NULL;
+                    LLPointer<LLImageFormatted> img = nullptr;
                     switch (mImageType)
                     {
                     case DAEExportUtil::ft_tga:
@@ -647,7 +647,7 @@ void DAESaver::addPolygons(daeElement* mesh, const char* geomID, const char* mat
 
         const LLVolumeFace* face = (LLVolumeFace*)&obj->getVolume()->getVolumeFace(face_num);
 
-        if (faces_to_include == NULL || (std::find(faces_to_include->begin(), faces_to_include->end(), face_num) != faces_to_include->end()))
+        if (faces_to_include == nullptr || (std::find(faces_to_include->begin(), faces_to_include->end(), face_num) != faces_to_include->end()))
         {
             for (S32 i = 0; i < face->mNumIndices; i++)
             {
@@ -801,7 +801,7 @@ bool DAESaver::saveDAE(std::string filename)
             v4adapt verts(face->mPositions);
             v4adapt norms(face->mNormals);
 
-            LLVector2* newCoord = NULL;
+            LLVector2* newCoord = nullptr;
 
             if (applyTexCoord)
             {

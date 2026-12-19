@@ -26,6 +26,7 @@
 
 #include "lltextutil.h"
 
+#include <algorithm>
 #include "lluicolor.h"
 #include "lltextbox.h"
 #include "llurlmatch.h"
@@ -74,6 +75,17 @@ void LLTextUtil::textboxSetGreyedVal(LLTextBox *txtbox, const LLStyle::Params& n
     txtbox->appendText(text.substr(0, greyed_begin),        false, normal_style);
     txtbox->appendText(text.substr(greyed_begin, greyed_len),   false, greyed_style);
     txtbox->appendText(text.substr(greyed_begin + greyed_len),  false, normal_style);
+}
+
+bool LLTextUtil::findInsensitive(const std::string& haystack, const std::string& needle_upper)
+{
+    return std::search(
+        haystack.begin(), haystack.end(),
+        needle_upper.begin(), needle_upper.end(),
+        [](char a, char b)
+        {
+            return LLStringOps::toUpper(a) == b;
+        }) != haystack.end();
 }
 
 bool LLTextUtil::processUrlMatch(LLUrlMatch* match,LLTextBase* text_base, bool is_content_trusted)

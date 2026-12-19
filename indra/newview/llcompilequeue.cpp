@@ -317,7 +317,7 @@ bool LLFloaterScriptQueue::isDone() const
 ///----------------------------------------------------------------------------
 LLFloaterCompileQueue::LLFloaterCompileQueue(const LLSD& key)
   : LLFloaterScriptQueue(key)
-  , mLSLProc(NULL) // <FS:Ansariel> [LSL PreProc]
+  , mLSLProc(nullptr) // <FS:Ansariel> [LSL PreProc]
 {
     setTitle(LLTrans::getString("CompileQueueTitle"));
     setStartString(LLTrans::getString("CompileQueueStart"));
@@ -566,7 +566,7 @@ bool LLFloaterCompileQueue::processScript(LLHandle<LLFloaterCompileQueue> hfloat
         }
         else
         {
-            userData = HandleScriptUserData(pump.getName(), NULL);
+            userData = HandleScriptUserData(pump.getName(), nullptr);
         }
         // </FS:Ansariel>
 
@@ -996,7 +996,7 @@ void LLFloaterScriptQueue::objectScriptProcessingQueueCoro(std::string action, L
             LLInventoryObject::object_list_t inventory;
             if (obj)
             {
-                ObjectInventoryFetcher::ptr_t fetcher(new ObjectInventoryFetcher(maildrop, obj, NULL));
+                ObjectInventoryFetcher::ptr_t fetcher(new ObjectInventoryFetcher(maildrop, obj, nullptr));
 
                 fetcher->fetchInventory();
 

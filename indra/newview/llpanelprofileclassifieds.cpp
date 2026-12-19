@@ -579,9 +579,9 @@ public:
     {
         if (strings.size() != 4) return false;
         LLUUID classified_id(strings[0]);
-        S32 teleport_clicks = atoi(strings[1].c_str());
-        S32 map_clicks = atoi(strings[2].c_str());
-        S32 profile_clicks = atoi(strings[3].c_str());
+        S32 teleport_clicks = static_cast<S32>(std::strtol(strings[1].c_str(), nullptr, 10));
+        S32 map_clicks = static_cast<S32>(std::strtol(strings[2].c_str(), nullptr, 10));
+        S32 profile_clicks = static_cast<S32>(std::strtol(strings[3].c_str(), nullptr, 10));
 
         LLPanelProfileClassified::setClickThrough(
             classified_id, teleport_clicks, map_clicks, profile_clicks, false);
@@ -609,8 +609,8 @@ LLPanelProfileClassified::LLPanelProfileClassified()
  , mMapClicksNew(0)
  , mProfileClicksNew(0)
  , mPriceForListing(0)
- , mSnapshotCtrl(NULL)
- , mPublishFloater(NULL)
+ , mSnapshotCtrl(nullptr)
+ , mPublishFloater(nullptr)
  , mIsNew(false)
  , mIsNewWithErrors(false)
  , mCanClose(false)
@@ -623,7 +623,7 @@ LLPanelProfileClassified::LLPanelProfileClassified()
 LLPanelProfileClassified::~LLPanelProfileClassified()
 {
     sAllPanels.remove(this);
-    gGenericDispatcher.addHandler("classifiedclickthrough", NULL); // deregister our handler
+    gGenericDispatcher.addHandler("classifiedclickthrough", nullptr); // deregister our handler
 
     // [SL:KB] - Patch : UI-ProfileGroupFloater | Checked: 2010-11-28 (Catznip-2.4.0g) | Added: Catznip-2.4.0g
     if(getAvatarId().notNull())
@@ -705,7 +705,7 @@ bool LLPanelProfileClassified::postBuild()
         mCategoryCombo->add(LLTrans::getString(iter->second));
     }
 
-    mClassifiedNameEdit->setKeystrokeCallback(boost::bind(&LLPanelProfileClassified::onTitleChange, this), NULL);
+    mClassifiedNameEdit->setKeystrokeCallback(boost::bind(&LLPanelProfileClassified::onTitleChange, this), nullptr);
     mClassifiedDescEdit->setKeystrokeCallback(boost::bind(&LLPanelProfileClassified::onChange, this));
     mCategoryCombo->setCommitCallback(boost::bind(&LLPanelProfileClassified::onChange, this));
     mContentTypeCombo->setCommitCallback(boost::bind(&LLPanelProfileClassified::onChange, this));

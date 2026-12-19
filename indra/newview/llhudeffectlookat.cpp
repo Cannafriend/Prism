@@ -280,7 +280,7 @@ void LLHUDEffectLookAt::packData(LLMessageSystem *mesgsys)
     LLVector3d target_offset_global = mTargetOffsetGlobal;
     LLViewerObject* target_object = (LLViewerObject*)mTargetObject;
     LLViewerObject* source_object = (LLViewerObject*)mSourceObject;
-    LLVOAvatar* source_avatar = NULL;
+    LLVOAvatar* source_avatar = nullptr;
 
     if (!source_object) //kokua TODO: find out why this happens at all and fix there
     {
@@ -449,7 +449,7 @@ void LLHUDEffectLookAt::setTargetObjectAndOffset(LLViewerObject *objp, LLVector3
 //-----------------------------------------------------------------------------
 void LLHUDEffectLookAt::setTargetPosGlobal(const LLVector3d &target_pos_global)
 {
-    mTargetObject = NULL;
+    mTargetObject = nullptr;
     mTargetOffsetGlobal = target_pos_global;
 }
 
@@ -669,7 +669,7 @@ bool LLHUDEffectLookAt::setLookAt(ELookAtType target_type, LLViewerObject *objec
 //-----------------------------------------------------------------------------
 void LLHUDEffectLookAt::clearLookAtTarget()
 {
-    mTargetObject = NULL;
+    mTargetObject = nullptr;
     mTargetOffsetGlobal.clearVec();
     mTargetType = LOOKAT_TARGET_NONE;
     if (mSourceObject.notNull())
@@ -688,7 +688,7 @@ void LLHUDEffectLookAt::markDead()
         ((LLVOAvatar*)(LLViewerObject*)mSourceObject)->removeAnimationData("LookAtPoint");
     }
 
-    mSourceObject = NULL;
+    mSourceObject = nullptr;
     clearLookAtTarget();
     LLHUDEffect::markDead();
 }

@@ -63,8 +63,8 @@ extern "C" {
 #undef LL_PA_SYM
 
 static bool sSymsGrabbed = false;
-static apr_pool_t *sSymPADSOMemoryPool = NULL;
-static apr_dso_handle_t *sSymPADSOHandleG = NULL;
+static apr_pool_t *sSymPADSOMemoryPool = nullptr;
+static apr_dso_handle_t *sSymPADSOHandleG = nullptr;
 
 bool grab_pa_syms(std::string pulse_dso_name)
 {
@@ -77,12 +77,12 @@ bool grab_pa_syms(std::string pulse_dso_name)
     bool sym_error = false;
     bool rtn = false;
     apr_status_t rv;
-    apr_dso_handle_t *sSymPADSOHandle = NULL;
+    apr_dso_handle_t *sSymPADSOHandle = nullptr;
 
 #define LL_PA_SYM(REQUIRED, PASYM, RTN, ...) do{rv = apr_dso_sym((apr_dso_handle_sym_t*)&ll##PASYM, sSymPADSOHandle, #PASYM); if (rv != APR_SUCCESS) { if (REQUIRED) sym_error = true;} } while(0);
 
     //attempt to load the shared library
-    apr_pool_create(&sSymPADSOMemoryPool, NULL);
+    apr_pool_create(&sSymPADSOMemoryPool, nullptr);
 
     if ( APR_SUCCESS == (rv = apr_dso_load(&sSymPADSOHandle,
                            pulse_dso_name.c_str(),
@@ -95,7 +95,7 @@ bool grab_pa_syms(std::string pulse_dso_name)
         if ( sSymPADSOHandle )
         {
             sSymPADSOHandleG = sSymPADSOHandle;
-            sSymPADSOHandle = NULL;
+            sSymPADSOHandle = nullptr;
         }
 
         rtn = !sym_error;
@@ -125,13 +125,13 @@ void ungrab_pa_syms()
     if ( sSymPADSOHandleG )
     {
         apr_dso_unload(sSymPADSOHandleG);
-        sSymPADSOHandleG = NULL;
+        sSymPADSOHandleG = nullptr;
     }
 
     if ( sSymPADSOMemoryPool )
     {
         apr_pool_destroy(sSymPADSOMemoryPool);
-        sSymPADSOMemoryPool = NULL;
+        sSymPADSOMemoryPool = nullptr;
     }
 
     // NULL-out all of the symbols we'd grabbed
@@ -181,8 +181,8 @@ public:
 
 VolumeCatcherImpl::VolumeCatcherImpl()
     : mDesiredVolume(0.0f),
-      mMainloop(NULL),
-      mPAContext(NULL),
+      mMainloop(nullptr),
+      mPAContext(nullptr),
       mConnected(false),
       mGotSyms(false)
 {
@@ -226,7 +226,7 @@ void VolumeCatcherImpl::init()
                 llpa_proplist_sets(proplist, PA_PROP_APPLICATION_VERSION, "1");
 
                 // plain old pa_context_new() is broken!
-                mPAContext = llpa_context_new_with_proplist(api, NULL, proplist);
+                mPAContext = llpa_context_new_with_proplist(api, nullptr, proplist);
 
                 llpa_proplist_free(proplist);
             }
@@ -239,7 +239,7 @@ void VolumeCatcherImpl::init()
     {
         llpa_context_set_state_callback(mPAContext, callback_context_state, this);
         pa_context_flags_t cflags = (pa_context_flags)0; // maybe add PA_CONTEXT_NOAUTOSPAWN?
-        if (llpa_context_connect(mPAContext, NULL, cflags, NULL) >= 0)
+        if (llpa_context_connect(mPAContext, nullptr, cflags, nullptr) >= 0)
         {
             // Okay!  We haven't definitely connected, but we
             // haven't definitely failed yet.
@@ -261,13 +261,13 @@ void VolumeCatcherImpl::cleanup()
         llpa_context_disconnect(mPAContext);
         llpa_context_unref(mPAContext);
     }
-    mPAContext = NULL;
+    mPAContext = nullptr;
 
     if (mGotSyms && mMainloop)
     {
         llpa_mainloop_free(mMainloop);
     }
-    mMainloop = NULL;
+    mMainloop = nullptr;
 }
 
 void VolumeCatcherImpl::setVolume(F32 volume)
@@ -288,7 +288,7 @@ void VolumeCatcherImpl::pump()
 {
     // <FS:Beq> PR#17 makidoll: Fix Linux volume catcher
     if (mGotSyms && mMainloop) {
-        llpa_mainloop_iterate(mMainloop, 0, NULL);
+        llpa_mainloop_iterate(mMainloop, 0, nullptr);
     }
     // </FS:Beq>
 }
@@ -311,7 +311,7 @@ void VolumeCatcherImpl::connected_okay()
                         this);
     if ((op = llpa_context_subscribe(mPAContext, (pa_subscription_mask_t)
                      (PA_SUBSCRIPTION_MASK_SINK_INPUT),
-                     NULL, NULL)))
+                     nullptr, nullptr)))
     {
         llpa_operation_unref(op);
     }
@@ -335,8 +335,8 @@ void VolumeCatcherImpl::update_index_volume(U32 index, F32 volume)
     pa_context *c = mPAContext;
     uint32_t idx = index;
     const pa_cvolume *cvolumep = &cvol;
-    pa_context_success_cb_t cb = NULL; // okay as null
-    void *userdata = NULL; // okay as null
+    pa_context_success_cb_t cb = nullptr; // okay as null
+    void *userdata = nullptr; // okay as null
 
     pa_operation *op;
     if ((op = llpa_context_set_sink_input_volume(c, idx, cvolumep, cb, userdata)))
@@ -491,7 +491,7 @@ VolumeCatcher::VolumeCatcher()
 VolumeCatcher::~VolumeCatcher()
 {
     delete pimpl;
-    pimpl = NULL;
+    pimpl = nullptr;
 }
 
 void VolumeCatcher::setVolume(F32 volume)

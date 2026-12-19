@@ -65,10 +65,10 @@ FSParticipantList::FSParticipantList(LLSpeakerMgr* data_source,
                                      bool can_toggle_icons /*= true*/) :
     mSpeakerMgr(data_source),
     mAvatarList(avatar_list),
-    mParticipantListMenu(NULL),
+    mParticipantListMenu(nullptr),
     mExcludeAgent(exclude_agent),
-    mValidateSpeakerCallback(NULL),
-    mInsertMentionCallback(NULL),
+    mValidateSpeakerCallback(nullptr),
+    mInsertMentionCallback(nullptr),
     mConvType(CONV_UNKNOWN)
 {
     LLNearbyVoiceModeration::getInstance();
@@ -99,7 +99,7 @@ FSParticipantList::FSParticipantList(LLSpeakerMgr* data_source,
     }
     else
     {
-        mAvatarList->setContextMenu(NULL);
+        mAvatarList->setContextMenu(nullptr);
     }
 
     if (use_context_menu && can_toggle_icons)
@@ -169,11 +169,11 @@ FSParticipantList::~FSParticipantList()
     if (mParticipantListMenu)
     {
         delete mParticipantListMenu;
-        mParticipantListMenu = NULL;
+        mParticipantListMenu = nullptr;
     }
 
-    mAvatarList->setContextMenu(NULL);
-    mAvatarList->setComparator(NULL);
+    mAvatarList->setContextMenu(nullptr);
+    mAvatarList->setComparator(nullptr);
 }
 
 void FSParticipantList::setSpeakingIndicatorsVisible(bool visible)
@@ -707,7 +707,7 @@ bool FSParticipantList::FSParticipantListMenu::isGroupModerator()
 bool FSParticipantList::FSParticipantListMenu::hasAbilityToBan()
 {
     LLSpeakerMgr * speaker_manager = mParent.mSpeakerMgr;
-    if (NULL == speaker_manager)
+    if (nullptr == speaker_manager)
     {
         LL_WARNS() << "Speaker manager is missing" << LL_ENDL;
         return false;
@@ -720,7 +720,7 @@ bool FSParticipantList::FSParticipantListMenu::hasAbilityToBan()
 bool FSParticipantList::FSParticipantListMenu::canBanSelectedMember(const LLUUID& participant_uuid)
 {
     LLSpeakerMgr * speaker_manager = mParent.mSpeakerMgr;
-    if (NULL == speaker_manager)
+    if (nullptr == speaker_manager)
     {
         LL_WARNS() << "Speaker manager is missing" << LL_ENDL;
         return false;
@@ -772,7 +772,7 @@ bool FSParticipantList::FSParticipantListMenu::canBanSelectedMember(const LLUUID
 void FSParticipantList::FSParticipantListMenu::banSelectedMember(const LLUUID& participant_uuid)
 {
     LLSpeakerMgr * speaker_manager = mParent.mSpeakerMgr;
-    if (NULL == speaker_manager)
+    if (nullptr == speaker_manager)
     {
         LL_WARNS() << "Speaker manager is missing" << LL_ENDL;
         return;

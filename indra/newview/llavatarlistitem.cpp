@@ -77,16 +77,16 @@ LLAvatarListItem::Params::Params()
 LLAvatarListItem::LLAvatarListItem(bool not_from_ui_factory/* = true*/)
     : LLPanel(),
     LLFriendObserver(),
-    mAvatarIcon(NULL),
-    mAvatarName(NULL),
-    mLastInteractionTime(NULL),
-    mBtnPermissionOnline(NULL),
-    mBtnPermissionMap(NULL),
-    mBtnPermissionEditMine(NULL),
-    mIconPermissionEditTheirs(NULL),
-    mSpeakingIndicator(NULL),
-    mInfoBtn(NULL),
-    mProfileBtn(NULL),
+    mAvatarIcon(nullptr),
+    mAvatarName(nullptr),
+    mLastInteractionTime(nullptr),
+    mBtnPermissionOnline(nullptr),
+    mBtnPermissionMap(nullptr),
+    mBtnPermissionEditMine(nullptr),
+    mIconPermissionEditTheirs(nullptr),
+    mSpeakingIndicator(nullptr),
+    mInfoBtn(nullptr),
+    mProfileBtn(nullptr),
     mOnlineStatus(E_UNKNOWN),
     mShowInfoBtn(true),
     mShowProfileBtn(true),
@@ -947,7 +947,7 @@ bool LLAvatarListItem::showPermissions(bool visible)
     }
 
     updateChildren();
-    return NULL != relation;
+    return nullptr != relation;
 }
 
 void LLAvatarListItem::onPermissionOnlineClick()

@@ -508,8 +508,8 @@ void LLInvFVBridge::removeBatch(std::vector<LLFolderViewModelItem*>& batch)
     // Deactivate gestures when moving them into Trash
     LLInvFVBridge* bridge;
     LLInventoryModel* model = getInventoryModel();
-    LLViewerInventoryItem* item = NULL;
-    LLViewerInventoryCategory* cat = NULL;
+    LLViewerInventoryItem* item = nullptr;
+    LLViewerInventoryCategory* cat = nullptr;
     LLInventoryModel::cat_array_t   descendent_categories;
     LLInventoryModel::item_array_t  descendent_items;
     size_t count = batch.size();
@@ -566,7 +566,7 @@ void  LLInvFVBridge::removeBatchNoCheck(std::vector<LLFolderViewModelItem*>&  ba
     if(!model) return;
     LLMessageSystem* msg = gMessageSystem;
     const LLUUID trash_id = model->findCategoryUUIDForType(LLFolderType::FT_TRASH);
-    LLViewerInventoryItem* item = NULL;
+    LLViewerInventoryItem* item = nullptr;
     uuid_vec_t move_ids;
     LLInventoryModel::update_map_t update;
     bool start_new_message = true;
@@ -611,7 +611,7 @@ void  LLInvFVBridge::removeBatchNoCheck(std::vector<LLFolderViewModelItem*>&  ba
             msg->nextBlockFast(_PREHASH_InventoryData);
             msg->addUUIDFast(_PREHASH_ItemID, item->getUUID());
             msg->addUUIDFast(_PREHASH_FolderID, trash_id);
-            msg->addString("NewName", NULL);
+            msg->addString("NewName", nullptr);
             if(msg->isSendFullFast(_PREHASH_InventoryData))
             {
                 start_new_message = true;
@@ -843,7 +843,7 @@ void hide_context_entries(LLMenuGL& menu,
         // between two separators).
         if (found)
         {
-            const bool is_entry_separator = (dynamic_cast<LLMenuItemSeparatorGL *>(menu_item) != NULL);
+            const bool is_entry_separator = (dynamic_cast<LLMenuItemSeparatorGL *>(menu_item) != nullptr);
             found = !(is_entry_separator && is_previous_entry_separator);
             is_previous_entry_separator = is_entry_separator;
         }
@@ -895,7 +895,7 @@ void LLInvFVBridge::getClipboardEntries(bool show_asset_id,
                                         menuentry_vec_t &disabled_items, U32 flags)
 {
     const LLInventoryObject *obj = getInventoryObject();
-    bool single_folder_root = (mRoot == NULL);
+    bool single_folder_root = (mRoot == nullptr);
     bool is_cof = isCOFFolder();
     bool is_inbox = isInboxFolder();
 
@@ -1406,7 +1406,7 @@ bool LLInvFVBridge::startDrag(EDragAndDropType* type, LLUUID* id) const
 
 LLInventoryObject* LLInvFVBridge::getInventoryObject() const
 {
-    LLInventoryObject* obj = NULL;
+    LLInventoryObject* obj = nullptr;
     LLInventoryModel* model = getInventoryModel();
     if(model)
     {
@@ -1418,13 +1418,13 @@ LLInventoryObject* LLInvFVBridge::getInventoryObject() const
 LLInventoryModel* LLInvFVBridge::getInventoryModel() const
 {
     LLInventoryPanel* panel = mInventoryPanel.get();
-    return panel ? panel->getModel() : NULL;
+    return panel ? panel->getModel() : nullptr;
 }
 
 LLInventoryFilter* LLInvFVBridge::getInventoryFilter() const
 {
     LLInventoryPanel* panel = mInventoryPanel.get();
-    return panel ? &(panel->getFilter()) : NULL;
+    return panel ? &(panel->getFilter()) : nullptr;
 }
 
 bool LLInvFVBridge::isItemInTrash() const
@@ -1601,7 +1601,7 @@ LLInvFVBridge* LLInvFVBridge::createBridge(LLAssetType::EType asset_type,
                                            const LLUUID& uuid,
                                            U32 flags)
 {
-    LLInvFVBridge* new_listener = NULL;
+    LLInvFVBridge* new_listener = nullptr;
     switch(asset_type)
     {
         case LLAssetType::AT_TEXTURE:
@@ -1756,7 +1756,7 @@ void LLInvFVBridge::purgeItem(LLInventoryModel *model, const LLUUID &uuid)
     LLInventoryObject* obj = model->getObject(uuid);
     if (obj)
     {
-        remove_inventory_object(uuid, NULL);
+        remove_inventory_object(uuid, nullptr);
     }
 }
 
@@ -1796,7 +1796,7 @@ bool LLInvFVBridge::canShare() const
             else
             {
                 // Categories can be given.
-                can_share = (model->getCategory(mUUID) != NULL);
+                can_share = (model->getCategory(mUUID) != nullptr);
             }
 
             const LLUUID trash_id = gInventory.findCategoryUUIDForType(LLFolderType::FT_TRASH);
@@ -1847,7 +1847,7 @@ bool LLInvFVBridge::canListOnMarketplaceNow() const
     bool can_list = true;
 
     const LLInventoryObject* obj = getInventoryObject();
-    can_list &= (obj != NULL);
+    can_list &= (obj != nullptr);
 
     if (can_list)
     {
@@ -1856,7 +1856,7 @@ bool LLInvFVBridge::canListOnMarketplaceNow() const
 
         if (can_list)
         {
-            LLFolderViewFolder * object_folderp =   mInventoryPanel.get() ? mInventoryPanel.get()->getFolderByID(object_id) : NULL;
+            LLFolderViewFolder * object_folderp =   mInventoryPanel.get() ? mInventoryPanel.get()->getFolderByID(object_id) : nullptr;
             if (object_folderp)
             {
                 can_list = !static_cast<LLFolderBridge*>(object_folderp->getViewModelItem())->isLoading();
@@ -2260,7 +2260,7 @@ LLUIImagePtr LLItemBridge::getIconOverlay() const
         return LLUI::getUIImage("Inv_Link");
     }
 
-    return NULL;
+    return nullptr;
 }
 
 // virtual
@@ -2433,7 +2433,7 @@ bool LLItemBridge::renameItem(const std::string& new_name)
     {
         LLSD updates;
         updates["name"] = new_name;
-        update_inventory_item(item->getUUID(),updates, NULL);
+        update_inventory_item(item->getUUID(),updates, nullptr);
     }
 
     // return false because we either notified observers
@@ -2550,7 +2550,7 @@ bool LLItemBridge::isItemCopyable(bool can_copy_as_link) const
     //   - it doesn't point to another link [see LLViewerInventoryItem::getLinkedItem() which returns NULL in that case]
     if (item->getIsLinkType())
     {
-        return (NULL != item->getLinkedItem());
+        return (nullptr != item->getLinkedItem());
     }
 
     // User can copy the item if:
@@ -2581,7 +2581,7 @@ LLViewerInventoryItem* LLItemBridge::getItem() const
         return model->getItem(mUUID);
     }
 
-    return NULL;
+    return nullptr;
 }
 
 // virtual
@@ -2600,7 +2600,7 @@ const LLUUID& LLItemBridge::getThumbnailUUID() const
 
 bool LLItemBridge::isFavorite() const
 {
-    LLViewerInventoryItem* item = NULL;
+    LLViewerInventoryItem* item = nullptr;
     LLInventoryModel* model = getInventoryModel();
     if (model)
     {
@@ -2999,7 +2999,7 @@ bool LLFolderBridge::dragCategoryIntoFolder(LLInventoryCategory* inv_cat,
 
     // check to make sure source is agent inventory, and is represented there.
     LLToolDragAndDrop::ESource source = LLToolDragAndDrop::getInstance()->getSource();
-    const bool is_agent_inventory = (model->getCategory(cat_id) != NULL)
+    const bool is_agent_inventory = (model->getCategory(cat_id) != nullptr)
         && (LLToolDragAndDrop::SOURCE_AGENT == source);
 
     bool accept = false;
@@ -3221,7 +3221,7 @@ bool LLFolderBridge::dragCategoryIntoFolder(LLInventoryCategory* inv_cat,
         if (is_movable && !move_is_into_landmarks)
         {
             LLInventoryPanel* active_panel = LLInventoryPanel::getActiveInventoryPanel(false);
-            is_movable = active_panel != NULL;
+            is_movable = active_panel != nullptr;
 
             // For a folder to pass the filter all its descendants are required to pass.
             // We make this exception to allow reordering folders within an inventory panel,
@@ -3235,12 +3235,12 @@ bool LLFolderBridge::dragCategoryIntoFolder(LLInventoryCategory* inv_cat,
             }
             else
             {
-                LLFolderView* active_folder_view = NULL;
+                LLFolderView* active_folder_view = nullptr;
 
                 if (is_movable)
                 {
                     active_folder_view = active_panel->getRootFolder();
-                    is_movable = active_folder_view != NULL;
+                    is_movable = active_folder_view != nullptr;
                 }
 
                 if (is_movable && use_filter)
@@ -3492,7 +3492,7 @@ bool LLFolderBridge::dragCategoryIntoFolder(LLInventoryCategory* inv_cat,
                     }
                 }
             };
-            accept = move_inv_category_world_to_agent(cat_id, mUUID, drop, callback, NULL, filter);
+            accept = move_inv_category_world_to_agent(cat_id, mUUID, drop, callback, nullptr, filter);
         }
     }
     else if (LLToolDragAndDrop::SOURCE_LIBRARY == source)
@@ -3519,7 +3519,7 @@ bool LLFolderBridge::dragCategoryIntoFolder(LLInventoryCategory* inv_cat,
 
 void warn_move_inventory(LLViewerObject* object, std::shared_ptr<LLMoveInv> move_inv)
 {
-    const char* dialog = NULL;
+    const char* dialog = nullptr;
     if (object->flagScripted())
     {
         dialog = "MoveInventoryFromScriptedObject";
@@ -3535,9 +3535,9 @@ void warn_move_inventory(LLViewerObject* object, std::shared_ptr<LLMoveInv> move
     // Notification blocks user from interacting with inventories so everything that comes after first message
     // is part of this message - don'r show it again
     // Note: workaround for MAINT-5495 untill proper refactoring and warning system for Drag&Drop can be made.
-    if (notification_ptr == NULL
+    if (notification_ptr == nullptr
         || !notification_ptr->isActive()
-        || LLNotificationsUtil::find(notification_ptr->getID()) == NULL
+        || LLNotificationsUtil::find(notification_ptr->getID()) == nullptr
         || inv_ptr->mCategoryID != move_inv->mCategoryID
         || inv_ptr->mObjectID != move_inv->mObjectID)
     {
@@ -3718,8 +3718,8 @@ void LLRightClickInventoryFetchDescendentsObserver::execute(bool clear_observer)
         }
 
         uuid_vec_t ids;
-        LLRightClickInventoryFetchObserver* outfit = NULL;
-        LLRightClickInventoryFetchDescendentsObserver* categories = NULL;
+        LLRightClickInventoryFetchObserver* outfit = nullptr;
+        LLRightClickInventoryFetchDescendentsObserver* categories = nullptr;
 
         // Fetch the items
         if (item_count)
@@ -3825,7 +3825,7 @@ void LLInventoryCopyAndWearObserver::changed(U32 mask)
         if (mFolderAdded)
         {
             LLViewerInventoryCategory* category = gInventory.getCategory(mCatID);
-            if (NULL == category)
+            if (nullptr == category)
             {
                 LL_WARNS() << "gInventory.getCategory(" << mCatID
                         << ") was NULL" << LL_ENDL;
@@ -4228,7 +4228,7 @@ void LLFolderBridge::copyOutfitToClipboard()
             LLViewerInventoryItem* item = gInventory.getItem(uuid);
 
             i++;
-            if (item != NULL)
+            if (item != nullptr)
             {
                 // Append a newline to all but the last line
                 text += i != item_count ? item->getName() + "\n" : item->getName();
@@ -4356,7 +4356,7 @@ LLUIImagePtr LLFolderBridge::getIconOverlay() const
     {
         return LLUI::getUIImage("Inv_Link");
     }
-    return NULL;
+    return nullptr;
 }
 
 bool LLFolderBridge::renameItem(const std::string& new_name)
@@ -4519,7 +4519,7 @@ void LLFolderBridge::perform_pasteFromClipboard()
         std::vector<LLUUID> objects;
         LLClipboard::instance().pasteFromClipboard(objects);
 
-        LLPointer<LLInventoryCallback> cb = NULL;
+        LLPointer<LLInventoryCallback> cb = nullptr;
         LLInventoryPanel* panel = mInventoryPanel.get();
         if (panel->getRootFolder()->isSingleFolderMode() && panel->getRootFolderID() == mUUID)
         {
@@ -4883,7 +4883,7 @@ void LLFolderBridge::pasteLinkFromClipboard()
         }
 
 
-        LLPointer<LLInventoryCallback> cb = NULL;
+        LLPointer<LLInventoryCallback> cb = nullptr;
         LLInventoryPanel* panel = mInventoryPanel.get();
         if (panel->getRootFolder()->isSingleFolderMode())
         {
@@ -4933,7 +4933,7 @@ bool LLFolderBridge::checkFolderForContentsOfType(LLInventoryModel* model, LLInv
 void LLFolderBridge::buildContextMenuOptions(U32 flags, menuentry_vec_t&   items, menuentry_vec_t& disabled_items)
 {
     LLInventoryModel* model = getInventoryModel();
-    llassert(model != NULL);
+    llassert(model != nullptr);
 
     const LLUUID &trash_id = model->findCategoryUUIDForType(LLFolderType::FT_TRASH);
     const LLUUID &lost_and_found_id = model->findCategoryUUIDForType(LLFolderType::FT_LOST_AND_FOUND);
@@ -5364,7 +5364,7 @@ void LLFolderBridge::buildContextMenuFolderOptions(U32 flags,   menuentry_vec_t&
 // [/SL:KB]
 
     // Only enable calling-card related options for non-system folders.
-    if (!is_system_folder && is_agent_inventory && (mRoot != NULL))
+    if (!is_system_folder && is_agent_inventory && (mRoot != nullptr))
     {
         LLIsType is_callingcard(LLAssetType::AT_CALLINGCARD);
         if (mCallingCards || checkFolderForContentsOfType(model, is_callingcard))
@@ -5394,7 +5394,7 @@ void LLFolderBridge::buildContextMenuFolderOptions(U32 flags,   menuentry_vec_t&
     }
 
     //skip the rest options in single-folder mode
-    if (mRoot == NULL)
+    if (mRoot == nullptr)
     {
         return;
     }
@@ -5531,7 +5531,7 @@ bool LLFolderBridge::dragOrDrop(MASK mask, bool drop,
 {
     LLInventoryItem* inv_item = (LLInventoryItem*)cargo_data;
 
-    static LLPointer<LLInventoryCallback> drop_cb = NULL;
+    static LLPointer<LLInventoryCallback> drop_cb = nullptr;
     LLInventoryPanel* panel = mInventoryPanel.get();
     LLToolDragAndDrop* drop_tool = LLToolDragAndDrop::getInstance();
     if (drop
@@ -5603,14 +5603,14 @@ bool LLFolderBridge::dragOrDrop(MASK mask, bool drop,
 
     if (!drop || drop_tool->getCargoIndex() + 1 == drop_tool->getCargoCount())
     {
-        drop_cb = NULL;
+        drop_cb = nullptr;
     }
     return accept;
 }
 
 LLViewerInventoryCategory* LLFolderBridge::getCategory() const
 {
-    LLViewerInventoryCategory* cat = NULL;
+    LLViewerInventoryCategory* cat = nullptr;
     LLInventoryModel* model = getInventoryModel();
     if(model)
     {
@@ -6194,8 +6194,8 @@ void LLFolderBridge::dropToFavorites(LLInventoryItem* inv_item, LLPointer<LLInve
     // to have new one placed before target (on which it was dropped). See EXT-4312.
     LLPointer<AddFavoriteLandmarkCallback> cb_fav = new AddFavoriteLandmarkCallback();
     LLInventoryPanel* panel = mInventoryPanel.get();
-    LLFolderViewItem* drag_over_item = panel ? panel->getRootFolder()->getDraggingOverItem() : NULL;
-    LLFolderViewModelItemInventory* view_model = drag_over_item ? static_cast<LLFolderViewModelItemInventory*>(drag_over_item->getViewModelItem()) : NULL;
+    LLFolderViewItem* drag_over_item = panel ? panel->getRootFolder()->getDraggingOverItem() : nullptr;
+    LLFolderViewModelItemInventory* view_model = drag_over_item ? static_cast<LLFolderViewModelItemInventory*>(drag_over_item->getViewModelItem()) : nullptr;
     if (view_model)
     {
         cb_fav.get()->setTargetLandmarkId(view_model->getUUID());
@@ -6236,7 +6236,7 @@ void LLFolderBridge::dropToOutfit(LLInventoryItem* inv_item, bool move_is_into_c
     }
     else
     {
-        LLPointer<LLInventoryCallback> cb = NULL;
+        LLPointer<LLInventoryCallback> cb = nullptr;
         link_inventory_object(mUUID, LLConstPointer<LLInventoryObject>(inv_item), cb);
     }
 }
@@ -6384,7 +6384,7 @@ bool LLFolderBridge::dragItemIntoFolder(LLInventoryItem* inv_item,
     // We shouldn't allow to drop non recent items into recent tab (or some similar transactions)
     // while we are allowing to interact with regular filtered inventory
     bool use_filter = filter_types && (filter_types&LLInventoryFilter::FILTERTYPE_DATE || (filter_types&LLInventoryFilter::FILTERTYPE_OBJECT)==0);
-    LLViewerObject* object = NULL;
+    LLViewerObject* object = nullptr;
     if(LLToolDragAndDrop::SOURCE_AGENT == source)
     {
         const LLUUID &trash_id = model->findCategoryUUIDForType(LLFolderType::FT_TRASH);
@@ -6685,7 +6685,7 @@ bool LLFolderBridge::dragItemIntoFolder(LLInventoryItem* inv_item,
                 move_inv->mCallback = [item_id, cb](S32, void*, const LLMoveInv* move_inv) mutable
                     { cb->fire(item_id); };
             }
-            move_inv->mUserData = NULL;
+            move_inv->mUserData = nullptr;
             if(is_move)
             {
                 warn_move_inventory(object, move_inv);
@@ -6808,73 +6808,6 @@ bool LLFolderBridge::dragItemIntoFolder(LLInventoryItem* inv_item,
     }
     return accept;
 }
-
-// <FS:CR> Left unused from FIRE-7219
-#if 0
-// static
-bool check_category(LLInventoryModel* model,
-                    const LLUUID& cat_id,
-                    LLInventoryPanel* active_panel,
-                    LLInventoryFilter* filter)
-{
-    if (!model || !active_panel || !filter)
-        return false;
-
-    if (!filter->checkFolder(cat_id))
-    {
-        return false;
-    }
-
-    LLInventoryModel::cat_array_t descendent_categories;
-    LLInventoryModel::item_array_t descendent_items;
-    model->collectDescendents(cat_id, descendent_categories, descendent_items, true);
-
-    auto num_descendent_categories = descendent_categories.size();
-    auto num_descendent_items = descendent_items.size();
-
-    if (num_descendent_categories + num_descendent_items == 0)
-    {
-        // Empty folder should be checked as any other folder view item.
-        // If we are filtering by date the folder should not pass because
-        // it doesn't have its own creation date. See LLInvFVBridge::getCreationDate().
-        return check_item(cat_id, active_panel, filter);
-    }
-
-    for (size_t i = 0; i < num_descendent_categories; ++i)
-    {
-        LLInventoryCategory* category = descendent_categories[i];
-        if(!check_category(model, category->getUUID(), active_panel, filter))
-        {
-            return false;
-        }
-    }
-
-    for (size_t i = 0; i < num_descendent_items; ++i)
-    {
-        LLViewerInventoryItem* item = descendent_items[i];
-        if(!check_item(item->getUUID(), active_panel, filter))
-        {
-            return false;
-        }
-    }
-
-    return true;
-}
-
-// static
-bool check_item(const LLUUID& item_id,
-                LLInventoryPanel* active_panel,
-                LLInventoryFilter* filter)
-{
-    if (!active_panel || !filter) return false;
-
-    LLFolderViewItem* fv_item = active_panel->getItemByID(item_id);
-    if (!fv_item) return false;
-
-    return filter->check(fv_item->getViewModelItem());
-}
-#endif // 0
-// <FS:CR> Unused 2013.10.12
 
 // <FS:Ansariel> Special for locked folders
 bool LLFolderBridge::isLocked() const
@@ -7260,7 +7193,7 @@ class LLCallingCardObserver : public LLFriendObserver
 {
 public:
     LLCallingCardObserver(LLCallingCardBridge* bridge) : mBridgep(bridge) {}
-    virtual ~LLCallingCardObserver() { mBridgep = NULL; }
+    virtual ~LLCallingCardObserver() { mBridgep = nullptr; }
     virtual void changed(U32 mask)
     {
         if (mask & LLFriendObserver::ONLINE)
@@ -7297,7 +7230,7 @@ LLCallingCardBridge::~LLCallingCardBridge()
 void LLCallingCardBridge::refreshFolderViewItem()
 {
     LLInventoryPanel* panel = mInventoryPanel.get();
-    LLFolderViewItem* itemp = panel ? panel->getItemByID(mUUID) : NULL;
+    LLFolderViewItem* itemp = panel ? panel->getItemByID(mUUID) : nullptr;
     if (itemp)
     {
         itemp->refresh();
@@ -7959,7 +7892,7 @@ LLUIImagePtr LLObjectBridge::getIcon() const
 
 LLInventoryObject* LLObjectBridge::getObject() const
 {
-    LLInventoryObject* object = NULL;
+    LLInventoryObject* object = nullptr;
     LLInventoryModel* model = getInventoryModel();
     if(model)
     {
@@ -7975,7 +7908,7 @@ LLViewerInventoryItem* LLObjectBridge::getItem() const
     {
        return model->getItem(mUUID);
     }
-    return NULL;
+    return nullptr;
 }
 
 LLViewerInventoryCategory* LLObjectBridge::getCategory() const
@@ -7985,7 +7918,7 @@ LLViewerInventoryCategory* LLObjectBridge::getCategory() const
     {
         return model->getCategory(mUUID);
     }
-    return NULL;
+    return nullptr;
 }
 
 // <FS:Zi> Texture Refresh on worn attachments
@@ -8011,11 +7944,11 @@ void handle_attachment_texture_refresh(const LLUUID& idItem)
 
         // NULL means, we don't have individual texture faces selected,
         // so refresh them all
-        handle_object_tex_refresh(child, NULL);
+        handle_object_tex_refresh(child, nullptr);
     }
 
     // texture refresh the root prim, too
-    handle_object_tex_refresh(pAttachObj, NULL);
+    handle_object_tex_refresh(pAttachObj, nullptr);
 }
 // </FS:Zi>
 
@@ -8033,7 +7966,7 @@ void LLObjectBridge::performAction(LLInventoryModel* model, std::string action)
             //static LLCachedControl<U32> add_attachment_behavior(gSavedSettings, "InventoryAddAttachmentBehavior", 0);
             //rez_attachment(item, NULL, ("attach" == action) ? (add_attachment_behavior() == 1) : true); // Replace if "Wear"ing.
             static LLCachedControl<bool> replace_item(gSavedSettings, "FSDoubleClickAddInventoryObjects", false);
-            rez_attachment(item, NULL, ("attach" == action) ? !replace_item : true); // Replace if "Wear"ing.
+            rez_attachment(item, nullptr, ("attach" == action) ? !replace_item : true); // Replace if "Wear"ing.
             // </FS>
         }
         else if(item && item->isFinished())
@@ -8048,7 +7981,7 @@ void LLObjectBridge::performAction(LLInventoryModel* model, std::string action)
                 std::string(),
                 cb);
         }
-        gFocusMgr.setKeyboardFocus(NULL);
+        gFocusMgr.setKeyboardFocus(nullptr);
     }
     else if ("wear_add" == action)
     {
@@ -9010,7 +8943,7 @@ LLUIImagePtr LLLinkFolderBridge::getIcon() const
     const LLInventoryObject *obj = getInventoryObject();
     if (obj)
     {
-        LLViewerInventoryCategory* cat = NULL;
+        LLViewerInventoryCategory* cat = nullptr;
         LLInventoryModel* model = getInventoryModel();
         if(model)
         {
@@ -9145,7 +9078,7 @@ LLViewerInventoryItem* LLInvFVBridgeAction::getItem() const
 {
     if (mModel)
         return (LLViewerInventoryItem*)mModel->getItem(mUUID);
-    return NULL;
+    return nullptr;
 }
 
 class LLTextureBridgeAction: public LLInvFVBridgeAction
@@ -9449,7 +9382,7 @@ LLInvFVBridgeAction* LLInvFVBridgeAction::createAction(LLAssetType::EType asset_
                                                        const LLUUID& uuid,
                                                        LLInventoryModel* model)
 {
-    LLInvFVBridgeAction* action = NULL;
+    LLInvFVBridgeAction* action = nullptr;
     switch(asset_type)
     {
         case LLAssetType::AT_TEXTURE:
@@ -9525,7 +9458,7 @@ LLInvFVBridge* LLRecentInventoryBridgeBuilder::createBridge(
     const LLUUID& uuid,
     U32 flags /*= 0x00*/ ) const
 {
-    LLInvFVBridge* new_listener = NULL;
+    LLInvFVBridge* new_listener = nullptr;
     if (asset_type == LLAssetType::AT_CATEGORY
         && actual_asset_type != LLAssetType::AT_LINK_FOLDER)
     {
@@ -9572,7 +9505,7 @@ LLInvFVBridge* LLFavoritesInventoryBridgeBuilder::createBridge(
     const LLUUID& uuid,
     U32 flags /*= 0x00*/) const
 {
-    LLInvFVBridge* new_listener = NULL;
+    LLInvFVBridge* new_listener = nullptr;
     if (asset_type == LLAssetType::AT_CATEGORY
         && actual_asset_type != LLAssetType::AT_LINK_FOLDER)
     {
@@ -9661,7 +9594,7 @@ LLInvFVBridge* LLWornInventoryBridgeBuilder::createBridge(
     const LLUUID& uuid,
     U32 flags /*= 0x00*/ ) const
 {
-    LLInvFVBridge* new_listener = NULL;
+    LLInvFVBridge* new_listener = nullptr;
     switch(asset_type)
     {
     case LLAssetType::AT_CATEGORY:

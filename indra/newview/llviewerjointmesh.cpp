@@ -209,7 +209,7 @@ U32 LLViewerJointMesh::drawShape( F32 pixelArea, bool first_pass, bool is_dummy)
         !mFace->getVertexBuffer() ||
         mMesh->getNumFaces() == 0 ||
         mMesh->mFaceVertexCount == 0 ||
-        LLGLSLShader::sCurBoundShaderPtr == NULL)
+        LLGLSLShader::sCurBoundShaderPtr == nullptr)
     {
         return 0;
     }

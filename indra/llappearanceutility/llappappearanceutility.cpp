@@ -24,6 +24,7 @@
  * $/LicenseInfo$
  */
 
+#include <cstdlib>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -293,7 +294,7 @@ void LLAppAppearanceUtility::parseArguments()
             }
             break;
         case 'b':
-            mBakeTextureSize = atoi(opt_arg);
+            mBakeTextureSize = static_cast<S32>(std::strtol(opt_arg, nullptr, 10));
             break;
         //case 'g':
         //  grid = opt_arg;
@@ -305,7 +306,7 @@ void LLAppAppearanceUtility::parseArguments()
             mTreeMapFilename.assign(opt_arg);
             break;
         case 's':
-            mTreeMapThreshold = atoi(opt_arg);
+            mTreeMapThreshold = static_cast<S32>(std::strtol(opt_arg, nullptr, 10));
             break;
         default:
             usage(std::cerr);

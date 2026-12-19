@@ -249,7 +249,7 @@ const LLUUID& RlvInventory::getSharedRootID() const
             const LLViewerInventoryCategory* pFolder;
             for (size_t idxFolder = 0, cntFolder = pFolders->size(); idxFolder < cntFolder; idxFolder++)
             {
-                if ( ((pFolder = pFolders->at(idxFolder)) != NULL) && (cstrSharedRoot == pFolder->getName()) )
+                if ( ((pFolder = pFolders->at(idxFolder)) != nullptr) && (cstrSharedRoot == pFolder->getName()) )
                 {
                     m_idRlvRoot = pFolder->getUUID();
                     if (getDirectDescendentsFolderCount(pFolder) > 0)
@@ -269,10 +269,10 @@ LLViewerInventoryCategory* RlvInventory::getSharedFolder(const LLUUID& idParent,
     LLInventoryModel::cat_array_t* pFolders; LLInventoryModel::item_array_t* pItems;
     gInventory.getDirectDescendentsOf(idParent, pFolders, pItems);
     if ( (!pFolders) || (strFolderName.empty()) )
-        return NULL;
+        return nullptr;
 
     // If we can't find an exact match then we'll settle for a "contains" match
-    LLViewerInventoryCategory* pPartial = NULL;
+    LLViewerInventoryCategory* pPartial = nullptr;
     for (LLInventoryModel::cat_array_t::const_iterator itFolder = pFolders->begin(); itFolder != pFolders->end(); ++itFolder)
     {
         LLViewerInventoryCategory* pFolder = *itFolder;
@@ -293,7 +293,7 @@ LLViewerInventoryCategory* RlvInventory::getSharedFolder(const std::string& strP
     // Sanity check - no shared root => no shared folder
     LLViewerInventoryCategory* pRlvRoot = getSharedRoot(), *pFolder = pRlvRoot;
     if (!pRlvRoot)
-        return NULL;
+        return nullptr;
 
     // Walk the path (starting at the root)
     boost_tokenizer tokens(strPath, boost::char_separator<char>("/", "", boost::drop_empty_tokens));
@@ -301,7 +301,7 @@ LLViewerInventoryCategory* RlvInventory::getSharedFolder(const std::string& strP
     {
         pFolder = getSharedFolder(pFolder->getUUID(), *itToken, fMatchPartial);
         if (!pFolder)
-            return NULL;    // No such folder
+            return nullptr;    // No such folder
     }
 
     return pFolder;         // If strPath was empty or just a bunch of //// then: pFolder == pRlvRoot
@@ -340,7 +340,7 @@ std::string RlvInventory::getSharedPath(const LLViewerInventoryCategory* pFolder
 // Checked: 2011-10-06 (RLVa-1.4.2a) | Added: RLVa-1.4.2a
 S32 RlvInventory::getDirectDescendentsFolderCount(const LLInventoryCategory* pFolder)
 {
-    LLInventoryModel::cat_array_t* pFolders = NULL; LLInventoryModel::item_array_t* pItems = NULL;
+    LLInventoryModel::cat_array_t* pFolders = nullptr; LLInventoryModel::item_array_t* pItems = nullptr;
     if (pFolder)
         gInventory.getDirectDescendentsOf(pFolder->getUUID(), pFolders, pItems);
     return (pFolders) ? static_cast<S32>(pFolders->size()) : 0;
@@ -402,15 +402,15 @@ void RlvRenameOnWearObserver::done()
 // Checked: 2010-03-14 (RLVa-1.2.0a) | Added: RLVa-1.2.0a
 void RlvRenameOnWearObserver::doneIdle()
 {
-    const LLViewerInventoryCategory* pRlvRoot = NULL;
+    const LLViewerInventoryCategory* pRlvRoot = nullptr;
     if ( (RlvSettings::getEnableSharedWear()) || (!RlvSettings::getSharedInvAutoRename()) || (LLStartUp::getStartupState() < STATE_STARTED) ||
-         (!isAgentAvatarValid()) || ((pRlvRoot = RlvInventory::instance().getSharedRoot()) == NULL) )
+         (!isAgentAvatarValid()) || ((pRlvRoot = RlvInventory::instance().getSharedRoot()) == nullptr) )
     {
         delete this;
         return;
     }
 
-    const LLViewerJointAttachment* pAttachPt = NULL; S32 idxAttachPt = 0;
+    const LLViewerJointAttachment* pAttachPt = nullptr; S32 idxAttachPt = 0;
     //RLV_ASSERT(mComplete.size() > 0); // Catch instances where we forgot to call startFetch()
     for (uuid_vec_t::const_iterator itItem = mComplete.begin(); itItem != mComplete.end(); ++itItem)
     {
@@ -426,7 +426,7 @@ void RlvRenameOnWearObserver::doneIdle()
         if (items.empty())
             continue;
 
-        if ( ((pAttachPt = gAgentAvatarp->getWornAttachmentPoint(idAttachItem)) == NULL) ||
+        if ( ((pAttachPt = gAgentAvatarp->getWornAttachmentPoint(idAttachItem)) == nullptr) ||
              ((idxAttachPt = RlvAttachPtLookup::getAttachPointIndex(pAttachPt)) == 0) )
         {
             RLV_ASSERT(false);
@@ -494,7 +494,7 @@ void RlvRenameOnWearObserver::doneIdle()
 void RlvRenameOnWearObserver::onCategoryCreate(const LLUUID& idFolder, const LLUUID idItem)
 {
     if ( (idFolder.notNull()) && (idItem.notNull()) )
-        move_inventory_item(gAgent.getID(), gAgent.getSessionID(), idItem, idFolder, std::string(), NULL);
+        move_inventory_item(gAgent.getID(), gAgent.getSessionID(), idItem, idFolder, std::string(), nullptr);
 }
 
 // ============================================================================
@@ -666,7 +666,7 @@ void RlvGiveToRLVAgentOffer::done()
 // Checked: 2014-01-07 (RLVa-1.4.10)
 void RlvGiveToRLVAgentOffer::doneIdle()
 {
-    const LLViewerInventoryCategory* pFolder = (mComplete.size()) ? gInventory.getCategory(mComplete.front()) : NULL;
+    const LLViewerInventoryCategory* pFolder = (mComplete.size()) ? gInventory.getCategory(mComplete.front()) : nullptr;
     if ( (!pFolder) || (!createDestinationFolder(pFolder->getName())) )
         delete this;
 }

@@ -243,7 +243,7 @@ bool LLWindowSDL::createContext(int x, int y, int width, int height, int bits, b
 #endif
     }
 
-    if (gDebugGL)
+    if (gDebugGL || gGLDebugOutput)
     {
         context_flags |= SDL_GL_CONTEXT_DEBUG_FLAG;
     }

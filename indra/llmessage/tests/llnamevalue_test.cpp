@@ -57,7 +57,7 @@ namespace tut
     {
         // LLNameValue()
         LLNameValue nValue;
-        ensure("mName should have been NULL", nValue.mName == NULL);
+        ensure("mName should have been NULL", nValue.mName == nullptr);
         ensure("getTypeEnum failed",nValue.getTypeEnum() == NVT_NULL);
         ensure("getClassEnum failed",nValue.getClassEnum() == NVC_NULL);
         ensure("getSendtoEnum failed",nValue.getSendtoEnum() == NVS_NULL);

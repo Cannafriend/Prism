@@ -68,10 +68,10 @@ HttpService * HttpService::sInstance(NULL);
 volatile HttpService::EState HttpService::sState(NOT_INITIALIZED);
 
 HttpService::HttpService()
-    : mRequestQueue(NULL),
+    : mRequestQueue(nullptr),
       mExitRequested(0U),
-      mPolicy(NULL),
-      mTransport(NULL),
+      mPolicy(nullptr),
+      mTransport(nullptr),
       mLastPolicy(0)
 {}
 
@@ -118,14 +118,14 @@ HttpService::~HttpService()
     if (mRequestQueue)
     {
         mRequestQueue->release();
-        mRequestQueue = NULL;
+        mRequestQueue = nullptr;
     }
 
     delete mTransport;
-    mTransport = NULL;
+    mTransport = nullptr;
 
     delete mPolicy;
-    mPolicy = NULL;
+    mPolicy = nullptr;
 
     mThread.reset();
 }
@@ -167,7 +167,7 @@ void HttpService::term()
         }
 
         delete sInstance;
-        sInstance = NULL;
+        sInstance = nullptr;
     }
     sState = NOT_INITIALIZED;
 }

@@ -102,7 +102,7 @@ public:
         : LLWorkerClass(cache, "LLTextureCacheWorker"),
           mID(id),
           mCache(cache),
-          mReadData(NULL),
+          mReadData(nullptr),
           mWriteData(data),
           mDataSize(datasize),
           mOffset(offset),
@@ -223,7 +223,7 @@ bool LLTextureCacheLocalFileWorker::doRead()
 //              << " / " << mDataSize << LL_ENDL;
         mDataSize = 0;
         ll_aligned_free_16(mReadData);
-        mReadData = NULL;
+        mReadData = nullptr;
     }
     else
     {
@@ -295,46 +295,7 @@ bool LLTextureCacheRemoteWorker::doRead()
     // First state / stage : find out if the file is local
     if (mState == INIT)
     {
-#if 0
-        std::string filename = mCache->getLocalFileName(mID);
-        // Is it a JPEG2000 file?
-        {
-            local_filename = filename + ".j2c";
-            local_size = (S32)LLFile::size(local_filename);
-            if (local_size > 0)
-            {
-                mImageFormat = IMG_CODEC_J2C;
-            }
-        }
-        // If not, is it a jpeg file?
-        if (local_size == 0)
-        {
-            local_filename = filename + ".jpg";
-            local_size = (S32)LLFile::size(local_filename);
-            if (local_size > 0)
-            {
-                mImageFormat = IMG_CODEC_JPEG;
-                mDataSize = local_size; // Only a complete .jpg file is valid
-            }
-        }
-        // Hmm... What about a targa file? (used for UI texture mostly)
-        if (local_size == 0)
-        {
-            local_filename = filename + ".tga";
-            local_size = (S32)LLFile::size(local_filename);
-            if (local_size > 0)
-            {
-                mImageFormat = IMG_CODEC_TGA;
-                mDataSize = local_size; // Only a complete .tga file is valid
-            }
-        }
-        // Determine the next stage: if we found a file, then LOCAL else CACHE
-        mState = (local_size > 0 ? LOCAL : CACHE);
-
-        llassert_always(mState == CACHE) ;
-#else
         mState = CACHE;
-#endif
     }
 
     // Second state / stage : if the file is local, load it and leave
@@ -361,7 +322,7 @@ bool LLTextureCacheRemoteWorker::doRead()
                     << " / " << mDataSize << LL_ENDL;
                 mDataSize = 0;
                 ll_aligned_free_16(mReadData);
-                mReadData = NULL;
+                mReadData = nullptr;
             }
             else
             {
@@ -419,7 +380,7 @@ bool LLTextureCacheRemoteWorker::doRead()
                         << " incorrect number of bytes read from header: " << bytes_read
                         << " / " << size << LL_ENDL;
                 ll_aligned_free_16(mReadData);
-                mReadData = NULL;
+                mReadData = nullptr;
                 mDataSize = -1; // failed
                 done = true;
             }
@@ -437,7 +398,7 @@ bool LLTextureCacheRemoteWorker::doRead()
         {
             LL_WARNS() << "LLTextureCacheWorker: "  << mID
                 << " failed to allocate memory for reading: " << mDataSize << LL_ENDL;
-            mReadData = NULL;
+            mReadData = nullptr;
             mDataSize = -1; // failed
             done = true;
         }
@@ -472,7 +433,7 @@ bool LLTextureCacheRemoteWorker::doRead()
                     llassert_always(mReadData);
                     memcpy(data, mReadData, data_offset);
                     ll_aligned_free_16(mReadData);
-                    mReadData = NULL;
+                    mReadData = nullptr;
                 }
                 else
                 {
@@ -484,7 +445,7 @@ bool LLTextureCacheRemoteWorker::doRead()
                 }
 
                 // Now use that buffer as the object read buffer
-                llassert_always(mReadData == NULL);
+                llassert_always(mReadData == nullptr);
                 mReadData = data;
 
                 // Read the data at last
@@ -497,7 +458,7 @@ bool LLTextureCacheRemoteWorker::doRead()
                             << " incorrect number of bytes read from body: " << bytes_read
                             << " / " << file_size << LL_ENDL;
                     ll_aligned_free_16(mReadData);
-                    mReadData = NULL;
+                    mReadData = nullptr;
                     mDataSize = -1; // failed
                     done = true;
                 }
@@ -507,7 +468,7 @@ bool LLTextureCacheRemoteWorker::doRead()
                 LL_WARNS() << "LLTextureCacheWorker: "  << mID
                     << " failed to allocate memory for reading: " << mDataSize << LL_ENDL;
                 ll_aligned_free_16(mReadData);
-                mReadData = NULL;
+                mReadData = nullptr;
                 mDataSize = -1; // failed
                 done = true;
             }
@@ -697,7 +658,7 @@ bool LLTextureCacheRemoteWorker::doWrite()
             done = true;
         }
     }
-    mRawImage = NULL;
+    mRawImage = nullptr;
 
     // Clean up and exit
     return done;
@@ -737,21 +698,21 @@ void LLTextureCacheWorker::finishWork(S32 param, bool completed)
             if (success)
             {
                 mResponder->setData(mReadData, mDataSize, mImageSize, mImageFormat, mImageLocal);
-                mReadData = NULL; // responder owns data
+                mReadData = nullptr; // responder owns data
                 mDataSize = 0;
             }
             else
             {
                 LL_PROFILE_ZONE_NAMED_CATEGORY_TEXTURE("tcwfw - read fail");
                 ll_aligned_free_16(mReadData);
-                mReadData = NULL;
+                mReadData = nullptr;
             }
         }
         else
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_TEXTURE("tcwfw - write");
             // write
-            mWriteData = NULL; // we never owned data
+            mWriteData = nullptr; // we never owned data
             mDataSize = 0;
         }
         mCache->addCompleted(mResponder, success);
@@ -791,13 +752,13 @@ LLTextureCache::LLTextureCache(bool threaded)
       mHeaderMutex(),
       mListMutex(),
       mFastCacheMutex(),
-      mHeaderAPRFile(NULL),
+      mHeaderAPRFile(nullptr),
       mReadOnly(true), //do not allow to change the texture cache until setReadOnly() is called.
       mTexturesSizeTotal(0),
       mDoPurge(false),
-      mFastCachep(NULL),
-      mFastCachePoolp(NULL),
-      mFastCachePadBuffer(NULL)
+      mFastCachep(nullptr),
+      mFastCachePoolp(nullptr),
+      mFastCachePadBuffer(nullptr)
 {
     mHeaderAPRFilePoolp = new LLVolatileAPRPool(); // is_local = true, because this pool is for headers, headers are under own mutex
 }
@@ -963,7 +924,7 @@ void LLTextureCache::purgeCache(ELLPath location, bool remove_dir)
     if (!mReadOnly)
     {
         setDirNames(location);
-        llassert_always(mHeaderAPRFile == NULL);
+        llassert_always(mHeaderAPRFile == nullptr);
 
         //remove the legacy cache if exists
         std::string texture_dir = mTexturesDirName ;
@@ -1068,7 +1029,7 @@ S64 LLTextureCache::initCache(ELLPath location, S64 max_size, bool texture_cache
 
 LLAPRFile* LLTextureCache::openHeaderEntriesFile(bool readonly, S32 offset)
 {
-    llassert_always(mHeaderAPRFile == NULL);
+    llassert_always(mHeaderAPRFile == nullptr);
     apr_int32_t flags = readonly ? APR_READ|APR_BINARY : APR_READ|APR_WRITE|APR_BINARY;
     mHeaderAPRFile = new LLAPRFile(mHeaderEntriesFileName, flags, mHeaderAPRFilePoolp);
     if(offset > 0)
@@ -1086,13 +1047,13 @@ void LLTextureCache::closeHeaderEntriesFile()
     }
 
     delete mHeaderAPRFile;
-    mHeaderAPRFile = NULL;
+    mHeaderAPRFile = nullptr;
 }
 
 void LLTextureCache::readEntriesHeader()
 {
     // mHeaderEntriesInfo initializes to default values so safe not to read it
-    llassert_always(mHeaderAPRFile == NULL);
+    llassert_always(mHeaderAPRFile == nullptr);
     if (LLFile::isfile(mHeaderEntriesFilePath))
     {
         LLFile::read(mHeaderEntriesFilePath, (U8*)&mHeaderEntriesInfo, 0, sizeof(EntriesInfo));
@@ -1117,13 +1078,13 @@ void LLTextureCache::setEntriesHeader()
 
     mHeaderEntriesInfo.mVersion = sHeaderCacheVersion;
     mHeaderEntriesInfo.mAdressSize = sHeaderCacheAddressSize;
-    strcpy(mHeaderEntriesInfo.mEncoderVersion, sHeaderCacheEncoderVersion.c_str());
+    snprintf(mHeaderEntriesInfo.mEncoderVersion, sizeof(mHeaderEntriesInfo.mEncoderVersion), "%s", sHeaderCacheEncoderVersion.c_str());
     mHeaderEntriesInfo.mEntries = 0;
 }
 
 void LLTextureCache::writeEntriesHeader()
 {
-    llassert_always(mHeaderAPRFile == NULL);
+    llassert_always(mHeaderAPRFile == nullptr);
     if (!mReadOnly)
     {
         LLFile::write(mHeaderEntriesFilePath, (U8*)&mHeaderEntriesInfo, 0, sizeof(EntriesInfo));
@@ -1291,7 +1252,7 @@ void LLTextureCache::updateEntryTimeStamp(S32 idx, Entry& entry)
     {
         if (!mReadOnly)
         {
-            entry.mTime = (U32)time(NULL);
+            entry.mTime = (U32)time(nullptr);
             mUpdatedEntryMap[idx] = entry ;
         }
     }
@@ -1333,7 +1294,7 @@ bool LLTextureCache::updateEntry(S32& idx, Entry& entry, S32 new_image_size, S32
             mTexturesSizeTotal -= entry.mBodySize ;
             mTexturesSizeTotal += new_body_size ;
         }
-        entry.mTime = (U32)time(NULL);
+        entry.mTime = (U32)time(nullptr);
         entry.mImageSize = new_image_size ;
         entry.mBodySize = new_body_size ;
 
@@ -1364,7 +1325,7 @@ U32 LLTextureCache::openAndReadEntries(std::vector<Entry>& entries)
     mFreeList.clear();
     mTexturesSizeTotal = 0;
 
-    LLAPRFile* aprfile = NULL;
+    LLAPRFile* aprfile = nullptr;
     if(mUpdatedEntryMap.empty())
     {
         aprfile = openHeaderEntriesFile(true, (S32)sizeof(EntriesInfo));
@@ -1928,7 +1889,7 @@ void LLTextureCache::purgeTexturesImpl(bool validate, U32 validate_idx, bool on_
 LLTextureCacheWorker* LLTextureCache::getReader(handle_t handle)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
-    LLTextureCacheWorker* res = NULL;
+    LLTextureCacheWorker* res = nullptr;
     handle_map_t::iterator iter = mReaders.find(handle);
     if (iter != mReaders.end())
     {
@@ -1940,7 +1901,7 @@ LLTextureCacheWorker* LLTextureCache::getReader(handle_t handle)
 LLTextureCacheWorker* LLTextureCache::getWriter(handle_t handle)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
-    LLTextureCacheWorker* res = NULL;
+    LLTextureCacheWorker* res = nullptr;
     handle_map_t::iterator iter = mWriters.find(handle);
     if (iter != mWriters.end())
     {
@@ -2009,7 +1970,7 @@ LLTextureCache::handle_t LLTextureCache::readFromCache(const std::string& filena
     //  so let the thread handle it
     LLMutexLock lock(&mWorkersMutex);
     LLTextureCacheWorker* worker = new LLTextureCacheLocalFileWorker(this, filename, id,
-                                                                     NULL, size, offset, 0,
+                                                                     nullptr, size, offset, 0,
                                                                      responder);
     handle_t handle = worker->read();
     mReaders[handle] = worker;
@@ -2024,8 +1985,8 @@ LLTextureCache::handle_t LLTextureCache::readFromCache(const LLUUID& id,
     //  so let the thread handle it
     LLMutexLock lock(&mWorkersMutex);
     LLTextureCacheWorker* worker = new LLTextureCacheRemoteWorker(this, id,
-                                                                  NULL, size, offset,
-                                                                  0, NULL, 0, responder);
+                                                                  nullptr, size, offset,
+                                                                  0, nullptr, 0, responder);
     handle_t handle = worker->read();
     mReaders[handle] = worker;
     return handle;
@@ -2037,7 +1998,7 @@ bool LLTextureCache::readComplete(handle_t handle, bool abort)
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
     lockWorkers();
     handle_map_t::iterator iter = mReaders.find(handle);
-    LLTextureCacheWorker* worker = NULL;
+    LLTextureCacheWorker* worker = nullptr;
     bool complete = false;
     if (iter != mReaders.end())
     {
@@ -2107,7 +2068,7 @@ LLPointer<LLImageRaw> LLTextureCache::readFromFastCache(const LLUUID& id, S32& d
         id_map_t::const_iterator iter = mHeaderIDMap.find(id);
         if(iter == mHeaderIDMap.end())
         {
-            return NULL; //not in the cache
+            return nullptr; //not in the cache
         }
 
         offset = iter->second;
@@ -2128,7 +2089,7 @@ LLPointer<LLImageRaw> LLTextureCache::readFromFastCache(const LLUUID& id, S32& d
         {
             //cache corrupted or under thread race condition
             closeFastCache();
-            return NULL;
+            return nullptr;
         }
 
         S32 image_size = head[0] * head[1] * head[2];
@@ -2137,7 +2098,7 @@ LLPointer<LLImageRaw> LLTextureCache::readFromFastCache(const LLUUID& id, S32& d
            || head[3] < 0) //invalid
         {
             closeFastCache();
-            return NULL;
+            return nullptr;
         }
         discardlevel = head[3];
 
@@ -2146,7 +2107,7 @@ LLPointer<LLImageRaw> LLTextureCache::readFromFastCache(const LLUUID& id, S32& d
         {
             ll_aligned_free_16(data);
             closeFastCache();
-            return NULL;
+            return nullptr;
         }
 
         closeFastCache();
@@ -2307,7 +2268,7 @@ void LLTextureCache::closeFastCache(bool forced)
     }
 
     delete mFastCachep;
-    mFastCachep = NULL;
+    mFastCachep = nullptr;
     return;
 }
 

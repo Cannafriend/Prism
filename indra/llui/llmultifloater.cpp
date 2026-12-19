@@ -39,7 +39,7 @@
 
 LLMultiFloater::LLMultiFloater(const LLSD& key, const LLFloater::Params& params)
     : LLFloater(key),
-      mTabContainer(NULL),
+      mTabContainer(nullptr),
       mTabPos(LLTabContainer::TOP),
       mAutoResize(true),
       mOrigMinWidth(params.min_width),
@@ -337,7 +337,7 @@ void LLMultiFloater::removeFloater(LLFloater* floaterp)
     mTabContainer->removeTabPanel(floaterp);
     floaterp->setBackgroundVisible(true);
     floaterp->setCanDrag(true);
-    floaterp->setHost(NULL);
+    floaterp->setHost(nullptr);
     floaterp->applyRectControl();
 
     // <FS:Zi> Make sure the floater doesn't resize with screen size changes

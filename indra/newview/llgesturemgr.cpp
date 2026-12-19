@@ -73,7 +73,8 @@ const F32 MAX_WAIT_ANIM_SECS = 60.f;
 const F32 MAX_WAIT_KEY_SECS = 60.f * 10.f;
 
 // <FS:PP> FIRE-36169 Gestures enable/disable switch
-static bool are_gestures_enabled()
+// static
+bool LLGestureMgr::areGesturesEnabled()
 {
     static LLCachedControl<bool> gestures_enabled(gSavedPerAccountSettings, "FSGesturesEnabled", true);
     return gestures_enabled;
@@ -102,7 +103,7 @@ LLGestureMgr::~LLGestureMgr()
         LLMultiGesture* gesture = (*it).second;
 
         delete gesture;
-        gesture = NULL;
+        gesture = nullptr;
     }
     gInventory.removeObserver(this);
 }
@@ -292,7 +293,7 @@ void LLGestureMgr::activateGestureWithAsset(const LLUUID& item_id,
 
     // For now, put NULL into the item map.  We'll build a gesture
     // class object when the asset data arrives.
-    mActive[base_item_id] = NULL;
+    mActive[base_item_id] = nullptr;
 
     // Copy the UUID
     if (asset_id.notNull())
@@ -341,7 +342,7 @@ void LLGestureMgr::deactivateGesture(const LLUUID& item_id)
         stopGesture(gesture);
 
         delete gesture;
-        gesture = NULL;
+        gesture = nullptr;
     }
 
     mActive.erase(it);
@@ -395,7 +396,7 @@ void LLGestureMgr::deactivateSimilarGestures(LLMultiGesture* in, const LLUUID& i
             stopGesture(gest);
 
             delete gest;
-            gest = NULL;
+            gest = nullptr;
 
             mActive.erase(it++);
             gInventory.addChangedMask(LLInventoryObserver::LABEL, item_id);
@@ -509,7 +510,7 @@ void LLGestureMgr::replaceGesture(const LLUUID& item_id, LLMultiGesture* new_ges
     if (old_gesture != new_gesture)
     {
         delete old_gesture;
-        old_gesture = NULL;
+        old_gesture = nullptr;
     }
 
     if (asset_id.notNull())
@@ -552,7 +553,7 @@ void LLGestureMgr::replaceGesture(const LLUUID& item_id, const LLUUID& new_asset
 void LLGestureMgr::playGesture(LLMultiGesture* gesture, bool fromKeyPress)
 {
     if (!gesture) return;
-    if (!are_gestures_enabled()) return; // <FS:PP> FIRE-36169 Gestures enable/disable switch
+    if (!areGesturesEnabled()) return; // <FS:PP> FIRE-36169 Gestures enable/disable switch
 
 // [RLVa:KB] - Checked: RLVa-2.0.0 | Handles: @sendgesture
     if (!RlvActions::canPlayGestures())
@@ -609,7 +610,7 @@ void LLGestureMgr::playGesture(LLMultiGesture* gesture, bool fromKeyPress)
                     gAssetStorage->getAssetData(sound_id,
                                     LLAssetType::AT_SOUND,
                                     onAssetLoadComplete,
-                                    NULL,
+                                    nullptr,
                                     true);
                 }
                 break;
@@ -637,7 +638,7 @@ void LLGestureMgr::playGesture(LLMultiGesture* gesture, bool fromKeyPress)
 // Convenience function that looks up the item_id for you.
 void LLGestureMgr::playGesture(const LLUUID& item_id)
 {
-    if (!are_gestures_enabled()) return; // <FS:PP> FIRE-36169 Gestures enable/disable switch
+    if (!areGesturesEnabled()) return; // <FS:PP> FIRE-36169 Gestures enable/disable switch
 
     const LLUUID& base_item_id = gInventory.getLinkedItemID(item_id);
 
@@ -657,7 +658,7 @@ void LLGestureMgr::playGesture(const LLUUID& item_id)
 bool LLGestureMgr::triggerAndReviseString(const std::string &utf8str, std::string* revised_string)
 {
     // <FS:PP> FIRE-36169 Gestures enable/disable switch
-    if (!are_gestures_enabled())
+    if (!areGesturesEnabled())
     {
         if (revised_string)
         {
@@ -680,7 +681,7 @@ bool LLGestureMgr::triggerAndReviseString(const std::string &utf8str, std::strin
     for( token_iter = tokens.begin(); token_iter != tokens.end(); ++token_iter)
     {
         const char* cur_token = token_iter->c_str();
-        LLMultiGesture* gesture = NULL;
+        LLMultiGesture* gesture = nullptr;
 
         // Only pay attention to the first gesture in the string.
         if( !found_gestures )
@@ -700,7 +701,7 @@ bool LLGestureMgr::triggerAndReviseString(const std::string &utf8str, std::strin
                     matching.push_back(gesture);
                 }
 
-                gesture = NULL;
+                gesture = nullptr;
             }
 
 
@@ -752,7 +753,7 @@ bool LLGestureMgr::triggerAndReviseString(const std::string &utf8str, std::strin
         }
 
         first_token = false;
-        gesture = NULL;
+        gesture = nullptr;
     }
     return found_gestures;
 }
@@ -760,7 +761,7 @@ bool LLGestureMgr::triggerAndReviseString(const std::string &utf8str, std::strin
 
 bool LLGestureMgr::triggerGesture(KEY key, MASK mask)
 {
-    if (!are_gestures_enabled()) return false; // <FS:PP> FIRE-36169 Gestures enable/disable switch
+    if (!areGesturesEnabled()) return false; // <FS:PP> FIRE-36169 Gestures enable/disable switch
 
     std::vector <LLMultiGesture *> matching;
     item_map_t::iterator it;
@@ -797,7 +798,7 @@ bool LLGestureMgr::triggerGesture(KEY key, MASK mask)
 
 bool LLGestureMgr::triggerGestureRelease(KEY key, MASK mask)
 {
-    if (!are_gestures_enabled()) return false; // <FS:PP> FIRE-36169 Gestures enable/disable switch
+    if (!areGesturesEnabled()) return false; // <FS:PP> FIRE-36169 Gestures enable/disable switch
 
     std::vector <LLMultiGesture *> matching;
     item_map_t::iterator it;
@@ -839,7 +840,7 @@ struct IsGesturePlaying
 void LLGestureMgr::update()
 {
     // <FS:PP> FIRE-36169 Gestures enable/disable switch
-    if (!are_gestures_enabled())
+    if (!areGesturesEnabled())
     {
         if (!mPlaying.empty())
         {
@@ -881,7 +882,7 @@ void LLGestureMgr::update()
 
                 // callback might have deleted gesture, can't
                 // rely on this pointer any more
-                gesture = NULL;
+                gesture = nullptr;
             }
         }
 
@@ -951,11 +952,11 @@ void LLGestureMgr::stepGesture(LLMultiGesture* gesture)
     {
         // Get the current step, if there is one.
         // Otherwise enter the waiting at end state.
-        LLGestureStep* step = NULL;
+        LLGestureStep* step = nullptr;
         if (gesture->mCurrentStep < (S32)gesture->mSteps.size())
         {
             step = gesture->mSteps[gesture->mCurrentStep];
-            llassert(step != NULL);
+            llassert(step != nullptr);
         }
         else
         {
@@ -1186,7 +1187,7 @@ void LLGestureMgr::onLoadComplete(const LLUUID& asset_uuid,
     bool deactivate_similar = info->mDeactivateSimilar;
 
     delete info;
-    info = NULL;
+    info = nullptr;
     LLGestureMgr& self = LLGestureMgr::instance();
     self.mLoadingCount--;
 
@@ -1258,7 +1259,7 @@ void LLGestureMgr::onLoadComplete(const LLUUID& asset_uuid,
 
                     self.mActive.erase(item_id);
                     delete old_gesture;
-                    old_gesture = NULL;
+                    old_gesture = nullptr;
                 }
             }
 
@@ -1309,13 +1310,13 @@ void LLGestureMgr::onLoadComplete(const LLUUID& asset_uuid,
 
                     self.stopGesture(old_gesture);
                     delete old_gesture;
-                    old_gesture = NULL;
+                    old_gesture = nullptr;
                 }
                 self.mActive.erase(item_id);
             }
 
             delete gesture;
-            gesture = NULL;
+            gesture = nullptr;
         }
     }
     else
@@ -1343,7 +1344,7 @@ void LLGestureMgr::onLoadComplete(const LLUUID& asset_uuid,
 
                 self.stopGesture(old_gesture);
                 delete old_gesture;
-                old_gesture = NULL;
+                old_gesture = nullptr;
             }
             self.mActive.erase(item_id);
         }
@@ -1475,7 +1476,7 @@ void LLGestureMgr::stopGesture(LLMultiGesture* gesture)
 
         // callback might have deleted gesture, can't
         // rely on this pointer any more
-        gesture = NULL;
+        gesture = nullptr;
     }
 
     notifyObservers();
@@ -1530,7 +1531,7 @@ void LLGestureMgr::notifyObservers()
 bool LLGestureMgr::matchPrefix(const std::string& in_str, std::string* out_str)
 {
     // <FS:PP> FIRE-36169 Gestures enable/disable switch
-    if (!are_gestures_enabled())
+    if (!areGesturesEnabled())
     {
         return false;
     }

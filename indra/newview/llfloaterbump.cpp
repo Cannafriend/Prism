@@ -58,7 +58,7 @@ LLFloaterBump::LLFloaterBump(const LLSD& key)
 :   LLFloater(key),
     // <FS:Ansariel> Instant bump list floater update
     mDirty(false),
-    mList(NULL)
+    mList(nullptr)
     // </FS:Ansariel>
 {
     // <FS:Ansariel> Improved bump list
@@ -421,7 +421,7 @@ bool FSBumpListMenu::onContextMenuItemEnable(const LLSD& userdata)
     }
     else if (item == "can_teleportto")
     {
-        return (!gMeanCollisionList.empty() && mUUIDs.size() == 1 && FSRadar::getInstance()->getEntry(mUUIDs.front()) != NULL);
+        return (!gMeanCollisionList.empty() && mUUIDs.size() == 1 && FSRadar::getInstance()->getEntry(mUUIDs.front()) != nullptr);
     }
     else if (item == "can_block")
     {

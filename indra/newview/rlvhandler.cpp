@@ -147,7 +147,7 @@ static bool rlvParseGetStatusOption(const std::string& strOption, std::string& s
 //
 
 // Checked: 2010-04-07 (RLVa-1.2.0d) | Modified: RLVa-1.0.1d
-RlvHandler::RlvHandler() : m_fCanCancelTp(true), m_posSitSource(), m_pGCTimer(NULL)
+RlvHandler::RlvHandler() : m_fCanCancelTp(true), m_posSitSource(), m_pGCTimer(nullptr)
 {
     // Array auto-initialization to 0 is still not supported in VS2013
     memset(m_Behaviours, 0, sizeof(S16) * RLV_BHVR_COUNT);
@@ -1415,8 +1415,8 @@ bool RlvHandler::redirectChatOrEmote(const std::string& strUTF8Text) const
             else if ((idxAttachPt = getAttachPointIndex(strComposite, true)) != 0)
             {
                 LLVOAvatar* pAvatar; LLViewerJointAttachment* pAttachmentPt;
-                if ( ((pAvatar = gAgent.getAvatarObject()) != NULL) &&
-                     ((pAttachmentPt = get_if_there(pAvatar->mAttachmentPoints, idxAttachPt, (LLViewerJointAttachment*)NULL)) != NULL) )
+                if ( ((pAvatar = gAgent.getAvatarObject()) != nullptr) &&
+                     ((pAttachmentPt = get_if_there(pAvatar->mAttachmentPoints, idxAttachPt, (LLViewerJointAttachment*)nullptr)) != nullptr) )
                 {
                     idCompositeItem = pAttachmentPt->getItemID();
                 }
@@ -3361,12 +3361,12 @@ ERlvCmdRet RlvForceHandler<RLV_BHVR_SIT>::onCommand(const RlvCommand& rlvCmd)
     if (!RlvCommandOptionHelper::parseOption(rlvCmd.getOption(), idTarget))
         return RLV_RET_FAILED_OPTION;
 
-    LLViewerObject* pObj = NULL;
+    LLViewerObject* pObj = nullptr;
     if (idTarget.isNull())
     {
         return RlvForceHandler<RLV_BHVR_SITGROUND>::onCommand(rlvCmd);
     }
-    else if ( ((pObj = gObjectList.findObject(idTarget)) != NULL) && (LL_PCODE_VOLUME == pObj->getPCode()))
+    else if ( ((pObj = gObjectList.findObject(idTarget)) != nullptr) && (LL_PCODE_VOLUME == pObj->getPCode()))
     {
         if (!RlvActions::canSit(pObj))
             return RLV_RET_FAILED_LOCK;
@@ -3842,7 +3842,7 @@ ERlvCmdRet RlvHandler::onGetInv(const RlvCommand& rlvCmd, std::string& strReply)
 
     const LLViewerInventoryCategory* pFolder = RlvInventory::instance().getSharedFolder(rlvCmd.getOption());
     if (!pFolder)
-        return (RlvInventory::instance().getSharedRoot() != NULL) ? RLV_RET_FAILED_OPTION : RLV_RET_FAILED_NOSHAREDROOT;
+        return (RlvInventory::instance().getSharedRoot() != nullptr) ? RLV_RET_FAILED_OPTION : RLV_RET_FAILED_NOSHAREDROOT;
 
     LLInventoryModel::cat_array_t* pFolders; LLInventoryModel::item_array_t* pItems;
     gInventory.getDirectDescendentsOf(pFolder->getUUID(), pFolders, pItems);
@@ -3880,7 +3880,7 @@ ERlvCmdRet RlvHandler::onGetInvWorn(const RlvCommand& rlvCmd, std::string& strRe
     // Sanity check - folder should exist
     LLViewerInventoryCategory* pFolder = RlvInventory::instance().getSharedFolder(rlvCmd.getOption());
     if (!pFolder)
-        return (RlvInventory::instance().getSharedRoot() != NULL) ? RLV_RET_FAILED_OPTION : RLV_RET_FAILED_NOSHAREDROOT;
+        return (RlvInventory::instance().getSharedRoot() != nullptr) ? RLV_RET_FAILED_OPTION : RLV_RET_FAILED_NOSHAREDROOT;
 
     // Collect everything @attachall would be attaching
     LLInventoryModel::cat_array_t folders; LLInventoryModel::item_array_t items;

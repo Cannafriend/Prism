@@ -48,10 +48,10 @@
 #include "llpersistentnotificationstorage.h"
 
 //---------------------------------------------------------------------------------
-LLSysWellWindow::LLSysWellWindow(const LLSD& key) : LLTransientDockableFloater(NULL, true,  key),
-                                                    mChannel(NULL),
-                                                    mMessageList(NULL),
-                                                    mSysWellChiclet(NULL),
+LLSysWellWindow::LLSysWellWindow(const LLSD& key) : LLTransientDockableFloater(nullptr, true,  key),
+                                                    mChannel(nullptr),
+                                                    mMessageList(nullptr),
+                                                    mSysWellChiclet(nullptr),
                                                     NOTIFICATION_WELL_ANCHOR_NAME("notification_well_panel"),
                                                     IM_WELL_ANCHOR_NAME("im_well_panel"),
                                                     mIsReshapedByUser(false),
@@ -124,7 +124,7 @@ void LLSysWellWindow::onStartUpToastClick(S32 x, S32 y, MASK mask)
 void LLSysWellWindow::setSysWellChiclet(LLSysWellChiclet* chiclet)
 {
     mSysWellChiclet = chiclet;
-    if(NULL != mSysWellChiclet)
+    if(nullptr != mSysWellChiclet)
     {
         mSysWellChiclet->updateWidget(isWindowEmpty());
     }
@@ -140,7 +140,7 @@ void LLSysWellWindow::removeItemByID(const LLUUID& id)
 {
     if(mMessageList->removeItemByValue(id))
     {
-        if (NULL != mSysWellChiclet)
+        if (nullptr != mSysWellChiclet)
         {
             mSysWellChiclet->updateWidget(isWindowEmpty());
         }
@@ -171,7 +171,7 @@ void LLSysWellWindow::initChannel()
     LLNotificationsUI::LLScreenChannelBase* channel = LLNotificationsUI::LLChannelManager::getInstance()->findChannelByID(
         LLNotificationsUI::NOTIFICATION_CHANNEL_UUID);
     mChannel = dynamic_cast<LLNotificationsUI::LLScreenChannel*>(channel);
-    if(NULL == mChannel)
+    if(nullptr == mChannel)
     {
         LL_WARNS() << "LLSysWellWindow::initChannel() - could not get a requested screen channel" << LL_ENDL;
     }
@@ -182,7 +182,7 @@ void LLSysWellWindow::setVisible(bool visible)
 {
     if (visible)
     {
-        if (NULL == getDockControl() && getDockTongue().notNull())
+        if (nullptr == getDockControl() && getDockTongue().notNull())
         {
             // <FS:Ansariel> Group notices, IMs and chiclets position
             //setDockControl(new LLDockControl(
@@ -205,7 +205,7 @@ void LLSysWellWindow::setVisible(bool visible)
     }
 
     // do not show empty window
-    if (NULL == mMessageList || isWindowEmpty()) visible = false;
+    if (nullptr == mMessageList || isWindowEmpty()) visible = false;
 
     LLTransientDockableFloater::setVisible(visible);
 
@@ -282,7 +282,7 @@ bool LLSysWellWindow::isWindowEmpty()
 //---------------------------------------------------------------------------------
 LLIMWellWindow::RowPanel::RowPanel(const LLSysWellWindow* parent, const LLUUID& sessionId,
         S32 chicletCounter, const std::string& name, const LLUUID& otherParticipantId) :
-        LLPanel(LLPanel::Params()), mChiclet(NULL)
+        LLPanel(LLPanel::Params()), mChiclet(nullptr)
 {
     buildFromFile( "panel_fs_activeim_row.xml");
 
@@ -398,7 +398,7 @@ bool LLIMWellWindow::RowPanel::handleRightMouseDown(S32 x, S32 y, MASK mask)
 
 LLIMWellWindow::ObjectRowPanel::ObjectRowPanel(const LLUUID& notification_id, bool new_message/* = false*/)
  : LLPanel()
- , mChiclet(NULL)
+ , mChiclet(nullptr)
 {
     buildFromFile( "panel_active_object_row.xml");
 
@@ -732,11 +732,11 @@ void LLIMWellWindow::sessionIDUpdated(const LLUUID& old_session_id, const LLUUID
 
 LLChiclet* LLIMWellWindow::findObjectChiclet(const LLUUID& notification_id)
 {
-    if (!mMessageList) return NULL;
+    if (!mMessageList) return nullptr;
 
-    LLChiclet* res = NULL;
+    LLChiclet* res = nullptr;
     ObjectRowPanel* panel = mMessageList->getTypedItemByValue<ObjectRowPanel>(notification_id);
-    if (panel != NULL)
+    if (panel != nullptr)
     {
         res = panel->mChiclet;
     }
@@ -750,11 +750,11 @@ LLChiclet* LLIMWellWindow::findObjectChiclet(const LLUUID& notification_id)
 // <FS:Ansariel> [FS communication UI]
 LLChiclet* LLIMWellWindow::findIMChiclet(const LLUUID& sessionId)
 {
-    if (!mMessageList) return NULL;
+    if (!mMessageList) return nullptr;
 
-    LLChiclet* res = NULL;
+    LLChiclet* res = nullptr;
     RowPanel* panel = mMessageList->getTypedItemByValue<RowPanel>(sessionId);
-    if (panel != NULL)
+    if (panel != nullptr)
     {
         res = panel->mChiclet;
     }
@@ -823,7 +823,7 @@ void LLIMWellWindow::delIMRow(const LLUUID& sessionId)
 
 void LLIMWellWindow::addObjectRow(const LLUUID& notification_id, bool new_message/* = false*/)
 {
-    if (mMessageList->getItemByValue(notification_id) == NULL)
+    if (mMessageList->getItemByValue(notification_id) == nullptr)
     {
         ObjectRowPanel* item = new ObjectRowPanel(notification_id, new_message);
         // <FS:Ansariel> [FS communication UI]

@@ -283,12 +283,6 @@ void LLGroupList::setNameFilter(const std::string& filter)
     }
 }
 
-static bool findInsensitive(std::string haystack, const std::string& needle_upper)
-{
-    LLStringUtil::toUpper(haystack);
-    return haystack.find(needle_upper) != std::string::npos;
-}
-
 void LLGroupList::refresh()
 {
     if (mForAgent)
@@ -309,7 +303,7 @@ void LLGroupList::refresh()
         {
             id = gAgent.mGroups.at(i).mID;
             const LLGroupData& group_data = gAgent.mGroups.at(i);
-            if (have_filter && !findInsensitive(group_data.mName, mNameFilter))
+            if (have_filter && !LLTextUtil::findInsensitive(group_data.mName, mNameFilter))
                 continue;
 
             // <FS:PP> Group favorites / pinning
@@ -712,13 +706,13 @@ bool LLGroupListSeparator::postBuild()
 
 LLGroupListItem::LLGroupListItem(bool for_agent, bool show_icons)
 :   LLPanel(),
-mGroupIcon(NULL),
-mGroupNameBox(NULL),
-mInfoBtn(NULL),
-mProfileBtn(NULL),
-mNoticesBtn(NULL),
-mVisibilityHideBtn(NULL),
-mVisibilityShowBtn(NULL),
+mGroupIcon(nullptr),
+mGroupNameBox(nullptr),
+mInfoBtn(nullptr),
+mProfileBtn(nullptr),
+mNoticesBtn(nullptr),
+mVisibilityHideBtn(nullptr),
+mVisibilityShowBtn(nullptr),
 mGroupID(LLUUID::null),
 mForAgent(for_agent)
 {

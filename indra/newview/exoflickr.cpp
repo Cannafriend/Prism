@@ -169,7 +169,7 @@ void exoFlickr::signRequest(LLSD& params, std::string method, std::string url)
        params["oauth_token"] = oauth_token;
     }
     params["oauth_signature_method"] = "HMAC-SHA1";
-    params["oauth_timestamp"] = (LLSD::Integer)time(NULL);
+    params["oauth_timestamp"] = (LLSD::Integer)time(nullptr);
     params["oauth_nonce"] = ll_rand();
     params["oauth_version"] = "1.0";
     params["oauth_signature"] = getSignatureForCall(params, url, method); // This must be the last one set.
