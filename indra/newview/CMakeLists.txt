@@ -2739,6 +2739,10 @@ if( TARGET ll::intel_memops )
     target_link_libraries(${VIEWER_BINARY_NAME} ll::intel_memops )
 endif()
 
+if (WINDOWS AND TARGET webview2_moap_poc)
+    target_link_libraries(${VIEWER_BINARY_NAME} webview2_moap_poc)
+endif()
+
 if (USE_BUGSPLAT)
   target_link_libraries(${VIEWER_BINARY_NAME}
     ${BUGSPLAT_LIBRARIES}

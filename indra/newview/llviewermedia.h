@@ -185,6 +185,7 @@ private:
     LLPluginClassMedia* mSpareBrowserMediaSource;
     boost::signals2::connection mTeleportFinishConnection;
     boost::signals2::connection mMaxInstancesConnection;
+    boost::signals2::connection mWebView2MoapConnection;
 };
 
 // Implementation functions not exported into header file

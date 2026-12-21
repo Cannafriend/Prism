@@ -279,8 +279,21 @@
          top_pad="8"
          width="480"
          font="SansSerifBold">
-            In-World Media (MOAP) Limits
+            In-World Media (MOAP) Engine &amp; Limits
         </text>
+
+        <check_box
+         control_name="PrismUseWebView2Moap"
+         enabled_control="AudioStreamingMedia"
+         follows="left|top"
+         height="20"
+         label="Use WebView2 GPU engine for in-world web media (MOAP)"
+         layout="topleft"
+         left="24"
+         name="prism_use_webview2_moap_check"
+         top_pad="8"
+         width="465"
+         tool_tip="Renders in-world MOAP web pages via Microsoft Edge WebView2 with direct GPU texture blitting instead of CPU-copied CEF textures. Toggling reloads active in-world MOAP screens immediately." />
 
         <slider
          can_edit_text="true"

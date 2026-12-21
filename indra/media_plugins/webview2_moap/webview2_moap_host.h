@@ -3,55 +3,118 @@
 #if defined(_WIN32)
 
 #include <cstdint>
+#include <memory>
 #include <string>
+#include <vector>
 
-struct ID3D11Device;
-struct ID3D11DeviceContext;
-struct ID3D11Texture2D;
-
-/**
- * Standalone D3D11 <-> OpenGL interop surface + WebView2 MOAP host skeleton.
- * Keeps all Windows/D3D11/WGL_NV_DX_interop2 state isolated from core viewer code
- * so in-world MOAP screens can be tested independently with zero risk to CEF.
- */
 class WebView2MoapHost
 {
 public:
+    enum class MouseAction
+    {
+        Down,
+        Up,
+        Move,
+        DoubleClick
+    };
+
+    enum class EventType
+    {
+        NavigateBegin,
+        LocationChanged,
+        NavigateComplete,
+        TitleChanged,
+        StatusTextChanged,
+        ProgressChanged,
+        CursorChanged,
+        ExternalLinkNoFollow
+    };
+
+    struct HostEvent
+    {
+        EventType type = EventType::NavigateBegin;
+        std::string text;
+        int intValue = 0;
+        bool canGoBack = false;
+        bool canGoForward = false;
+    };
+
+    // Modifier bitmask matching Second Life MASK_* flags:
+    // Shift = 0x01, Control = 0x02, Alt = 0x04
+    static constexpr uint32_t kModShift = 0x01;
+    static constexpr uint32_t kModControl = 0x02;
+    static constexpr uint32_t kModAlt = 0x04;
+
     WebView2MoapHost();
     ~WebView2MoapHost();
 
     WebView2MoapHost(const WebView2MoapHost&) = delete;
     WebView2MoapHost& operator=(const WebView2MoapHost&) = delete;
 
-    // Initialize D3D11 device + WGL_NV_DX_interop2 bridge on the active OpenGL context thread.
-    bool initInterop(uint32_t width, uint32_t height, uint32_t glTextureName);
+    // Returns true if the Microsoft Edge WebView2 Runtime is installed on this OS.
+    static bool isSupported();
+
+    // Optional cache directory override (UTF-8). Must be set before first init().
+    static void setCacheRootDir(const std::string& utf8CacheDir);
+
+    // Initialize an offscreen WebView2 composition surface at (width x height).
+    bool init(uint32_t width, uint32_t height, const std::string& userAgent, double zoomFactor);
     void shutdown();
 
-    // Lock/unlock the shared texture for OpenGL sampling during the render pass.
-    bool lockForGL();
-    void unlockForGL();
-
-    // Navigation API (wired to WebView2 in next milestone).
-    bool navigate(const std::string& url);
     void resize(uint32_t width, uint32_t height);
 
-    bool isInteropReady() const { return mInteropReady; }
+    // Called on the OpenGL context thread. If WebView2 composited a new GPU frame,
+    // blits it (with hardware Y-flip) into the bottom-left (mWidth x mHeight) region
+    // of targetGlTex without CPU round-trips. Returns true if a frame was blitted.
+    bool updateGLTexture(uint32_t targetGlTex, uint32_t targetTexWidth, uint32_t targetTexHeight);
+
+    // Drain async browser events onto the main viewer thread.
+    void pollEvents(std::vector<HostEvent>& outEvents);
+
+    // Navigation & scripting
+    void navigate(const std::string& utf8Url);
+    void reload(bool ignoreCache);
+    void stop();
+    void goBack();
+    void goForward();
+    void executeJavaScript(const std::string& utf8Code);
+    void setZoomFactor(double factor);
+    void setUserAgent(const std::string& utf8UserAgent);
+    void clearCache();
+    void clearCookies();
+
+    // Spatial audio control [0.0f .. 1.0f]
+    void setVolume(float volume);
+
+    // Input forwarding (does not steal Win32 window focus from the viewer)
+    void setFocus(bool focused);
+    void sendMouseEvent(MouseAction action, int button, int x, int y, uint32_t modifiers);
+    void sendScrollEvent(int x, int y, int clicksX, int clicksY, uint32_t modifiers);
+    void sendKeyEvent(bool keyDown, uint32_t nativeMsg, uint32_t wParam, uint64_t lParam, uint32_t modifiers);
+    void sendTextInput(const std::string& utf8Text, uint32_t modifiers);
+    void editCommand(const std::string& command);
+
+    bool isReady() const { return mInitialized; }
     uint32_t getWidth() const { return mWidth; }
     uint32_t getHeight() const { return mHeight; }
 
 private:
-    bool mInteropReady = false;
-    bool mLockedForGL = false;
+    void releaseGLInterop();
+
+    struct MoapSlot;
+    std::shared_ptr<MoapSlot> mSlot;
+
+    bool mInitialized = false;
     uint32_t mWidth = 0;
     uint32_t mHeight = 0;
-    uint32_t mGLTextureName = 0;
 
-    ID3D11Device* mD3DDevice = nullptr;
-    ID3D11DeviceContext* mD3DContext = nullptr;
-    ID3D11Texture2D* mSharedTexture = nullptr;
-
-    void* mWglDXDevice = nullptr;
+    // OpenGL-thread-only interop handles for this slot's shared D3D11 texture
+    uint32_t mInteropGLTex = 0;
     void* mWglDXTexture = nullptr;
+    uint64_t mRegisteredTexGen = 0;
+    int mLastMouseX = 0;
+    int mLastMouseY = 0;
+    uint32_t mPressedMouseButtons = 0;
 };
 
 #endif // _WIN32

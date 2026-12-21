@@ -76,6 +76,10 @@
 
 #include "llfloaterwebcontent.h"    // for handling window close requests and geometry change requests in media browser windows.
 
+#if LL_WINDOWS && defined(PRISM_HAS_WEBVIEW2_MOAP)
+#include "webview2_moap_host.h"
+#endif
+
 #include <boost/bind.hpp>   // for SkinFolder listener
 #include <boost/signals2.hpp>
 
@@ -85,6 +89,492 @@ extern bool gCubeSnapshot;
 constexpr bool USE_MIPMAPS = false;
 constexpr S32 MAX_MEDIA_INSTANCES_DEFAULT = 8;
 constexpr S32 MEDIA_INSTANCES_MIN_LIMIT = 0;
+
+#if LL_WINDOWS && defined(PRISM_HAS_WEBVIEW2_MOAP)
+namespace
+{
+uint32_t mapMaskToWebView2Mods(MASK modifiers)
+{
+    uint32_t out = 0;
+    if (modifiers & MASK_SHIFT)   out |= WebView2MoapHost::kModShift;
+    if (modifiers & MASK_CONTROL) out |= WebView2MoapHost::kModControl;
+    if (modifiers & MASK_ALT)     out |= WebView2MoapHost::kModAlt;
+    return out;
+}
+
+uint32_t mapLLKeyToWinVK(int key_code)
+{
+    switch (key_code)
+    {
+    case KEY_BACKSPACE:  return 0x08; // VK_BACK
+    case KEY_TAB:        return 0x09; // VK_TAB
+    case KEY_RETURN:
+    case KEY_PAD_RETURN: return 0x0D; // VK_RETURN
+    case KEY_SHIFT:      return 0x10; // VK_SHIFT
+    case KEY_CONTROL:    return 0x11; // VK_CONTROL
+    case KEY_ALT:        return 0x12; // VK_MENU
+    case KEY_CAPSLOCK:   return 0x14; // VK_CAPITAL
+    case KEY_ESCAPE:     return 0x1B; // VK_ESCAPE
+    case ' ':            return 0x20; // VK_SPACE
+    case KEY_PAGE_UP:    return 0x21; // VK_PRIOR
+    case KEY_PAGE_DOWN:  return 0x22; // VK_NEXT
+    case KEY_END:        return 0x23; // VK_END
+    case KEY_HOME:       return 0x24; // VK_HOME
+    case KEY_LEFT:       return 0x25; // VK_LEFT
+    case KEY_UP:         return 0x26; // VK_UP
+    case KEY_RIGHT:      return 0x27; // VK_RIGHT
+    case KEY_DOWN:       return 0x28; // VK_DOWN
+    case KEY_INSERT:     return 0x2D; // VK_INSERT
+    case KEY_DELETE:     return 0x2E; // VK_DELETE
+    default:
+        if (key_code >= 'a' && key_code <= 'z')
+        {
+            return static_cast<uint32_t>(key_code - 'a' + 'A');
+        }
+        if ((key_code >= 'A' && key_code <= 'Z') || (key_code >= '0' && key_code <= '9'))
+        {
+            return static_cast<uint32_t>(key_code);
+        }
+        return 0;
+    }
+}
+
+class LLWebView2PluginClassMedia final : public LLPluginClassMedia
+{
+public:
+    LLWebView2PluginClassMedia(
+        LLPluginClassMediaOwner* owner,
+        S32 default_width,
+        S32 default_height,
+        F64 zoom_factor,
+        const std::string& user_agent)
+        : LLPluginClassMedia(owner)
+    {
+        static bool sCacheConfigured = false;
+        if (!sCacheConfigured && gDirUtilp)
+        {
+            sCacheConfigured = true;
+            std::string cache_dir = gDirUtilp->getCacheDir(false);
+            if (!cache_dir.empty())
+            {
+                cache_dir += gDirUtilp->getDirDelimiter() + "webview2_moap";
+                WebView2MoapHost::setCacheRootDir(cache_dir);
+            }
+        }
+
+        mTextureParamsReceived = true;
+        mRequestedTextureDepth = 4;
+        mRequestedTextureInternalFormat = GL_RGB8;
+        mRequestedTextureFormat = GL_RGBA;
+        mRequestedTextureType = GL_UNSIGNED_BYTE;
+        mRequestedTextureSwapBytes = false;
+        mRequestedTextureCoordsOpenGL = true;
+        mDefaultMediaWidth = 1024;
+        mDefaultMediaHeight = 1024;
+        mAllowDownsample = true;
+        mZoomFactor = (zoom_factor > 0.05) ? zoom_factor : 1.0;
+
+        mCanUndo = true;
+        mCanRedo = true;
+        mCanCut = true;
+        mCanCopy = true;
+        mCanPaste = true;
+        mCanDoDelete = true;
+        mCanSelectAll = true;
+
+        if (default_width > 0 && default_height > 0)
+        {
+            mSetMediaWidth = default_width;
+            mSetMediaHeight = default_height;
+        }
+        setSizeInternal();
+
+        mMediaWidth = (mRequestedMediaWidth > 0) ? mRequestedMediaWidth : mDefaultMediaWidth;
+        mMediaHeight = (mRequestedMediaHeight > 0) ? mRequestedMediaHeight : mDefaultMediaHeight;
+        mTextureWidth = mMediaWidth;
+        mTextureHeight = mMediaHeight;
+
+        mInitOk = mHost.init(
+            static_cast<uint32_t>(mMediaWidth),
+            static_cast<uint32_t>(mMediaHeight),
+            user_agent,
+            mZoomFactor);
+    }
+
+    ~LLWebView2PluginClassMedia() override
+    {
+        mHost.shutdown();
+    }
+
+    bool isInitializedOk() const { return mInitOk && mHost.isReady(); }
+
+    bool usesDirectGLInterop() const override { return true; }
+
+    bool updateCustomGLTexture(U32 gl_tex_name, S32 tex_width, S32 tex_height) override
+    {
+        return mHost.updateGLTexture(
+            gl_tex_name,
+            static_cast<uint32_t>(llmax(tex_width, 0)),
+            static_cast<uint32_t>(llmax(tex_height, 0)));
+    }
+
+    bool textureValid() override
+    {
+        return mHost.isReady() &&
+               mMediaWidth > 0 &&
+               mMediaHeight > 0 &&
+               mTextureWidth > 0 &&
+               mTextureHeight > 0;
+    }
+
+    bool isPluginLoading() override { return false; }
+    bool isPluginRunning() override { return mHost.isReady(); }
+    bool isPluginExited() override { return !mHost.isReady(); }
+    bool pluginSupportsMediaBrowser() override { return true; }
+    bool pluginSupportsMediaTime() override { return false; }
+
+    void idle() override
+    {
+        syncHostSize();
+
+        mEventScratch.clear();
+        mHost.pollEvents(mEventScratch);
+        for (const auto& ev : mEventScratch)
+        {
+            mHistoryBackAvailable = ev.canGoBack;
+            mHistoryForwardAvailable = ev.canGoForward;
+
+            switch (ev.type)
+            {
+            case WebView2MoapHost::EventType::NavigateBegin:
+                mNavigateURI = ev.text;
+                mStatus = LLPluginClassMediaOwner::MEDIA_LOADING;
+                mediaEvent(LLPluginClassMediaOwner::MEDIA_EVENT_NAVIGATE_BEGIN);
+                break;
+
+            case WebView2MoapHost::EventType::LocationChanged:
+                mLocation = ev.text;
+                mediaEvent(LLPluginClassMediaOwner::MEDIA_EVENT_LOCATION_CHANGED);
+                break;
+
+            case WebView2MoapHost::EventType::NavigateComplete:
+                mNavigateURI = ev.text;
+                mNavigateResultCode = ev.intValue;
+                mStatus = (ev.intValue >= 200 && ev.intValue < 400)
+                    ? LLPluginClassMediaOwner::MEDIA_LOADED
+                    : LLPluginClassMediaOwner::MEDIA_ERROR;
+                mediaEvent(LLPluginClassMediaOwner::MEDIA_EVENT_NAVIGATE_COMPLETE);
+                break;
+
+            case WebView2MoapHost::EventType::TitleChanged:
+                mMediaName = ev.text;
+                mediaEvent(LLPluginClassMediaOwner::MEDIA_EVENT_NAME_CHANGED);
+                break;
+
+            case WebView2MoapHost::EventType::StatusTextChanged:
+                mStatusText = ev.text;
+                mediaEvent(LLPluginClassMediaOwner::MEDIA_EVENT_STATUS_TEXT_CHANGED);
+                break;
+
+            case WebView2MoapHost::EventType::ProgressChanged:
+                mProgressPercent = ev.intValue;
+                mediaEvent(LLPluginClassMediaOwner::MEDIA_EVENT_PROGRESS_UPDATED);
+                break;
+
+            case WebView2MoapHost::EventType::CursorChanged:
+                if (mCursorName != ev.text)
+                {
+                    mCursorName = ev.text;
+                    mediaEvent(LLPluginClassMediaOwner::MEDIA_EVENT_CURSOR_CHANGED);
+                }
+                break;
+
+            case WebView2MoapHost::EventType::ExternalLinkNoFollow:
+                mClickURL = ev.text;
+                mClickNavType = "clicked";
+                mediaEvent(LLPluginClassMediaOwner::MEDIA_EVENT_CLICK_LINK_NOFOLLOW);
+                break;
+            }
+        }
+    }
+
+    void setSize(int width, int height) override
+    {
+        LLPluginClassMedia::setSize(width, height);
+        syncHostSize();
+    }
+
+    void setAutoScale(bool auto_scale) override
+    {
+        LLPluginClassMedia::setAutoScale(auto_scale);
+        syncHostSize();
+    }
+
+    void setPriority(EPriority priority) override
+    {
+        if (mPriority != priority)
+        {
+            mPriority = priority;
+            setSizeInternal();
+            syncHostSize();
+        }
+    }
+
+    void setLowPrioritySizeLimit(int size) override
+    {
+        int next_pow2 = 1;
+        while (next_pow2 < size)
+        {
+            next_pow2 <<= 1;
+        }
+        if (mLowPrioritySizeLimit != next_pow2)
+        {
+            mLowPrioritySizeLimit = next_pow2;
+            setSizeInternal();
+            syncHostSize();
+        }
+    }
+
+    void loadURI(const std::string& uri) override
+    {
+        if (!uri.empty())
+        {
+            mNavigateURI = uri;
+            mHost.navigate(uri);
+        }
+    }
+
+    void executeJavaScript(const std::string& code) override
+    {
+        mHost.executeJavaScript(code);
+    }
+
+    void setZoomFactor(F64 zoom_factor) override
+    {
+        mZoomFactor = zoom_factor;
+        mHost.setZoomFactor(zoom_factor);
+    }
+
+    void set_page_zoom_factor(F64 factor) override
+    {
+        mZoomFactor = factor;
+        mHost.setZoomFactor(factor);
+    }
+
+    void setBrowserUserAgent(const std::string& user_agent) override
+    {
+        mHost.setUserAgent(user_agent);
+    }
+
+    void clear_cache() override
+    {
+        mHost.clearCache();
+    }
+
+    void clear_cookies() override
+    {
+        mHost.clearCookies();
+    }
+
+    void browse_stop() override
+    {
+        mHost.stop();
+    }
+
+    void browse_reload(bool ignore_cache = false) override
+    {
+        mHost.reload(ignore_cache);
+    }
+
+    void browse_forward() override
+    {
+        mHost.goForward();
+    }
+
+    void browse_back() override
+    {
+        mHost.goBack();
+    }
+
+    void stop() override
+    {
+        mHost.stop();
+    }
+
+    void start(float /*rate*/ = 0.0f) override
+    {
+    }
+
+    void pause() override
+    {
+    }
+
+    void setVolume(float volume) override
+    {
+        mRequestedVolume = volume;
+        mHost.setVolume(volume);
+    }
+
+    void focus(bool focused) override
+    {
+        mHost.setFocus(focused);
+    }
+
+    void mouseEvent(EMouseEventType type, int button, int x, int y, MASK modifiers) override
+    {
+        if (type == MOUSE_EVENT_MOVE)
+        {
+            if (x == mLastMouseX && y == mLastMouseY)
+            {
+                return;
+            }
+            mLastMouseX = x;
+            mLastMouseY = y;
+        }
+        else if (button != 0)
+        {
+            // Right-click is handled by the viewer context menu, matching MediaPluginCEF.
+            return;
+        }
+
+        WebView2MoapHost::MouseAction action = WebView2MoapHost::MouseAction::Move;
+        switch (type)
+        {
+        case MOUSE_EVENT_DOWN:         action = WebView2MoapHost::MouseAction::Down;        break;
+        case MOUSE_EVENT_UP:           action = WebView2MoapHost::MouseAction::Up;          break;
+        case MOUSE_EVENT_DOUBLE_CLICK: action = WebView2MoapHost::MouseAction::DoubleClick; break;
+        case MOUSE_EVENT_MOVE:
+        default:                       action = WebView2MoapHost::MouseAction::Move;        break;
+        }
+
+        mHost.sendMouseEvent(action, button, x, y, mapMaskToWebView2Mods(modifiers));
+    }
+
+    void scrollEvent(int x, int y, int clicks_x, int clicks_y, MASK modifiers) override
+    {
+        mHost.sendScrollEvent(x, y, clicks_x, clicks_y, mapMaskToWebView2Mods(modifiers));
+    }
+
+    bool keyEvent(EKeyEventType type, int key_code, MASK modifiers, LLSD native_key_data) override
+    {
+        const bool is_down = (type == KEY_EVENT_DOWN || type == KEY_EVENT_REPEAT);
+        if (is_down && (modifiers & MASK_CONTROL) && !(modifiers & MASK_ALT))
+        {
+            switch (key_code)
+            {
+            case 'a':
+            case 'A':
+                selectAll();
+                return true;
+            case 'c':
+            case 'C':
+                copy();
+                return true;
+            case 'x':
+            case 'X':
+                cut();
+                return true;
+            case 'v':
+            case 'V':
+                paste();
+                return true;
+            case 'z':
+            case 'Z':
+                if (modifiers & MASK_SHIFT)
+                {
+                    redo();
+                }
+                else
+                {
+                    undo();
+                }
+                return true;
+            case 'y':
+            case 'Y':
+                redo();
+                return true;
+            default:
+                break;
+            }
+        }
+
+        uint32_t msg = is_down ? 0x0100u : 0x0101u; // WM_KEYDOWN / WM_KEYUP
+        uint32_t vk = 0;
+        uint64_t lparam = 0;
+
+        if (native_key_data.isMap())
+        {
+            if (native_key_data.has("msg"))
+            {
+                msg = ll_U32_from_sd(native_key_data["msg"]);
+            }
+            if (native_key_data.has("w_param"))
+            {
+                vk = ll_U32_from_sd(native_key_data["w_param"]);
+            }
+            else if (native_key_data.has("virtual_key_win"))
+            {
+                vk = static_cast<uint32_t>(native_key_data["virtual_key_win"].asInteger());
+            }
+            if (native_key_data.has("l_param"))
+            {
+                lparam = ll_U32_from_sd(native_key_data["l_param"]);
+            }
+        }
+
+        if (vk == 0)
+        {
+            vk = mapLLKeyToWinVK(key_code);
+        }
+
+        if (vk == 0)
+        {
+            return (key_code < KEY_SPECIAL);
+        }
+
+        mHost.sendKeyEvent(is_down, msg, vk, lparam, mapMaskToWebView2Mods(modifiers));
+        return true;
+    }
+
+    bool textInput(const std::string& text, MASK modifiers, LLSD /*native_key_data*/) override
+    {
+        if (!text.empty())
+        {
+            mHost.sendTextInput(text, mapMaskToWebView2Mods(modifiers));
+        }
+        return true;
+    }
+
+    void undo() override      { mHost.editCommand("undo"); }
+    void redo() override      { mHost.editCommand("redo"); }
+    void cut() override       { mHost.editCommand("cut"); }
+    void copy() override      { mHost.editCommand("copy"); }
+    void paste() override     { mHost.editCommand("paste"); }
+    void doDelete() override  { mHost.editCommand("delete"); }
+    void selectAll() override { mHost.editCommand("selectAll"); }
+
+private:
+    void syncHostSize()
+    {
+        if (mRequestedMediaWidth > 0 &&
+            mRequestedMediaHeight > 0 &&
+            (mRequestedMediaWidth != mMediaWidth || mRequestedMediaHeight != mMediaHeight))
+        {
+            mMediaWidth = mRequestedMediaWidth;
+            mMediaHeight = mRequestedMediaHeight;
+            mTextureWidth = mMediaWidth;
+            mTextureHeight = mMediaHeight;
+            mHost.resize(static_cast<uint32_t>(mMediaWidth), static_cast<uint32_t>(mMediaHeight));
+            mediaEvent(LLPluginClassMediaOwner::MEDIA_EVENT_SIZE_CHANGED);
+        }
+    }
+
+    WebView2MoapHost mHost;
+    bool mInitOk = false;
+    std::vector<WebView2MoapHost::HostEvent> mEventScratch;
+};
+} // namespace
+#endif // LL_WINDOWS && defined(PRISM_HAS_WEBVIEW2_MOAP)
 
 void init_threaded_picker_load_dialog(LLPluginClassMedia* plugin, LLFilePicker::ELoadFilter filter, bool get_multiple)
 {
@@ -226,6 +716,7 @@ LLViewerMedia::~LLViewerMedia()
     gIdleCallbacks.deleteFunction(LLViewerMedia::onIdle, nullptr);
     mTeleportFinishConnection.disconnect();
     mMaxInstancesConnection.disconnect();
+    mWebView2MoapConnection.disconnect();
     if (mSpareBrowserMediaSource != nullptr)
     {
         delete mSpareBrowserMediaSource;
@@ -253,6 +744,28 @@ void LLViewerMedia::initSingleton()
     {
         setMaxInstances(MAX_MEDIA_INSTANCES_DEFAULT);
     }
+
+#if LL_WINDOWS && defined(PRISM_HAS_WEBVIEW2_MOAP)
+    if (LLControlVariable* wv2_ctrl = gSavedSettings.getControl("PrismUseWebView2Moap"))
+    {
+        mWebView2MoapConnection = wv2_ctrl->getSignal()->connect(
+            [](LLControlVariable* /*control*/, const LLSD& /*new_val*/, const LLSD& /*old_val*/)
+            {
+                for (LLViewerMediaImpl* pimpl : sViewerMediaImplList)
+                {
+                    if (pimpl &&
+                        !pimpl->getUsedInUI() &&
+                        !pimpl->isAttachedToHUD() &&
+                        !pimpl->isParcelMedia() &&
+                        pimpl->hasLoadedMediaSource() &&
+                        LLMIMETypes::implType(pimpl->getMimeType()) == "media_plugin_cef")
+                    {
+                        pimpl->destroyMediaSource();
+                    }
+                }
+            });
+    }
+#endif
 }
 
 void LLViewerMedia::setMaxInstances(S32 max_instances)
@@ -2064,7 +2577,38 @@ bool LLViewerMediaImpl::initializePlugin(const std::string& media_type)
     // Save the MIME type that really caused the plugin to load
     mCurrentMimeType = mMimeType;
 
-    LLPluginClassMedia* media_source = newSourceFromMediaType(mMimeType, this, mMediaWidth, mMediaHeight, mZoomFactor, mTarget, mCleanBrowser);
+    LLPluginClassMedia* media_source = nullptr;
+#if LL_WINDOWS && defined(PRISM_HAS_WEBVIEW2_MOAP)
+    if (!gNonInteractive &&
+        !mUsedInUI &&
+        !isAttachedToHUD() &&
+        !mIsParcelMedia &&
+        gSavedSettings.getBOOL("PrismUseWebView2Moap") &&
+        LLMIMETypes::implType(mMimeType) == "media_plugin_cef" &&
+        WebView2MoapHost::isSupported())
+    {
+        auto* wv2_source = new LLWebView2PluginClassMedia(
+            this,
+            mMediaWidth,
+            mMediaHeight,
+            mZoomFactor,
+            LLViewerMedia::getInstance()->getCurrentUserAgent());
+        if (wv2_source->isInitializedOk())
+        {
+            LL_INFOS("Media") << "Initialized WebView2 GPU MOAP host for media texture " << mTextureId << LL_ENDL;
+            media_source = wv2_source;
+        }
+        else
+        {
+            LL_WARNS("Media") << "WebView2 GPU MOAP host failed to initialize; falling back to CEF plugin." << LL_ENDL;
+            delete wv2_source;
+        }
+    }
+#endif
+    if (!media_source)
+    {
+        media_source = newSourceFromMediaType(mMimeType, this, mMediaWidth, mMediaHeight, mZoomFactor, mTarget, mCleanBrowser);
+    }
 
     if (media_source)
     {
@@ -3169,6 +3713,21 @@ void LLViewerMediaImpl::update()
 
     if(mSuspendUpdates || !mVisible)
     {
+        return;
+    }
+
+    if (mMediaSource->usesDirectGLInterop())
+    {
+        LLViewerMediaTexture* media_tex = updateMediaImage();
+        if (media_tex && media_tex->getGLTexture())
+        {
+            media_tex->setPlaying(true);
+            LLGLuint gl_tex_name = media_tex->getGLTexture()->getTexName();
+            if (gl_tex_name != 0)
+            {
+                mMediaSource->updateCustomGLTexture(gl_tex_name, media_tex->getWidth(), media_tex->getHeight());
+            }
+        }
         return;
     }
 

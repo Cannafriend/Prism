@@ -51,7 +51,10 @@ public:
     // undoes everything init() didm called by the media manager when destroying a source
     void reset();
 
-    void idle(void);
+    virtual void idle(void);
+
+    virtual bool usesDirectGLInterop() const { return false; }
+    virtual bool updateCustomGLTexture(U32 /*gl_tex_name*/, S32 /*tex_width*/, S32 /*tex_height*/) { return false; }
 
     // All of these may return 0 or an actual valid value.
     // Callers need to check the return for 0, and not use the values in that case.
@@ -81,9 +84,9 @@ public:
     bool getTextureFormatSwapBytes() const { return mRequestedTextureSwapBytes; };
     bool getTextureCoordsOpenGL() const { return mRequestedTextureCoordsOpenGL; };
 
-    void setSize(int width, int height);
-    void setAutoScale(bool auto_scale);
-    void setZoomFactor(F64 zoom_factor) { mZoomFactor = zoom_factor; }
+    virtual void setSize(int width, int height);
+    virtual void setAutoScale(bool auto_scale);
+    virtual void setZoomFactor(F64 zoom_factor) { mZoomFactor = zoom_factor; }
 
     void setBackgroundColor(LLColor4 color) { mBackgroundColor = color; };
 
@@ -93,7 +96,7 @@ public:
     // This will initially be false, and will also be false for some time after setSize while the resize is processed.
     // Note that if this returns true, it is safe to use all the get() functions above without checking for invalid return values
     // until you call idle() again.
-    bool textureValid(void);
+    virtual bool textureValid(void);
 
     bool getDirty(LLRect *dirty_rect = NULL);
     void resetDirty(void);
@@ -106,7 +109,7 @@ public:
         MOUSE_EVENT_DOUBLE_CLICK
     }EMouseEventType;
 
-    void mouseEvent(EMouseEventType type, int button, int x, int y, MASK modifiers);
+    virtual void mouseEvent(EMouseEventType type, int button, int x, int y, MASK modifiers);
 
     typedef enum
     {
@@ -115,9 +118,9 @@ public:
         KEY_EVENT_REPEAT
     }EKeyEventType;
 
-    bool keyEvent(EKeyEventType type, int key_code, MASK modifiers, LLSD native_key_data);
+    virtual bool keyEvent(EKeyEventType type, int key_code, MASK modifiers, LLSD native_key_data);
 
-    void scrollEvent(int x, int y, int clicks_x, int clicks_y, MASK modifiers);
+    virtual void scrollEvent(int x, int y, int clicks_x, int clicks_y, MASK modifiers);
 
     // enable/disable media plugin debugging messages and info spam
     void enableMediaPluginDebugging( bool enable );
@@ -132,7 +135,7 @@ public:
     void jsAgentMaturityEvent( const std::string& maturity );
 
     // Text may be unicode (utf8 encoded)
-    bool textInput(const std::string &text, MASK modifiers, LLSD native_key_data);
+    virtual bool textInput(const std::string &text, MASK modifiers, LLSD native_key_data);
 
 #if LL_LINUX
     void enablePipeWireVolumeCatcher( bool enable );
@@ -154,18 +157,18 @@ public:
 
     void setCookie(std::string uri, std::string name, std::string value, std::string domain, std::string path, bool httponly, bool secure);
 
-    void loadURI(const std::string &uri);
+    virtual void loadURI(const std::string &uri);
 
-    void executeJavaScript(const std::string &code);
+    virtual void executeJavaScript(const std::string &code);
 
     // "Loading" means uninitialized or any state prior to fully running (processing commands)
-    bool isPluginLoading(void) { return mPlugin?mPlugin->isLoading():false; };
+    virtual bool isPluginLoading(void) { return mPlugin?mPlugin->isLoading():false; };
 
     // "Running" means the steady state -- i.e. processing messages
-    bool isPluginRunning(void) { return mPlugin?mPlugin->isRunning():false; };
+    virtual bool isPluginRunning(void) { return mPlugin?mPlugin->isRunning():false; };
 
     // "Exited" means any regular or error state after "Running" (plugin may have crashed or exited normally)
-    bool isPluginExited(void) { return mPlugin?mPlugin->isDone():false; };
+    virtual bool isPluginExited(void) { return mPlugin?mPlugin->isDone():false; };
 
     std::string getPluginVersion() { return mPlugin?mPlugin->getPluginVersion():std::string(""); };
 
@@ -195,8 +198,8 @@ public:
     }EPriority;
 
     static const char* priorityToString(EPriority priority);
-    void setPriority(EPriority priority);
-    void setLowPrioritySizeLimit(int size);
+    virtual void setPriority(EPriority priority);
+    virtual void setLowPrioritySizeLimit(int size);
 
     F64 getCPUUsage();
 
@@ -209,25 +212,25 @@ public:
 
     LLPluginClassMediaOwner::EMediaStatus getStatus() const { return mStatus; }
 
-    void    undo();
+    virtual void    undo();
     bool    canUndo() const { return mCanUndo; };
 
-    void    redo();
+    virtual void    redo();
     bool    canRedo() const { return mCanRedo; };
 
-    void    cut();
+    virtual void    cut();
     bool    canCut() const { return mCanCut; };
 
-    void    copy();
+    virtual void    copy();
     bool    canCopy() const { return mCanCopy; };
 
-    void    paste();
+    virtual void    paste();
     bool    canPaste() const { return mCanPaste; };
 
-    void    doDelete();
+    virtual void    doDelete();
     bool    canDoDelete() const { return mCanDoDelete; };
 
-    void    selectAll();
+    virtual void    selectAll();
     bool    canSelectAll() const { return mCanSelectAll; };
 
     void    showPageSource();
@@ -243,20 +246,20 @@ public:
 
     ///////////////////////////////////
     // media browser class functions
-    bool pluginSupportsMediaBrowser(void);
+    virtual bool pluginSupportsMediaBrowser(void);
 
-    void focus(bool focused);
-    void set_page_zoom_factor( F64 factor );
-    void clear_cache();
-    void clear_cookies();
+    virtual void focus(bool focused);
+    virtual void set_page_zoom_factor( F64 factor );
+    virtual void clear_cache();
+    virtual void clear_cookies();
     void set_cookies(const std::string &cookies);
     void cookies_enabled(bool enable);
     void proxy_setup(bool enable, const std::string &host = LLStringUtil::null, int port = 0);
-    void browse_stop();
-    void browse_reload(bool ignore_cache = false);
-    void browse_forward();
-    void browse_back();
-    void setBrowserUserAgent(const std::string& user_agent);
+    virtual void browse_stop();
+    virtual void browse_reload(bool ignore_cache = false);
+    virtual void browse_forward();
+    virtual void browse_back();
+    virtual void setBrowserUserAgent(const std::string& user_agent);
     void showWebInspector( bool show );
     void proxyWindowOpened(const std::string &target, const std::string &uuid);
     void proxyWindowClosed(const std::string &uuid);
@@ -343,13 +346,13 @@ public:
 
     ///////////////////////////////////
     // media time class functions
-    bool pluginSupportsMediaTime(void);
-    void stop();
-    void start(float rate = 0.0f);
-    void pause();
+    virtual bool pluginSupportsMediaTime(void);
+    virtual void stop();
+    virtual void start(float rate = 0.0f);
+    virtual void pause();
     void seek(float time);
     void setLoop(bool loop);
-    void setVolume(float volume);
+    virtual void setVolume(float volume);
     float getVolume();
 
     F64 getCurrentTime(void) const { return mCurrentTime; };
