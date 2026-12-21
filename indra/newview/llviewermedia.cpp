@@ -171,7 +171,7 @@ public:
         mRequestedTextureCoordsOpenGL = true;
         mDefaultMediaWidth = 1024;
         mDefaultMediaHeight = 1024;
-        mAllowDownsample = true;
+        mAllowDownsample = false;
         mZoomFactor = (zoom_factor > 0.05) ? zoom_factor : 1.0;
 
         mCanUndo = true;
@@ -221,6 +221,7 @@ public:
     bool textureValid() override
     {
         return mHost.isReady() &&
+               mHost.hasCapturedFrame() &&
                mMediaWidth > 0 &&
                mMediaHeight > 0 &&
                mTextureWidth > 0 &&
@@ -312,12 +313,7 @@ public:
 
     void setPriority(EPriority priority) override
     {
-        if (mPriority != priority)
-        {
-            mPriority = priority;
-            setSizeInternal();
-            syncHostSize();
-        }
+        mPriority = priority;
     }
 
     void setLowPrioritySizeLimit(int size) override
@@ -327,12 +323,7 @@ public:
         {
             next_pow2 <<= 1;
         }
-        if (mLowPrioritySizeLimit != next_pow2)
-        {
-            mLowPrioritySizeLimit = next_pow2;
-            setSizeInternal();
-            syncHostSize();
-        }
+        mLowPrioritySizeLimit = next_pow2;
     }
 
     void loadURI(const std::string& uri) override
@@ -1285,7 +1276,6 @@ void LLViewerMedia::updateMedia(void *dummy_arg)
             else if(pimpl->getUsedInUI())
             {
                 new_priority = LLPluginClassMedia::PRIORITY_NORMAL;
-                impl_count_interest_normal++;
             }
             else if(pimpl->isParcelMedia())
             {
@@ -1310,6 +1300,10 @@ void LLViewerMedia::updateMedia(void *dummy_arg)
                     media_is_small = true;
                 }
 
+                const int active_inworld_budget = (mMaxIntances <= 0)
+                    ? INT_MAX
+                    : llmax(static_cast<int>(max_low) + static_cast<int>(max_normal), static_cast<int>(mMaxIntances));
+
                 if(pimpl->getInterest() == 0.0f)
                 {
                     // This media is completely invisible, due to being outside the view frustrum or out of range.
@@ -1326,9 +1320,9 @@ void LLViewerMedia::updateMedia(void *dummy_arg)
                     new_priority = LLPluginClassMedia::PRIORITY_NORMAL;
                     impl_count_interest_normal++;
                 }
-                else if (impl_count_interest_low + impl_count_interest_normal < (int)max_low + (int)max_normal)
+                else if (impl_count_interest_low + impl_count_interest_normal < active_inworld_budget)
                 {
-                    // The next max_low inworld get turned down
+                    // Remaining in-world instances up to PluginInstancesTotal stay loadable at PRIORITY_LOW
                     new_priority = LLPluginClassMedia::PRIORITY_LOW;
                     impl_count_interest_low++;
 

@@ -723,6 +723,7 @@ struct WebView2MoapHost::MoapSlot : public std::enable_shared_from_this<WebView2
 {
     std::atomic<bool> alive{ true };
     std::atomic<bool> frameReady{ false };
+    std::atomic<bool> hasFrame{ false };
     std::atomic<bool> useCpuFallback{ false };
 
     // Protected by frameMutex (shared between STA FrameArrived and main OpenGL thread)
@@ -818,6 +819,7 @@ struct WebView2MoapHost::MoapSlot : public std::enable_shared_from_this<WebView2
             capturedW = 0;
             capturedH = 0;
             ++texGeneration;
+            hasFrame.store(false, std::memory_order_release);
             frameReady.store(false, std::memory_order_release);
         }
 
@@ -946,6 +948,7 @@ struct WebView2MoapHost::MoapSlot : public std::enable_shared_from_this<WebView2
 
                 self->capturedW = copyW;
                 self->capturedH = copyH;
+                self->hasFrame.store(true, std::memory_order_release);
                 self->frameReady.store(true, std::memory_order_release);
             });
 
@@ -1107,6 +1110,14 @@ bool WebView2MoapHost::init(uint32_t width, uint32_t height, const std::string& 
                     {
                         COREWEBVIEW2_COLOR white{ 255, 255, 255, 255 };
                         ctrl2->put_DefaultBackgroundColor(white);
+                    }
+
+                    ComPtr<ICoreWebView2Controller3> ctrl3;
+                    if (SUCCEEDED(s->ctrl.As(&ctrl3)) && ctrl3)
+                    {
+                        ctrl3->put_ShouldDetectMonitorScaleChanges(FALSE);
+                        ctrl3->put_BoundsMode(COREWEBVIEW2_BOUNDS_MODE_USE_RAW_PIXELS);
+                        ctrl3->put_RasterizationScale(1.0);
                     }
 
                     RECT bounds{ 0, 0, static_cast<LONG>(s->desiredW), static_cast<LONG>(s->desiredH) };
@@ -1285,6 +1296,14 @@ void WebView2MoapHost::releaseGLInterop()
         mInteropGLTex = 0;
     }
     mRegisteredTexGen = 0;
+    mLastBlittedTargetTex = 0;
+    mLastBlittedTargetW = 0;
+    mLastBlittedTargetH = 0;
+}
+
+bool WebView2MoapHost::hasCapturedFrame() const
+{
+    return mInitialized && mSlot && mSlot->hasFrame.load(std::memory_order_acquire);
 }
 
 void WebView2MoapHost::shutdown()
@@ -1336,10 +1355,18 @@ bool WebView2MoapHost::updateGLTexture(uint32_t targetGlTex, uint32_t targetTexW
         return false;
     }
 
-    // Fast path: 0.000 ms atomic read when the web page hasn't repainted.
+    const bool targetChanged =
+        (targetGlTex != mLastBlittedTargetTex) ||
+        (targetTexWidth != mLastBlittedTargetW) ||
+        (targetTexHeight != mLastBlittedTargetH);
+
+    // Fast path: 0.000 ms atomic read when the web page hasn't repainted and target GL texture hasn't been recreated.
     if (!mSlot->frameReady.load(std::memory_order_acquire))
     {
-        return false;
+        if (!targetChanged || !mSlot->hasFrame.load(std::memory_order_acquire))
+        {
+            return false;
+        }
     }
 
     ID3D11Device* d3dDevice = WebView2StaEngine::instance().d3dDevice();
@@ -1347,7 +1374,8 @@ bool WebView2MoapHost::updateGLTexture(uint32_t targetGlTex, uint32_t targetTexW
     const bool canInterop = !mSlot->useCpuFallback.load(std::memory_order_relaxed) && glx.ensureInit(d3dDevice);
 
     std::lock_guard<std::mutex> lock(mSlot->frameMutex);
-    if (!mSlot->frameReady.load(std::memory_order_relaxed))
+    if (!mSlot->frameReady.load(std::memory_order_relaxed) &&
+        (!targetChanged || !mSlot->hasFrame.load(std::memory_order_relaxed)))
     {
         return false;
     }
@@ -1430,6 +1458,12 @@ bool WebView2MoapHost::updateGLTexture(uint32_t targetGlTex, uint32_t targetTexW
             }
 
             glx.unlockObjects(glx.hDXDevice, 1, &hObj);
+            if (fboOk)
+            {
+                mLastBlittedTargetTex = targetGlTex;
+                mLastBlittedTargetW = targetTexWidth;
+                mLastBlittedTargetH = targetTexHeight;
+            }
             mSlot->frameReady.store(false, std::memory_order_release);
             return fboOk;
         }
@@ -1451,6 +1485,9 @@ bool WebView2MoapHost::updateGLTexture(uint32_t targetGlTex, uint32_t targetTexW
             kGLBgraFormat, GL_UNSIGNED_BYTE,
             mSlot->cpuBgraFlipped.data());
         glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(prevTex));
+        mLastBlittedTargetTex = targetGlTex;
+        mLastBlittedTargetW = targetTexWidth;
+        mLastBlittedTargetH = targetTexHeight;
         mSlot->frameReady.store(false, std::memory_order_release);
         return true;
     }

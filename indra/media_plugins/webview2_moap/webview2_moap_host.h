@@ -95,6 +95,7 @@ public:
     void editCommand(const std::string& command);
 
     bool isReady() const { return mInitialized; }
+    bool hasCapturedFrame() const;
     uint32_t getWidth() const { return mWidth; }
     uint32_t getHeight() const { return mHeight; }
 
@@ -112,6 +113,9 @@ private:
     uint32_t mInteropGLTex = 0;
     void* mWglDXTexture = nullptr;
     uint64_t mRegisteredTexGen = 0;
+    uint32_t mLastBlittedTargetTex = 0;
+    uint32_t mLastBlittedTargetW = 0;
+    uint32_t mLastBlittedTargetH = 0;
     int mLastMouseX = 0;
     int mLastMouseY = 0;
     uint32_t mPressedMouseButtons = 0;
