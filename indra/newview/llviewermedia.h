@@ -165,6 +165,7 @@ public:
     LLSD getHeaders();
     LLCore::HttpHeaders::ptr_t getHttpHeaders();
     bool getOpenIDCookie(LLMediaCtrl* media_instance) const;
+    S32 getMaxInstances() const { return mMaxIntances; }
 
 private:
     void onAuthSubmit(const LLSD& notification, const LLSD& response);
@@ -178,7 +179,7 @@ private:
 
     bool mAnyMediaShowing;
     bool mAnyMediaPlaying;
-    S32 mMaxIntances = 4;
+    S32 mMaxIntances = 8;
     LLURL mOpenIDURL;
     std::string mOpenIDCookie;
     LLPluginClassMedia* mSpareBrowserMediaSource;
@@ -476,6 +477,8 @@ private:
     bool mVisible;
     F64 mHiddenAccumSec = 0.0;
     F64 mLastVisibleTime = 0.0;
+    bool mForceLoaded = false;
+    F64 getProximityCamera() const { return mProximityCamera; }
     ECursorType mLastSetCursor;
     EMediaNavState mMediaNavState;
     F64 mInterest;

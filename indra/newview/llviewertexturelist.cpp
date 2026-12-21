@@ -963,7 +963,7 @@ void LLViewerTextureList::updateImageDecodePriority(LLViewerFetchedTexture* imag
             sLastCamOrigin = orig;
             sLastCamAt = at;
         }
-        if (sCamStationary && (((reinterpret_cast<uintptr_t>(imagep) >> 6) + gFrameCount) & 7u) != 0u)
+        if (sCamStationary && (((reinterpret_cast<uintptr_t>(imagep) >> 6) + gFrameCount) & 15u) != 0u)
         {
             return;
         }
@@ -976,6 +976,10 @@ void LLViewerTextureList::updateImageDecodePriority(LLViewerFetchedTexture* imag
     {
         static LLCachedControl<F32> texture_scale_min(gSavedSettings, "TextureScaleMinAreaFactor", 0.0095f);
         static LLCachedControl<F32> texture_scale_max(gSavedSettings, "TextureScaleMaxAreaFactor", 25.f);
+        static LLCachedControl<F32> texture_camera_boost(gSavedSettings, "TextureCameraBoost", 8.f);
+        const F32 scale_min_val = texture_scale_min();
+        const F32 scale_max_val = texture_scale_max();
+        const F32 camera_boost_val = texture_camera_boost();
 
         F32 max_vsize = 0.f;
         bool on_screen = false;
@@ -990,6 +994,7 @@ void LLViewerTextureList::updateImageDecodePriority(LLViewerFetchedTexture* imag
 
         // convert bias into a vsize scaler
         bias = (bias <= 1.f) ? 1.f : (F32) llroundf(exp2f(2.f * (bias - 1.f)));
+        const F32 inv_bias = 1.f / bias;
 
         LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
         for (U32 i = 0; i < LLRender::NUM_TEXTURE_CHANNELS; ++i)
@@ -1002,9 +1007,10 @@ void LLViewerTextureList::updateImageDecodePriority(LLViewerFetchedTexture* imag
             face_count += num_faces;
             S32 faces_to_check = (face_count > max_faces_to_check) ? 0 : num_faces;
 
+            const auto* face_list = imagep->getFaceList(i);
             for (S32 fi = 0; fi < faces_to_check; ++fi)
             {
-                LLFace* face = (*(imagep->getFaceList(i)))[fi];
+                LLFace* face = (*face_list)[fi];
 
                 if (face && face->getViewerObject())
                 {
@@ -1035,21 +1041,20 @@ void LLViewerTextureList::updateImageDecodePriority(LLViewerFetchedTexture* imag
                     LLViewerObject* objp = face->getViewerObject();
                     const LLTextureEntry* te = (te_offset < 0 || te_offset >= objp->getNumTEs()) ? nullptr : objp->getTE(te_offset);
                     F32 min_scale = te ? llmin(fabsf(te->getScaleS()), fabsf(te->getScaleT())) : 1.f;
-                    min_scale = llclamp(min_scale * min_scale, texture_scale_min(), texture_scale_max());
+                    min_scale = llclamp(min_scale * min_scale, scale_min_val, scale_max_val);
                     vsize /= min_scale;
 
                     // apply bias to offscreen faces all the time, but only to onscreen faces when bias is large
                     // use mImportanceToCamera to make bias switch a bit more gradual
                     if (!face->mInFrustum || LLViewerTexture::sDesiredDiscardBias > 1.9f + face->mImportanceToCamera / 2.f)
                     {
-                        vsize /= bias;
+                        vsize *= inv_bias;
                     }
 
                     // boost resolution of textures that are important to the camera
                     if (face->mInFrustum)
                     {
-                        static LLCachedControl<F32> texture_camera_boost(gSavedSettings, "TextureCameraBoost", 8.f);
-                        vsize *= llmax(face->mImportanceToCamera*texture_camera_boost, 1.f);
+                        vsize *= llmax(face->mImportanceToCamera * camera_boost_val, 1.f);
                     }
 
                     max_vsize = llmax(max_vsize, vsize);
@@ -1384,7 +1389,7 @@ F32 LLViewerTextureList::updateImagesFetchTextures(F32 max_time)
             imagep->updateFetch();
         }
 
-        if (((++processed & 7u) == 0u) && timer.getElapsedTimeF32() > effective_max_time)
+        if (((++processed & 3u) == 0u) && timer.getElapsedTimeF32() > effective_max_time)
         {
             break;
         }

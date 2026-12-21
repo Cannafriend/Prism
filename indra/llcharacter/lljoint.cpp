@@ -811,7 +811,7 @@ void LLJoint::setRotation( const LLQuaternion& rot )
 {
     if (rot.isFinite())
     {
-    //  if (mXform.getRotation() != rot)
+        if (mXform.getRotation() != rot)
         {
             mXform.setRotation(rot);
             touch(MATRIX_DIRTY | ROTATION_DIRTY);
@@ -889,12 +889,15 @@ void LLJoint::setScale( const LLVector3& requested_scale, bool apply_attachment_
         }
         scale = active_override;
     }
-    if ((mXform.getScale() != scale) && do_debug_joint(getName()))
+    if (mXform.getScale() != scale)
     {
-        LL_DEBUGS("Avatar") << " joint " << getName() << " set scale " << scale << LL_ENDL;
+        if (do_debug_joint(getName()))
+        {
+            LL_DEBUGS("Avatar") << " joint " << getName() << " set scale " << scale << LL_ENDL;
+        }
+        mXform.setScale(scale);
+        touch();
     }
-    mXform.setScale(scale);
-    touch();
 
 }
 
@@ -983,7 +986,18 @@ void LLJoint::updateWorldMatrixChildren()
     }
     for (LLJoint* joint : mChildren)
     {
-        joint->updateWorldMatrixChildren();
+        if (!joint->mUpdateXform) continue;
+        if (joint->mChildren.empty())
+        {
+            if (joint->mDirtyFlags & MATRIX_DIRTY)
+            {
+                joint->updateWorldMatrix();
+            }
+        }
+        else
+        {
+            joint->updateWorldMatrixChildren();
+        }
     }
 }
 

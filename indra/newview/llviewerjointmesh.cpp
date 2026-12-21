@@ -358,7 +358,10 @@ void LLViewerJointMesh::updateFaceData(LLFace *face, F32 pixel_area, bool damp_w
 
         if (num_verts)
         {
-            face->getVertexBuffer()->getIndexStrider(indicesp);
+            if (!terse_update)
+            {
+                face->getVertexBuffer()->getIndexStrider(indicesp);
+            }
             face->getGeometryAvatar(verticesp, normalsp, tex_coordsp, vertex_weightsp, clothing_weightsp);
 
             verticesp += mMesh->mFaceVertexOffset;
@@ -394,20 +397,20 @@ void LLViewerJointMesh::updateFaceData(LLFace *face, F32 pixel_area, bool damp_w
                 memcpy(vw, mMesh->getWeights(), num_verts*sizeof(F32) );
 
                 LLVector4a::memcpyNonAliased16(cw, (F32*) mMesh->getClothingWeights(), num_verts*4*sizeof(F32));
-            }
 
-            const U32 idx_count = mMesh->getNumFaces()*3;
+                const U32 idx_count = mMesh->getNumFaces()*3;
 
-            indicesp += mMesh->mFaceIndexOffset;
+                indicesp += mMesh->mFaceIndexOffset;
 
-            U16* __restrict idx = indicesp.get();
-            S32* __restrict src_idx = (S32*) mMesh->getFaces();
+                U16* __restrict idx = indicesp.get();
+                S32* __restrict src_idx = (S32*) mMesh->getFaces();
 
-            const S32 offset = (S32) mMesh->mFaceVertexOffset;
+                const S32 offset = (S32) mMesh->mFaceVertexOffset;
 
-            for (U32 i = 0; i < idx_count; ++i)
-            {
-                *(idx++) = *(src_idx++)+offset;
+                for (U32 i = 0; i < idx_count; ++i)
+                {
+                    *(idx++) = *(src_idx++)+offset;
+                }
             }
         }
     }

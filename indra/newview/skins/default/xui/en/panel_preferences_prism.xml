@@ -259,5 +259,87 @@
 
     </panel>
 
+    <panel
+     top_pad="5"
+     bottom="-1"
+     left="1"
+     right="-1"
+     follows="all"
+     label="Media"
+     name="tab-media">
+
+        <text
+         type="string"
+         length="1"
+         follows="left|top"
+         height="18"
+         layout="topleft"
+         left="12"
+         name="prism_media_header"
+         top_pad="8"
+         width="480"
+         font="SansSerifBold">
+            In-World Media (MOAP) Limits
+        </text>
+
+        <slider
+         can_edit_text="true"
+         control_name="PluginInstancesTotal"
+         decimal_digits="0"
+         enabled_control="AudioStreamingMedia"
+         follows="left|top"
+         height="16"
+         increment="1"
+         initial_value="8"
+         label="Max in-world media instances (0 = unlimited):"
+         label_width="255"
+         layout="topleft"
+         left="28"
+         max_val="20"
+         min_val="0"
+         name="prism_plugin_instances_total_slider"
+         show_text="true"
+         tool_tip="Maximum number of in-world MOAP browser instances loaded at once (0 = unlimited). Clicking an unloaded surface force-loads it and evicts the farthest non-focused surface if at the limit."
+         top_pad="12"
+         width="460" />
+
+        <slider
+         can_edit_text="true"
+         control_name="PrismMediaMaxDistance"
+         decimal_digits="0"
+         enabled_control="AudioStreamingMedia"
+         follows="left|top"
+         height="16"
+         increment="1"
+         initial_value="32"
+         label="Max media load distance, meters (0 = unlimited):"
+         label_width="255"
+         layout="topleft"
+         left="28"
+         max_val="256"
+         min_val="0"
+         name="prism_media_max_distance_slider"
+         show_text="true"
+         tool_tip="Maximum camera distance in meters to keep non-HUD, non-parcel in-world media loaded (0 disables distance culling)."
+         top_pad="10"
+         width="460" />
+
+        <text
+         type="string"
+         length="1"
+         follows="left|top"
+         height="32"
+         layout="topleft"
+         left="28"
+         name="prism_media_note"
+         top_pad="10"
+         width="470"
+         text_color="LtGray"
+         wrap="true">
+            HUD attachments and Parcel Media are exempt from distance culling and eviction. Clicking an unloaded media surface loads it immediately.
+        </text>
+
+    </panel>
+
 </tab_container>
 </panel>

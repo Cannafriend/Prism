@@ -10279,13 +10279,13 @@ Change of this parameter will affect the layout of buttons in notification toast
     <key>PluginInstancesTotal</key>
     <map>
       <key>Comment</key>
-      <string>Hard limit on the number of plugins that will be instantiated at once for inworld media</string>
+      <string>Hard limit on the number of plugins that will be instantiated at once for inworld media (0 = unlimited)</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
       <string>U32</string>
       <key>Value</key>
-      <integer>4</integer>
+      <integer>8</integer>
     </map>
 
    <key>PluginUseReadThread</key>
@@ -11718,6 +11718,17 @@ Change of this parameter will affect the layout of buttons in notification toast
     <string>U32</string>
     <key>Value</key>
     <integer>60</integer>
+  </map>
+  <key>PrismMediaMaxDistance</key>
+  <map>
+    <key>Comment</key>
+    <string>Maximum camera distance in meters to keep non-HUD, non-parcel in-world media loaded (0 disables distance culling).</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>F32</string>
+    <key>Value</key>
+    <real>32.0</real>
   </map>
   <key>PrismMediaUIHiddenMaxInstances</key>
   <map>

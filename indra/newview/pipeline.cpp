@@ -7188,7 +7188,31 @@ void collectHWLightCandidates(
             }
         }
 
-        // Send linear light color to shader
+        const F32 adjusted_radius = light->getLightRadius() * radius_scale;
+        if (adjusted_radius <= 0.001f)
+        {
+            continue;
+        }
+
+        const LLVector3 light_pos(light->getRenderPosition());
+
+        bool in_frustum = true;
+        if (cam)
+        {
+            LLVector4a center;
+            center.load3(light_pos.mV);
+            LLVector4a sa;
+            // Give currently slotted lights a 20% frustum hysteresis margin to prevent
+            // single-frame popping when a light sphere grazes a frustum plane.
+            sa.splat(is_slotted ? (adjusted_radius * 1.20f) : adjusted_radius);
+            in_frustum = (cam->AABBInFrustumNoFarClip(center, sa) != 0);
+            if (!in_frustum && !is_slotted)
+            {
+                continue;
+            }
+        }
+
+        // Send linear light color to shader (evaluated after radius & frustum cull)
         LLColor4 light_color = light->getLightLinearColor() * light_scale;
         light_color.mV[3] = 0.0f;
 
@@ -7213,30 +7237,6 @@ void collectHWLightCandidates(
         if (!is_slotted && light_color.magVecSquared() < 0.001f)
         {
             continue;
-        }
-
-        const F32 adjusted_radius = light->getLightRadius() * radius_scale;
-        if (adjusted_radius <= 0.001f)
-        {
-            continue;
-        }
-
-        const LLVector3 light_pos(light->getRenderPosition());
-
-        bool in_frustum = true;
-        if (cam)
-        {
-            LLVector4a center;
-            center.load3(light_pos.mV);
-            LLVector4a sa;
-            // Give currently slotted lights a 20% frustum hysteresis margin to prevent
-            // single-frame popping when a light sphere grazes a frustum plane.
-            sa.splat(is_slotted ? (adjusted_radius * 1.20f) : adjusted_radius);
-            in_frustum = (cam->AABBInFrustumNoFarClip(center, sa) != 0);
-            if (!in_frustum && !is_slotted)
-            {
-                continue;
-            }
         }
 
         // Rank strictly by stable geometric attenuation (independent of instantaneous flickering

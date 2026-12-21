@@ -699,7 +699,8 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
                         "layout(std430, binding = 1) readonly buffer RiggedDrawDataSSBO\n"
                         "{\n"
                         "    RiggedDrawData draw_data[];\n"
-                        "};\n");
+                        "};\n"
+                        "#endif\n");
 
                     if (gGLManager.mHasShaderBallot)
                     {

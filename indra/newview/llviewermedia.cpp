@@ -83,8 +83,8 @@ extern bool gCubeSnapshot;
 
 // *TODO: Consider enabling mipmaps (they have been disabled for a long time). Likely has a significant performance impact for tiled/high texture repeat media. Mip generation in a shader may also be an option if necessary.
 constexpr bool USE_MIPMAPS = false;
-constexpr S32 MAX_MEDIA_INSTANCES_DEFAULT = 4;
-constexpr S32 MEDIA_INSTANCES_MIN_LIMIT = 1;
+constexpr S32 MAX_MEDIA_INSTANCES_DEFAULT = 8;
+constexpr S32 MEDIA_INSTANCES_MIN_LIMIT = 0;
 
 void init_threaded_picker_load_dialog(LLPluginClassMedia* plugin, LLFilePicker::ELoadFilter filter, bool get_multiple)
 {
@@ -257,16 +257,22 @@ void LLViewerMedia::initSingleton()
 
 void LLViewerMedia::setMaxInstances(S32 max_instances)
 {
+    if (max_instances <= 0)
+    {
+        mMaxIntances = 0;
+        return;
+    }
+
     const F32Gigabytes MIN_PHYSICAL_MEMORY(8);
     LLMemory::updateMemoryInfo();
     F32Gigabytes physical_mem = LLMemory::getMaxMemKB();
     if (MIN_PHYSICAL_MEMORY > physical_mem)
     {
-        mMaxIntances = llmax(max_instances - 2, MEDIA_INSTANCES_MIN_LIMIT);
+        mMaxIntances = llmax(max_instances - 2, 1);
     }
     else
     {
-        mMaxIntances = llmax(max_instances, MEDIA_INSTANCES_MIN_LIMIT);
+        mMaxIntances = llmax(max_instances, 1);
     }
 }
 
@@ -707,6 +713,7 @@ void LLViewerMedia::updateMedia(void *dummy_arg)
     static LLCachedControl<U32> inworld_hidden_reap_sec(gSavedSettings, "PrismMediaHiddenReapSeconds", 60);
     static LLCachedControl<U32> ui_hidden_reap_sec(gSavedSettings, "PrismMediaUIHiddenReapSeconds", 120);
     static LLCachedControl<U32> ui_hidden_max(gSavedSettings, "PrismMediaUIHiddenMaxInstances", 2);
+    static LLCachedControl<F32> media_max_distance(gSavedSettings, "PrismMediaMaxDistance", 32.0f);
     // Setting max_cpu to 0.0 disables CPU usage checking.
     bool check_cpu_usage = (max_cpu != 0.0f);
 
@@ -731,10 +738,26 @@ void LLViewerMedia::updateMedia(void *dummy_arg)
 
             LLPluginClassMedia::EPriority new_priority = LLPluginClassMedia::PRIORITY_NORMAL;
 
-            if(pimpl->isForcedUnloaded() || (!pimpl->getUsedInUI() && (impl_count_total >= mMaxIntances)))
+            const bool exempt_from_cull = pimpl->getUsedInUI() || pimpl->isAttachedToHUD() || pimpl->isParcelMedia();
+            const bool over_distance_limit = (!exempt_from_cull
+                                              && media_max_distance() > 0.0f
+                                              && pimpl->mProximityCamera > static_cast<F64>(media_max_distance()));
+            if (!over_distance_limit && !pimpl->hasFocus())
+            {
+                pimpl->mForceLoaded = false;
+            }
+            else if (pimpl->mForceLoaded && !pimpl->hasFocus())
+            {
+                pimpl->mForceLoaded = false;
+            }
+
+            if(pimpl->isForcedUnloaded()
+               || (!pimpl->getUsedInUI() && !pimpl->mForceLoaded && (mMaxIntances > 0) && (impl_count_total >= mMaxIntances))
+               || (over_distance_limit && !pimpl->hasFocus() && !pimpl->mForceLoaded))
             {
                 // Never load muted or failed impls.
-                // Hard limit on the number of instances that will be loaded at one time
+                // Hard limit on the number of instances that will be loaded at one time (0 = unlimited),
+                // and distance culling for non-HUD, non-parcel in-world media.
                 new_priority = LLPluginClassMedia::PRIORITY_UNLOADED;
             }
             else if(!pimpl->getVisible())
@@ -2334,6 +2357,46 @@ F32 LLViewerMediaImpl::getVolume()
 void LLViewerMediaImpl::focus(bool focus)
 {
     mHasFocus = focus;
+
+    if (focus && !mUsedInUI && !isForcedUnloaded() && !hasLoadedMediaSource())
+    {
+        mForceLoaded = true;
+        mHiddenAccumSec = 0.0;
+
+        const S32 max_instances = LLViewerMedia::getInstance()->getMaxInstances();
+        if (max_instances > 0)
+        {
+            S32 loaded_count = 0;
+            LLViewerMediaImpl* victim = nullptr;
+            const auto& impl_list = sViewerMediaImplList;
+            for (LLViewerMediaImpl* other : impl_list)
+            {
+                if (!other || other == this || other->getUsedInUI() || !other->hasLoadedMediaSource())
+                {
+                    continue;
+                }
+                ++loaded_count;
+                if (other->isAttachedToHUD() || other->isParcelMedia() || other->hasFocus())
+                {
+                    continue;
+                }
+                if (!victim
+                    || other->getProximityCamera() > victim->getProximityCamera()
+                    || (other->getProximityCamera() == victim->getProximityCamera()
+                        && other->mLastVisibleTime < victim->mLastVisibleTime))
+                {
+                    victim = other;
+                }
+            }
+            if (loaded_count >= max_instances && victim)
+            {
+                victim->mForceLoaded = false;
+                victim->setPriority(LLPluginClassMedia::PRIORITY_UNLOADED);
+            }
+        }
+
+        setPriority(LLPluginClassMedia::PRIORITY_HIGH);
+    }
 
     if (mMediaSource)
     {

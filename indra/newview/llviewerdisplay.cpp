@@ -548,7 +548,7 @@ namespace
             }
             else
             {
-                max_image_decode_time = llclamp(0.050f * gFrameIntervalSeconds.value(), 0.0005f, 0.0025f);
+                max_image_decode_time = llclamp(0.050f * gFrameIntervalSeconds.value(), 0.0005f, 0.0015f);
             }
             gTextureList.updateImages(max_image_decode_time);
         }

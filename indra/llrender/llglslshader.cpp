@@ -1251,10 +1251,9 @@ void LLGLSLShader::bind()
 
     llassert_always(mProgramObject != 0);
 
-    gGL.flush();
-
     if (sCurBoundShader != mProgramObject)  // Don't re-bind current shader
     {
+        gGL.flush();
         if (sCurBoundShaderPtr)
         {
             sCurBoundShaderPtr->readProfileQuery();
@@ -1269,6 +1268,7 @@ void LLGLSLShader::bind()
 
     if (mUniformsDirty)
     {
+        gGL.flush();
         LLShaderMgr::instance()->updateShaderUniforms(this);
         mUniformsDirty = false;
     }
