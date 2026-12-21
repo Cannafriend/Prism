@@ -402,50 +402,157 @@ void mapWinKeyToDom(uint32_t vk, std::wstring& outKey, std::wstring& outCode)
 }
 
 // Per-WebView injected spatial audio volume controller so 3D distance attenuation
-// scales HTML5 <video>/<audio> smoothly per prim without affecting other MOAP prims.
+// and the viewer Master/Media volume sliders scale HTML5 <video>/<audio>, detached
+// new Audio() instances, cross-origin <iframe> embeds, and Web Audio API AudioContexts
+// smoothly per prim without affecting other MOAP prims.
 const wchar_t* kSpatialVolumeInitScript = LR"JS(
 (function() {
     if (window.__prismAudioHooked) return;
     window.__prismAudioHooked = true;
-    window.__prismVol = 1.0;
-    const origDesc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'volume');
-    if (!origDesc || !origDesc.get || !origDesc.set) return;
-    const rawGet = origDesc.get;
-    const rawSet = origDesc.set;
+    const initV = (typeof window.__prismInitVol === 'number') ? window.__prismInitVol : 1.0;
+    window.__prismVol = Math.max(0, Math.min(1, initV));
+
     const tracked = new Set();
+    const origDesc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'volume');
+    const rawGet = (origDesc && origDesc.get) ? origDesc.get : null;
+    const rawSet = (origDesc && origDesc.set) ? origDesc.set : null;
+
     function syncEl(el) {
+        if (!el || !rawGet || !rawSet || el.__prismSyncing) return;
         try {
+            el.__prismSyncing = true;
             const pageVol = (typeof el.__prismPageVol === 'number') ? el.__prismPageVol : rawGet.call(el);
-            el.__prismPageVol = pageVol;
-            rawSet.call(el, Math.max(0, Math.min(1, pageVol * window.__prismVol)));
-        } catch (e) {}
+            el.__prismPageVol = Math.max(0, Math.min(1, Number(pageVol) || 0));
+            rawSet.call(el, Math.max(0, Math.min(1, el.__prismPageVol * window.__prismVol)));
+        } catch (e) {
+        } finally {
+            el.__prismSyncing = false;
+        }
     }
-    Object.defineProperty(HTMLMediaElement.prototype, 'volume', {
-        configurable: true,
-        enumerable: true,
-        get: function() {
-            return (typeof this.__prismPageVol === 'number') ? this.__prismPageVol : rawGet.call(this);
-        },
-        set: function(v) {
-            const clamped = Math.max(0, Math.min(1, Number(v) || 0));
-            this.__prismPageVol = clamped;
+
+    if (rawGet && rawSet) {
+        Object.defineProperty(HTMLMediaElement.prototype, 'volume', {
+            configurable: true,
+            enumerable: true,
+            get: function() {
+                return (typeof this.__prismPageVol === 'number') ? this.__prismPageVol : rawGet.call(this);
+            },
+            set: function(v) {
+                const clamped = Math.max(0, Math.min(1, Number(v) || 0));
+                this.__prismPageVol = clamped;
+                tracked.add(this);
+                try {
+                    this.__prismSyncing = true;
+                    rawSet.call(this, Math.max(0, Math.min(1, clamped * window.__prismVol)));
+                } finally {
+                    this.__prismSyncing = false;
+                }
+            }
+        });
+    }
+
+    const origPlay = HTMLMediaElement.prototype.play;
+    if (origPlay) {
+        HTMLMediaElement.prototype.play = function() {
             tracked.add(this);
-            rawSet.call(this, Math.max(0, Math.min(1, clamped * window.__prismVol)));
-        }
-    });
-    document.addEventListener('play', function(e) {
-        if (e && e.target && (e.target instanceof HTMLMediaElement)) {
-            tracked.add(e.target);
-            syncEl(e.target);
-        }
-    }, true);
-    window.__prismSetVolume = function(v) {
-        window.__prismVol = Math.max(0, Math.min(1, Number(v) || 0));
-        document.querySelectorAll('video,audio').forEach(function(el) {
+            syncEl(this);
+            return origPlay.apply(this, arguments);
+        };
+    }
+
+    const origLoad = HTMLMediaElement.prototype.load;
+    if (origLoad) {
+        HTMLMediaElement.prototype.load = function() {
+            tracked.add(this);
+            syncEl(this);
+            return origLoad.apply(this, arguments);
+        };
+    }
+
+    if (typeof window.Audio === 'function') {
+        const OrigAudio = window.Audio;
+        const WrappedAudio = function(src) {
+            const el = (arguments.length > 0) ? new OrigAudio(src) : new OrigAudio();
             tracked.add(el);
             syncEl(el);
-        });
+            return el;
+        };
+        WrappedAudio.prototype = OrigAudio.prototype;
+        try { Object.setPrototypeOf(WrappedAudio, OrigAudio); } catch (e) {}
+        window.Audio = WrappedAudio;
+    }
+
+    function onMediaEvt(e) {
+        const t = e && e.target;
+        if (t && (t instanceof HTMLMediaElement)) {
+            tracked.add(t);
+            if (!t.__prismSyncing) syncEl(t);
+        }
+    }
+    document.addEventListener('play', onMediaEvt, true);
+    document.addEventListener('playing', onMediaEvt, true);
+    document.addEventListener('loadedmetadata', onMediaEvt, true);
+    document.addEventListener('volumechange', onMediaEvt, true);
+
+    // Web Audio API (AudioContext / webkitAudioContext / BaseAudioContext) master GainNode hook
+    const trackedContexts = new Set();
+    const AudioNodeProto = window.AudioNode && window.AudioNode.prototype;
+    if (AudioNodeProto && AudioNodeProto.connect) {
+        const origConnect = AudioNodeProto.connect;
+        function ensureMasterGain(ctx) {
+            if (!ctx || !ctx.createGain || !ctx.destination) return null;
+            if (!ctx.__prismGain) {
+                try {
+                    const g = ctx.createGain();
+                    g.__prismIsMaster = true;
+                    g.gain.value = window.__prismVol;
+                    origConnect.call(g, ctx.destination);
+                    ctx.__prismGain = g;
+                    trackedContexts.add(ctx);
+                } catch (e) {
+                    return null;
+                }
+            }
+            return ctx.__prismGain;
+        }
+
+        AudioNodeProto.connect = function(dest) {
+            try {
+                const ctx = this && this.context;
+                if (ctx && dest === ctx.destination && !this.__prismIsMaster) {
+                    const master = ensureMasterGain(ctx);
+                    if (master) {
+                        const outIdx = (arguments.length > 1 && typeof arguments[1] === 'number') ? arguments[1] : 0;
+                        origConnect.call(this, master, outIdx, 0);
+                        return dest;
+                    }
+                }
+            } catch (e) {}
+            return origConnect.apply(this, arguments);
+        };
+    }
+
+    window.__prismSetVolume = function(v) {
+        const vol = Math.max(0, Math.min(1, Number(v) || 0));
+        window.__prismVol = vol;
+        window.__prismInitVol = vol;
+        try {
+            document.querySelectorAll('video,audio').forEach(function(el) {
+                tracked.add(el);
+                syncEl(el);
+            });
+        } catch (e) {}
         tracked.forEach(function(el) { syncEl(el); });
+        trackedContexts.forEach(function(ctx) {
+            try {
+                if (ctx && ctx.__prismGain && ctx.__prismGain.gain) {
+                    ctx.__prismGain.gain.value = vol;
+                    if (typeof ctx.__prismGain.gain.setValueAtTime === 'function') {
+                        ctx.__prismGain.gain.setValueAtTime(vol, ctx.currentTime || 0);
+                    }
+                }
+            } catch (e) {}
+        });
     };
 })();
 )JS";
@@ -761,6 +868,9 @@ struct WebView2MoapHost::MoapSlot : public std::enable_shared_from_this<WebView2
     ComPtr<ICoreWebView2Controller> ctrl;
     ComPtr<ICoreWebView2> webview;
     ComPtr<ICoreWebView2_8> webview8;
+    std::vector<ComPtr<ICoreWebView2Frame2>> childFrames;
+    std::wstring dynamicVolScriptId;
+    uint64_t volScriptSeq = 0;
 
     void pushEvent(EventType type, std::string text = {}, int intVal = 0)
     {
@@ -974,7 +1084,45 @@ struct WebView2MoapHost::MoapSlot : public std::enable_shared_from_this<WebView2
         return true;
     }
 
-    void applyVolumeOnSta()
+    void updateDocCreatedVolumeScriptOnSta()
+    {
+        if (!webview) return;
+        const float clamped = std::clamp(desiredVolume, 0.0f, 1.0f);
+        if (!dynamicVolScriptId.empty())
+        {
+            webview->RemoveScriptToExecuteOnDocumentCreated(dynamicVolScriptId.c_str());
+            dynamicVolScriptId.clear();
+        }
+        wchar_t initJs[128];
+        swprintf_s(
+            initJs,
+            L"window.__prismInitVol=%.4f;if(window.__prismSetVolume)window.__prismSetVolume(%.4f);",
+            clamped,
+            clamped);
+        const uint64_t seq = ++volScriptSeq;
+        std::weak_ptr<MoapSlot> weakSelf = shared_from_this();
+        webview->AddScriptToExecuteOnDocumentCreated(
+            initJs,
+            Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>(
+                [weakSelf, seq](HRESULT hr, LPCWSTR id) -> HRESULT {
+                    auto self = weakSelf.lock();
+                    if (!self || !self->alive.load(std::memory_order_acquire) || FAILED(hr) || !id)
+                    {
+                        return S_OK;
+                    }
+                    if (self->volScriptSeq == seq)
+                    {
+                        self->dynamicVolScriptId = id;
+                    }
+                    else if (self->webview)
+                    {
+                        self->webview->RemoveScriptToExecuteOnDocumentCreated(id);
+                    }
+                    return S_OK;
+                }).Get());
+    }
+
+    void applyVolumeOnSta(bool refreshDocCreatedScript = false)
     {
         if (!webview) return;
         const float clamped = std::clamp(desiredVolume, 0.0f, 1.0f);
@@ -983,13 +1131,37 @@ struct WebView2MoapHost::MoapSlot : public std::enable_shared_from_this<WebView2
         {
             webview8->put_IsMuted(shouldMute);
         }
-        wchar_t js[96];
-        swprintf_s(js, L"if(window.__prismSetVolume)window.__prismSetVolume(%.4f);", clamped);
+        if (refreshDocCreatedScript)
+        {
+            updateDocCreatedVolumeScriptOnSta();
+        }
+        wchar_t js[128];
+        swprintf_s(
+            js,
+            L"window.__prismInitVol=%.4f;if(window.__prismSetVolume)window.__prismSetVolume(%.4f);",
+            clamped,
+            clamped);
         webview->ExecuteScript(js, nullptr);
+
+        for (auto it = childFrames.begin(); it != childFrames.end();)
+        {
+            BOOL dead = TRUE;
+            if (!(*it) || FAILED((*it)->IsDestroyed(&dead)) || dead)
+            {
+                it = childFrames.erase(it);
+            }
+            else
+            {
+                (*it)->ExecuteScript(js, nullptr);
+                ++it;
+            }
+        }
     }
 
     void teardownOnSta()
     {
+        childFrames.clear();
+        dynamicVolScriptId.clear();
         frameRevoker.revoke();
         if (captureSession)
         {
@@ -1152,7 +1324,63 @@ bool WebView2MoapHost::init(uint32_t width, uint32_t height, const std::string& 
                     }
 
                     s->webview->AddScriptToExecuteOnDocumentCreated(kSpatialVolumeInitScript, nullptr);
-                    s->applyVolumeOnSta();
+                    s->applyVolumeOnSta(true);
+
+                    ComPtr<ICoreWebView2_2> webview2;
+                    if (SUCCEEDED(s->webview.As(&webview2)) && webview2)
+                    {
+                        webview2->add_DOMContentLoaded(
+                            Callback<ICoreWebView2DOMContentLoadedEventHandler>(
+                                [weakSlot](ICoreWebView2*, ICoreWebView2DOMContentLoadedEventArgs*) -> HRESULT {
+                                    auto sl = weakSlot.lock();
+                                    if (sl && sl->alive.load(std::memory_order_acquire))
+                                    {
+                                        sl->applyVolumeOnSta(false);
+                                    }
+                                    return S_OK;
+                                }).Get(), nullptr);
+                    }
+
+                    ComPtr<ICoreWebView2_4> webview4;
+                    if (SUCCEEDED(s->webview.As(&webview4)) && webview4)
+                    {
+                        webview4->add_FrameCreated(
+                            Callback<ICoreWebView2FrameCreatedEventHandler>(
+                                [weakSlot](ICoreWebView2*, ICoreWebView2FrameCreatedEventArgs* args) -> HRESULT {
+                                    auto sl = weakSlot.lock();
+                                    if (!sl || !sl->alive.load(std::memory_order_acquire) || !args) return S_OK;
+                                    ComPtr<ICoreWebView2Frame> frame;
+                                    if (FAILED(args->get_Frame(&frame)) || !frame) return S_OK;
+                                    ComPtr<ICoreWebView2Frame2> frame2;
+                                    if (FAILED(frame.As(&frame2)) || !frame2) return S_OK;
+
+                                    sl->childFrames.push_back(frame2);
+                                    sl->applyVolumeOnSta(false);
+
+                                    frame2->add_DOMContentLoaded(
+                                        Callback<ICoreWebView2FrameDOMContentLoadedEventHandler>(
+                                            [weakSlot](ICoreWebView2Frame*, ICoreWebView2DOMContentLoadedEventArgs*) -> HRESULT {
+                                                auto inner = weakSlot.lock();
+                                                if (inner && inner->alive.load(std::memory_order_acquire))
+                                                {
+                                                    inner->applyVolumeOnSta(false);
+                                                }
+                                                return S_OK;
+                                            }).Get(), nullptr);
+
+                                    frame2->add_NavigationCompleted(
+                                        Callback<ICoreWebView2FrameNavigationCompletedEventHandler>(
+                                            [weakSlot](ICoreWebView2Frame*, ICoreWebView2NavigationCompletedEventArgs*) -> HRESULT {
+                                                auto inner = weakSlot.lock();
+                                                if (inner && inner->alive.load(std::memory_order_acquire))
+                                                {
+                                                    inner->applyVolumeOnSta(false);
+                                                }
+                                                return S_OK;
+                                            }).Get(), nullptr);
+                                    return S_OK;
+                                }).Get(), nullptr);
+                    }
 
                     // Event hooks
                     s->webview->add_NavigationStarting(
@@ -1322,6 +1550,7 @@ void WebView2MoapHost::shutdown()
     mWidth = 0;
     mHeight = 0;
     mPressedMouseButtons = 0;
+    mLastSentVolume = -1.0f;
 }
 
 void WebView2MoapHost::resize(uint32_t width, uint32_t height)
@@ -1664,15 +1893,16 @@ void WebView2MoapHost::setVolume(float volume)
 {
     if (!mSlot) return;
     const float clamped = std::clamp(volume, 0.0f, 1.0f);
+    if (mLastSentVolume >= 0.0f && std::fabs(mLastSentVolume - clamped) < 0.002f)
+    {
+        return;
+    }
+    mLastSentVolume = clamped;
     auto slot = mSlot;
     WebView2StaEngine::instance().post([slot, clamped]() {
         if (!slot->alive.load(std::memory_order_acquire)) return;
-        if (std::fabs(slot->desiredVolume - clamped) < 0.005f && slot->webview)
-        {
-            return;
-        }
         slot->desiredVolume = clamped;
-        slot->applyVolumeOnSta();
+        slot->applyVolumeOnSta(true);
     });
 }
 

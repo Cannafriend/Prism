@@ -119,6 +119,7 @@ private:
     int mLastMouseX = 0;
     int mLastMouseY = 0;
     uint32_t mPressedMouseButtons = 0;
+    float mLastSentVolume = -1.0f;
 };
 
 #endif // _WIN32
