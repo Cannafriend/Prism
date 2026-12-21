@@ -2,16 +2,8 @@
 
 Standalone Windows x64 proof-of-concept for rendering in-world MOAP (Media on a Prim) screens with **Microsoft Edge WebView2** and sharing frames directly with OpenGL via **D3D11 + `WGL_NV_DX_interop2`**, eliminating CEF's per-paint full-frame CPU `memcpy` and `glTexSubImage2D` uploads.
 
-## Scope
+## Status
 - Branch: `feat/webview2-moap-poc` (branched from `master` at `b957478dea`).
-- Target: In-world MOAP screens only (HUDs, search, and login screen remain on CEF until parity is verified).
-- Rendering path:
-  1. D3D11 shared texture (`ID3D11Texture2D`) sized to the MOAP surface.
-  2. OpenGL interop via `wglDXOpenDeviceNV` / `wglDXRegisterObjectNV` / `wglDXLockObjectsNV`.
-  3. Zero CPU round-trip per frame once wired to WebView2 composition/capture.
-- Automatic fallback: if `WGL_NV_DX_interop2` or WebView2 Runtime is unavailable, caller falls back to existing CEF/Dullahan path.
-
-## Next Steps
-1. Wire `Microsoft.Web.WebView2` NuGet SDK (`WebView2.h`, `WebView2LoaderStatic.lib` or `WebView2Loader.dll`).
-2. Add WebView2 environment/controller creation using `CreateCoreWebView2EnvironmentWithOptions` + `CreateCoreWebView2CompositionController`.
-3. Connect visual/frame output to the D3D11 shared texture and test on a single in-world MOAP prim behind a debug setting.
+- SDK wired in `CMakeLists.txt`: `tools/webview2/build/native/include/WebView2.h` + `WebView2LoaderStatic.lib`.
+- Isolated D3D11 shared texture + `WGL_NV_DX_interop2` bridge implemented in `webview2_moap_host.h/.cpp`.
+- Ready to hook into `LLViewerMediaImpl` behind a debug toggle (`PrismUseWebView2Moap`, default `FALSE`) for in-world MOAP playtesting.
