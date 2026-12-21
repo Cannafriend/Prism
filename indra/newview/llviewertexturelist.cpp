@@ -1378,10 +1378,11 @@ F32 LLViewerTextureList::updateImagesFetchTextures(F32 max_time)
     LLTimer timer;
 
     U32 processed = 0;
+    LLViewerFetchedTexture* last_imagep = nullptr;
     const F32 effective_max_time = max_time * 0.5f;
     for (auto& imagep : entries)
     {
-        mLastUpdateKey = LLTextureKey(imagep->getID(), (ETexListType)imagep->getTextureListType());
+        last_imagep = imagep.get();
 
         if (imagep->getNumRefs() > 1) // make sure this image hasn't been deleted before attempting to update (may happen as a side effect of some other image updating)
         {
@@ -1393,6 +1394,10 @@ F32 LLViewerTextureList::updateImagesFetchTextures(F32 max_time)
         {
             break;
         }
+    }
+    if (last_imagep)
+    {
+        mLastUpdateKey = LLTextureKey(last_imagep->getID(), (ETexListType)last_imagep->getTextureListType());
     }
 
     return timer.getElapsedTimeF32();
