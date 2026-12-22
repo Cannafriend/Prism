@@ -649,6 +649,13 @@ S32 LLToast::notifyParent(const LLSD& info)
 //static
 void LLToast::updateClass()
 {
+    static LLFrameTimer sHoverUpdateTimer;
+    if (sHoverUpdateTimer.getElapsedTimeF32() < 0.12f)
+    {
+        return;
+    }
+    sHoverUpdateTimer.reset();
+
     for (auto& toast : LLInstanceTracker<LLToast>::instance_snapshot())
     {
         toast.updateHoveredState();
