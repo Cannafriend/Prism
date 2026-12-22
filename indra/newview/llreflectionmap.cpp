@@ -34,6 +34,7 @@
 #include "llshadermgr.h"
 
 extern F32SecondsImplicit gFrameTimeSeconds;
+extern U32 gFrameCount;
 
 extern U32 get_box_fan_indices(LLCamera* camera, const LLVector4a& center);
 
@@ -346,54 +347,107 @@ bool LLReflectionMap::isRelevant() const
 void LLReflectionMap::doOcclusion(const LLVector4a& eye)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_PIPELINE;
-    if (LLGLSLShader::sProfileEnabled)
+    if (LLGLSLShader::sProfileEnabled || !isRelevant())
     {
         return;
     }
 
-#if 1
     // super sloppy, but we're doing an occlusion cull against a bounding cube of
     // a bounding sphere, pad radius so we assume if the eye is within
     // the bounding sphere of the bounding cube, the node is not culled
-    F32 dist = mRadius * F_SQRT3 + 1.f;
+    const F32 dist = mRadius * F_SQRT3 + 1.f;
 
     LLVector4a o;
     o.setSub(mOrigin, eye);
 
-    bool do_query = false;
-
     if (o.getLength3().getF32() < dist)
     { // eye is inside radius, don't attempt to occlude
         mOccluded = false;
+        mOcclusionOutOfFrustum = false;
         return;
     }
 
-    if (mOcclusionQuery == 0)
-    { // no query was previously issued, allocate one and issue
-        LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("rmdo - glGenQueries");
-        mOcclusionQuery = gPipeline.mReflectionMapManager.allocateQuery();
-        do_query = true;
+    LLViewerCamera* camera = LLViewerCamera::getInstance();
+    static U32 sLastCamFrame = 0;
+    static LLVector3 sLastCamOrigin;
+    static LLVector3 sLastCamAt;
+    static bool sCamMoved = true;
+
+    if (sLastCamFrame != gFrameCount)
+    {
+        const LLVector3 cur_orig = camera->getOrigin();
+        const LLVector3 cur_at = camera->getAtAxis();
+        sCamMoved = (sLastCamFrame == 0)
+            || (dist_vec_squared(cur_orig, sLastCamOrigin) > 0.0025f)
+            || (dist_vec_squared(cur_at, sLastCamAt) > 0.0001f);
+        sLastCamOrigin = cur_orig;
+        sLastCamAt = cur_at;
+        sLastCamFrame = gFrameCount;
     }
-    else
-    { // query was previously issued, check it and only issue a new query
-        // if previous query is available
+
+    if (mOcclusionQuery != 0 && mOcclusionQueryPending)
+    {
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("rmdo - glGetQueryObject");
         GLuint result = 0xFFFFFFFFu;
         glGetQueryObjectuiv(mOcclusionQuery, GL_QUERY_RESULT_NO_WAIT, &result);
 
         if (result != 0xFFFFFFFFu)
         {
-            do_query = true;
-            mOccluded = result == 0;
+            const bool stale_query = (gFrameCount - mOcclusionIssuedFrame) > 12u;
+            mOcclusionQueryPending = false;
             mOcclusionPendingFrames = 0;
+            if (!stale_query)
+            {
+                mOccluded = (result == 0);
+            }
         }
         else
         {
-            mOcclusionPendingFrames++;
+            if (++mOcclusionPendingFrames <= 8u)
+            {
+                return;
+            }
+            mOccluded = false;
+            mOcclusionQueryPending = false;
+            mOcclusionPendingFrames = 0;
         }
     }
 
-    if (do_query)
+    // Exact CPU frustum reject on the queried (mOrigin +/- mRadius) bounding cube:
+    // gOcclusionCubeProgram projects without depth clamp, so an out-of-frustum box
+    // always clips to 0 rasterized samples.
+    LLVector4a rad;
+    rad.splat(mRadius);
+    if (camera->AABBInFrustum(mOrigin, rad) == 0)
+    {
+        mOccluded = true;
+        mOcclusionOutOfFrustum = true;
+        return;
+    }
+
+    const bool reentered_frustum = mOcclusionOutOfFrustum;
+    if (reentered_frustum)
+    {
+        mOcclusionOutOfFrustum = false;
+        mOccluded = false;
+    }
+
+    if (!reentered_frustum && !sCamMoved && mOcclusionIssuedFrame != 0
+        && (gFrameCount - mOcclusionIssuedFrame) < 16u)
+    {
+        return;
+    }
+
+    if (mOcclusionQuery == 0)
+    {
+        LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("rmdo - glGenQueries");
+        mOcclusionQuery = gPipeline.mReflectionMapManager.allocateQuery();
+        if (mOcclusionQuery == 0)
+        {
+            return;
+        }
+    }
+
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("rmdo - push query");
         glBeginQuery(GL_ANY_SAMPLES_PASSED, mOcclusionQuery);
@@ -403,9 +457,11 @@ void LLReflectionMap::doOcclusion(const LLVector4a& eye)
         shader->uniform3fv(LLShaderMgr::BOX_CENTER, 1, mOrigin.getF32ptr());
         shader->uniform3f(LLShaderMgr::BOX_SIZE, mRadius, mRadius, mRadius);
 
-        gPipeline.mCubeVB->drawRange(LLRender::TRIANGLE_FAN, 0, 7, 8, get_box_fan_indices(LLViewerCamera::getInstance(), mOrigin));
+        gPipeline.mCubeVB->drawRange(LLRender::TRIANGLE_FAN, 0, 7, 8, get_box_fan_indices(camera, mOrigin));
 
         glEndQuery(GL_ANY_SAMPLES_PASSED);
+        mOcclusionQueryPending = true;
+        mOcclusionPendingFrames = 0;
+        mOcclusionIssuedFrame = gFrameCount;
     }
-#endif
 }

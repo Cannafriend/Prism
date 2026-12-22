@@ -504,6 +504,28 @@ inline void setCachedUniform(LLGLSLShader& shader, GLint location, const LLVecto
         return;
     }
 
+    if (static_cast<U32>(location) < static_cast<U32>(LLGLSLShader::kMaxFlatUniformLocations))
+    {
+        const size_t idx = static_cast<size_t>(location);
+        if (idx >= shader.mValueVec.size())
+        {
+            shader.mValueVec.resize(idx + 1);
+            shader.mValueVecValid.resize(idx + 1, 0u);
+        }
+        if (!shader.mValueVecValid[idx])
+        {
+            gl_call();
+            shader.mValueVec[idx] = vec;
+            shader.mValueVecValid[idx] = 1u;
+        }
+        else if (force_update || shader.mValueVec[idx] != vec)
+        {
+            gl_call();
+            shader.mValueVec[idx] = vec;
+        }
+        return;
+    }
+
     auto iter = shader.mValue.find(location);
     if (iter == shader.mValue.end())
     {
@@ -527,6 +549,28 @@ inline void setCachedIntUniform(LLGLSLShader& shader, GLint location, U32 x, U32
 
     const U32 words[4] = { x, y, z, w };
     static_assert(sizeof(LLVector4) == sizeof(words), "LLVector4 must hold 4x32-bit words");
+
+    if (static_cast<U32>(location) < static_cast<U32>(LLGLSLShader::kMaxFlatUniformLocations))
+    {
+        const size_t idx = static_cast<size_t>(location);
+        if (idx >= shader.mValueVec.size())
+        {
+            shader.mValueVec.resize(idx + 1);
+            shader.mValueVecValid.resize(idx + 1, 0u);
+        }
+        if (!shader.mValueVecValid[idx])
+        {
+            gl_call();
+            std::memcpy(&shader.mValueVec[idx], words, sizeof(words));
+            shader.mValueVecValid[idx] = 1u;
+        }
+        else if (force_update || std::memcmp(&shader.mValueVec[idx], words, sizeof(words)) != 0)
+        {
+            gl_call();
+            std::memcpy(&shader.mValueVec[idx], words, sizeof(words));
+        }
+        return;
+    }
 
     auto iter = shader.mValue.find(location);
     if (iter == shader.mValue.end())
@@ -880,6 +924,8 @@ void LLGLSLShader::unloadInternal()
     mTexture.clear();
     mUniform.clear();
     mUniformMap.clear();
+    mValueVec.clear();
+    mValueVecValid.clear();
     mValue.clear();
 
     if (mProgramObject)
@@ -1127,6 +1173,16 @@ void LLGLSLShader::mapUniform(GLint index)
 
         LL_DEBUGS("ShaderUniform") << "Uniform " << name << " is at location " << location << LL_ENDL;
 
+        if (static_cast<U32>(location) < static_cast<U32>(kMaxFlatUniformLocations))
+        {
+            const size_t needed = static_cast<size_t>(location) + 1;
+            if (needed > mValueVec.size())
+            {
+                mValueVec.resize(needed);
+                mValueVecValid.resize(needed, 0u);
+            }
+        }
+
         registerReservedUniform(*this, name, location, type, raw_size);
     }
 }
@@ -1192,6 +1248,8 @@ bool LLGLSLShader::mapUniforms()
     mUniform.clear();
     mUniformMap.clear();
     mTexture.clear();
+    mValueVec.clear();
+    mValueVecValid.clear();
     mValue.clear();
 
     const size_t reserved_count = LLShaderMgr::instance()->mReservedUniforms.size();

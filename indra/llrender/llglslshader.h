@@ -306,8 +306,11 @@ public:
     bool mHasRiggedBindless = false;
     std::vector<GLint> mUniform;   //lookup table of uniform enum to uniform location
     LLStaticStringTable<GLint> mUniformMap; //lookup map of uniform name to uniform location
+    static constexpr GLint kMaxFlatUniformLocations = 1024;
+    std::vector<LLVector4> mValueVec;
+    std::vector<U8> mValueVecValid;
     typedef std::unordered_map<GLint, LLVector4> uniform_value_map_t;
-    uniform_value_map_t mValue; //lookup map of uniform location to last known value
+    uniform_value_map_t mValue; //lookup map of uniform location to last known value (overflow fallback for locations >= 1024)
     std::vector<GLint> mTexture;
     S32 mTotalUniformSize;
     S32 mActiveTextureChannels;

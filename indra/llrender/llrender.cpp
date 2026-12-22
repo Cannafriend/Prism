@@ -182,7 +182,25 @@ void LLTexUnit::disable(void)
 
     if (mCurrTexType != TT_NONE)
     {
-        unbind(mCurrTexType);
+        if (mCurrTexture != 0)
+        {
+            unbind(mCurrTexType);
+        }
+        else
+        {
+            mCurrTexPtr = nullptr;
+        }
+        mCurrTexType = TT_NONE;
+    }
+}
+
+void LLTexUnit::disableFast(void)
+{
+    if (mIndex < 0) return;
+
+    if (mCurrTexType != TT_NONE)
+    {
+        unbindFast(mCurrTexType);
         mCurrTexType = TT_NONE;
     }
 }

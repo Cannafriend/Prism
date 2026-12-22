@@ -1004,12 +1004,13 @@ namespace
     void unbind_all_texture_units()
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Texture Unbind");
+        gGL.flush();
         for (S32 i = 0; i < gGLManager.mNumTextureImageUnits; i++)
         { // dummy cleanup of any currently bound textures
-            if (gGL.getTexUnit(i)->getCurrType() != LLTexUnit::TT_NONE)
+            LLTexUnit* unit = gGL.getTexUnit(i);
+            if (unit->getCurrType() != LLTexUnit::TT_NONE)
             {
-                gGL.getTexUnit(i)->unbind(gGL.getTexUnit(i)->getCurrType());
-                gGL.getTexUnit(i)->disable();
+                unit->disableFast();
             }
         }
     }

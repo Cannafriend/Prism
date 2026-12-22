@@ -169,6 +169,7 @@ public:
 
     // Disables the current texture unit
     void disable(void);
+    void disableFast(void);
 
     // Binds the LLImageGL to this texture unit
     // (automatically enables the unit for the LLImageGL's texture type)

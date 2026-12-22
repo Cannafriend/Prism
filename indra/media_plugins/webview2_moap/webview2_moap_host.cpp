@@ -69,10 +69,9 @@ using PFNGLFRAMEBUFFERTEXTURE2DPROC = void(APIENTRY*)(GLenum, GLenum, GLenum, GL
 using PFNGLCHECKFRAMEBUFFERSTATUSPROC = GLenum(APIENTRY*)(GLenum);
 using PFNGLBLITFRAMEBUFFERPROC = void(APIENTRY*)(GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum);
 
+constexpr GLenum kGLFramebuffer = 0x8D40;
 constexpr GLenum kGLReadFramebuffer = 0x8CA8;
 constexpr GLenum kGLDrawFramebuffer = 0x8CA9;
-constexpr GLenum kGLReadFramebufferBinding = 0x8CAA;
-constexpr GLenum kGLDrawFramebufferBinding = 0x8CA6;
 constexpr GLenum kGLColorAttachment0 = 0x8CE0;
 constexpr GLenum kGLFramebufferComplete = 0x8CD5;
 constexpr GLenum kGLBgraFormat = 0x80E1;
@@ -1527,6 +1526,7 @@ void WebView2MoapHost::releaseGLInterop()
     mLastBlittedTargetTex = 0;
     mLastBlittedTargetW = 0;
     mLastBlittedTargetH = 0;
+    mFboValidated = false;
 }
 
 bool WebView2MoapHost::hasCapturedFrame() const
@@ -1577,7 +1577,29 @@ void WebView2MoapHost::resize(uint32_t width, uint32_t height)
     });
 }
 
-bool WebView2MoapHost::updateGLTexture(uint32_t targetGlTex, uint32_t targetTexWidth, uint32_t targetTexHeight)
+bool WebView2MoapHost::hasPendingGLBlit(uint32_t targetGlTex, uint32_t targetTexWidth, uint32_t targetTexHeight) const
+{
+    if (!mInitialized || !mSlot || targetGlTex == 0 || targetTexWidth == 0 || targetTexHeight == 0)
+    {
+        return false;
+    }
+    if (mSlot->frameReady.load(std::memory_order_acquire))
+    {
+        return true;
+    }
+    const bool targetChanged =
+        (targetGlTex != mLastBlittedTargetTex) ||
+        (targetTexWidth != mLastBlittedTargetW) ||
+        (targetTexHeight != mLastBlittedTargetH);
+    return targetChanged && mSlot->hasFrame.load(std::memory_order_acquire);
+}
+
+bool WebView2MoapHost::updateGLTexture(
+    uint32_t targetGlTex,
+    uint32_t targetTexWidth,
+    uint32_t targetTexHeight,
+    uint32_t restoreFbo,
+    uint32_t restoreTex2D)
 {
     if (!mInitialized || !mSlot || targetGlTex == 0 || targetTexWidth == 0 || targetTexHeight == 0)
     {
@@ -1596,6 +1618,11 @@ bool WebView2MoapHost::updateGLTexture(uint32_t targetGlTex, uint32_t targetTexW
         {
             return false;
         }
+    }
+
+    if (targetChanged)
+    {
+        mFboValidated = false;
     }
 
     ID3D11Device* d3dDevice = WebView2StaEngine::instance().d3dDevice();
@@ -1644,25 +1671,20 @@ bool WebView2MoapHost::updateGLTexture(uint32_t targetGlTex, uint32_t targetTexW
         HANDLE hObj = static_cast<HANDLE>(mWglDXTexture);
         if (glx.lockObjects(glx.hDXDevice, 1, &hObj))
         {
-            GLint prevReadFbo = 0;
-            GLint prevDrawFbo = 0;
-            glGetIntegerv(kGLReadFramebufferBinding, &prevReadFbo);
-            glGetIntegerv(kGLDrawFramebufferBinding, &prevDrawFbo);
-            const GLboolean wasScissor = glIsEnabled(GL_SCISSOR_TEST);
-            if (wasScissor)
-            {
-                glDisable(GL_SCISSOR_TEST);
-            }
-
             glx.bindFramebuffer(kGLReadFramebuffer, glx.readFbo);
             glx.framebufferTexture2D(kGLReadFramebuffer, kGLColorAttachment0, GL_TEXTURE_2D, mInteropGLTex, 0);
 
             glx.bindFramebuffer(kGLDrawFramebuffer, glx.drawFbo);
             glx.framebufferTexture2D(kGLDrawFramebuffer, kGLColorAttachment0, GL_TEXTURE_2D, targetGlTex, 0);
 
-            const bool fboOk =
-                (glx.checkFramebufferStatus(kGLReadFramebuffer) == kGLFramebufferComplete) &&
-                (glx.checkFramebufferStatus(kGLDrawFramebuffer) == kGLFramebufferComplete);
+            bool fboOk = mFboValidated;
+            if (!fboOk)
+            {
+                fboOk =
+                    (glx.checkFramebufferStatus(kGLReadFramebuffer) == kGLFramebufferComplete) &&
+                    (glx.checkFramebufferStatus(kGLDrawFramebuffer) == kGLFramebufferComplete);
+                mFboValidated = fboOk;
+            }
 
             if (fboOk)
             {
@@ -1677,14 +1699,11 @@ bool WebView2MoapHost::updateGLTexture(uint32_t targetGlTex, uint32_t targetTexW
                 mSlot->useCpuFallback.store(true, std::memory_order_relaxed);
             }
 
+            // Detach textures before unbinding/unlocking so unbound FBOs never pin deleted
+            // 16 MB MOAP textures in VRAM or hold mInteropGLTex across wglDXUnlockObjectsNV.
             glx.framebufferTexture2D(kGLReadFramebuffer, kGLColorAttachment0, GL_TEXTURE_2D, 0, 0);
             glx.framebufferTexture2D(kGLDrawFramebuffer, kGLColorAttachment0, GL_TEXTURE_2D, 0, 0);
-            glx.bindFramebuffer(kGLReadFramebuffer, static_cast<GLuint>(prevReadFbo));
-            glx.bindFramebuffer(kGLDrawFramebuffer, static_cast<GLuint>(prevDrawFbo));
-            if (wasScissor)
-            {
-                glEnable(GL_SCISSOR_TEST);
-            }
+            glx.bindFramebuffer(kGLFramebuffer, static_cast<GLuint>(restoreFbo));
 
             glx.unlockObjects(glx.hDXDevice, 1, &hObj);
             if (fboOk)
@@ -1703,17 +1722,14 @@ bool WebView2MoapHost::updateGLTexture(uint32_t targetGlTex, uint32_t targetTexW
     if (!mSlot->cpuBgraFlipped.empty() &&
         mSlot->cpuBgraFlipped.size() >= static_cast<size_t>(copyW) * copyH * 4)
     {
-        GLint prevTex = 0;
-        glGetIntegerv(GL_TEXTURE_BINDING_2D, &prevTex);
         glBindTexture(GL_TEXTURE_2D, targetGlTex);
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         glTexSubImage2D(
             GL_TEXTURE_2D, 0,
             0, 0,
             static_cast<GLsizei>(copyW), static_cast<GLsizei>(copyH),
             kGLBgraFormat, GL_UNSIGNED_BYTE,
             mSlot->cpuBgraFlipped.data());
-        glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(prevTex));
+        glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(restoreTex2D));
         mLastBlittedTargetTex = targetGlTex;
         mLastBlittedTargetW = targetTexWidth;
         mLastBlittedTargetH = targetTexHeight;

@@ -65,8 +65,15 @@ public:
 
     // Called on the OpenGL context thread. If WebView2 composited a new GPU frame,
     // blits it (with hardware Y-flip) into the bottom-left (mWidth x mHeight) region
-    // of targetGlTex without CPU round-trips. Returns true if a frame was blitted.
-    bool updateGLTexture(uint32_t targetGlTex, uint32_t targetTexWidth, uint32_t targetTexHeight);
+    // of targetGlTex without CPU round-trips or synchronous glGet* driver stalls.
+    // Returns true if a frame was blitted.
+    bool hasPendingGLBlit(uint32_t targetGlTex, uint32_t targetTexWidth, uint32_t targetTexHeight) const;
+    bool updateGLTexture(
+        uint32_t targetGlTex,
+        uint32_t targetTexWidth,
+        uint32_t targetTexHeight,
+        uint32_t restoreFbo = 0,
+        uint32_t restoreTex2D = 0);
 
     // Drain async browser events onto the main viewer thread.
     void pollEvents(std::vector<HostEvent>& outEvents);
@@ -116,6 +123,7 @@ private:
     uint32_t mLastBlittedTargetTex = 0;
     uint32_t mLastBlittedTargetW = 0;
     uint32_t mLastBlittedTargetH = 0;
+    bool mFboValidated = false;
     int mLastMouseX = 0;
     int mLastMouseY = 0;
     uint32_t mPressedMouseButtons = 0;

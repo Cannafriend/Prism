@@ -2833,48 +2833,46 @@ void LLPipeline::doOcclusion(LLCamera& camera)
     LL_PROFILE_GPU_ZONE("doOcclusion");
     llassert(!gCubeSnapshot);
 
-    if (sReflectionProbesEnabled && sUseOcclusion > 1 && !LLPipeline::sShadowRender && !gCubeSnapshot && ((gFrameCount & 3) == 1))
+    const bool do_probe_occ = sReflectionProbesEnabled && sUseOcclusion > 1
+        && !LLPipeline::sShadowRender && !gCubeSnapshot && ((gFrameCount & 3) == 1);
+    const bool do_group_occ = LLPipeline::sUseOcclusion > 1
+        && (sCull->hasOcclusionGroups() || LLVOCachePartition::sNeedsOcclusionCheck);
+
+    if (!do_probe_occ && !do_group_occ)
     {
-        gGL.setColorMask(false, false);
-        LLGLDepthTest depth(GL_TRUE, GL_FALSE);
-        LLGLDisable cull(GL_CULL_FACE);
-
-        gOcclusionCubeProgram.bind();
-
-        if (mCubeVB.isNull())
-        { //cube VB will be used for issuing occlusion queries
-            mCubeVB = ll_create_cube_vb(LLVertexBuffer::MAP_VERTEX);
-        }
-        mCubeVB->setBuffer();
-
-        mReflectionMapManager.doOcclusion();
-        mHeroProbeManager.doOcclusion();
-        gOcclusionCubeProgram.unbind();
-
-        gGL.setColorMask(true, true);
+        return;
     }
 
-    if (LLPipeline::sUseOcclusion > 1 &&
-        (sCull->hasOcclusionGroups() || LLVOCachePartition::sNeedsOcclusionCheck))
+    if (do_group_occ)
     {
         LLVertexBuffer::unbind();
+    }
 
-        gGL.setColorMask(false, false);
-
-        LLGLDisable blend(GL_BLEND);
+    gGL.setColorMask(false, false);
+    LLGLDisable blend(do_group_occ ? GL_BLEND : 0);
+    if (do_group_occ)
+    {
         gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-        LLGLDepthTest depth(GL_TRUE, GL_FALSE);
+    }
+    LLGLDepthTest depth(GL_TRUE, GL_FALSE);
+    LLGLDisable cull(GL_CULL_FACE);
 
-        LLGLDisable cull(GL_CULL_FACE);
+    gOcclusionCubeProgram.bind();
 
-        gOcclusionCubeProgram.bind();
+    if (mCubeVB.isNull())
+    { //cube VB will be used for issuing occlusion queries
+        mCubeVB = ll_create_cube_vb(LLVertexBuffer::MAP_VERTEX);
+    }
+    mCubeVB->setBuffer();
 
-        if (mCubeVB.isNull())
-        { //cube VB will be used for issuing occlusion queries
-            mCubeVB = ll_create_cube_vb(LLVertexBuffer::MAP_VERTEX);
-        }
-        mCubeVB->setBuffer();
+    if (do_probe_occ)
+    {
+        mReflectionMapManager.doOcclusion();
+        mHeroProbeManager.doOcclusion();
+    }
 
+    if (do_group_occ)
+    {
         for (LLCullResult::sg_iterator iter = sCull->beginOcclusionGroups(); iter != sCull->endOcclusionGroups(); ++iter)
         {
             LLSpatialGroup* group = *iter;
@@ -2895,9 +2893,13 @@ void LLPipeline::doOcclusion(LLCamera& camera)
                 vo_part->processOccluders(&camera);
             }
         }
-
-        gGL.setColorMask(true, true);
     }
+    else
+    {
+        gOcclusionCubeProgram.unbind();
+    }
+
+    gGL.setColorMask(true, true);
 }
 
 bool LLPipeline::updateDrawableGeom(LLDrawable* drawablep)

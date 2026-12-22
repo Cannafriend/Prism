@@ -40,6 +40,7 @@
 #include "llfloaterwebcontent.h"    // for handling window close requests and geometry change requests in media browser windows.
 #include "llfocusmgr.h"
 #include "llimagegl.h"
+#include "llrendertarget.h"
 #include "llkeyboard.h"
 #include "lllogininstance.h"
 #include "llmarketplacefunctions.h"
@@ -212,10 +213,18 @@ public:
 
     bool updateCustomGLTexture(U32 gl_tex_name, S32 tex_width, S32 tex_height) override
     {
-        return mHost.updateGLTexture(
-            gl_tex_name,
-            static_cast<uint32_t>(llmax(tex_width, 0)),
-            static_cast<uint32_t>(llmax(tex_height, 0)));
+        const uint32_t w = static_cast<uint32_t>(llmax(tex_width, 0));
+        const uint32_t h = static_cast<uint32_t>(llmax(tex_height, 0));
+        if (!mHost.hasPendingGLBlit(gl_tex_name, w, h))
+        {
+            return false;
+        }
+        LLGLDisable no_scissor(GL_SCISSOR_TEST);
+        LLTexUnit* cur_unit = gGL.getTexUnit(gGL.getCurrentTexUnitIndex());
+        const uint32_t prev_tex2d = (cur_unit && cur_unit->getCurrType() == LLTexUnit::TT_TEXTURE)
+            ? cur_unit->getCurrTexture()
+            : 0u;
+        return mHost.updateGLTexture(gl_tex_name, w, h, LLRenderTarget::sCurFBO, prev_tex2d);
     }
 
     bool textureValid() override

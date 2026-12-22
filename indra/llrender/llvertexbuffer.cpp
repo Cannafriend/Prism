@@ -1709,13 +1709,11 @@ bool LLVertexBuffer::dispatchRiggedPreSkinning(const PreSkinTask* tasks, U32 num
     if (num_tasks > sPreSkinTaskCap)
     {
         sPreSkinTaskCap = llmax(num_tasks, sPreSkinTaskCap * 2u);
-        glBindBuffer(GL_SHADER_STORAGE_BUFFER, sPreSkinTaskBuf);
-        glBufferData(GL_SHADER_STORAGE_BUFFER, static_cast<GLsizeiptr>(sPreSkinTaskCap) * 16, nullptr, GL_STREAM_DRAW);
     }
-    else
-    {
-        glBindBuffer(GL_SHADER_STORAGE_BUFFER, sPreSkinTaskBuf);
-    }
+    // Orphan backing storage every dispatch so nvoglv64.dll renames the buffer
+    // without stalling on an in-flight compute read of the previous frame's tasks.
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, sPreSkinTaskBuf);
+    glBufferData(GL_SHADER_STORAGE_BUFFER, static_cast<GLsizeiptr>(sPreSkinTaskCap) * 16, nullptr, GL_STREAM_DRAW);
     glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, static_cast<GLsizeiptr>(num_tasks) * 16, tasks);
     glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
 

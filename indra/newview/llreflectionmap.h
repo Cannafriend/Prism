@@ -142,7 +142,10 @@ public:
     // occlusion culling state
     GLuint mOcclusionQuery = 0;
     bool mOccluded = false;
+    bool mOcclusionQueryPending = false;
+    bool mOcclusionOutOfFrustum = false;
     U32 mOcclusionPendingFrames = 0;
+    U32 mOcclusionIssuedFrame = 0;
 
     ProbeType mType;
 };
