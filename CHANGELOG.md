@@ -2,6 +2,18 @@
 
 All notable changes to **Prism** are documented in this file.
 
+## [1.1.1] - 2026-12-22
+
+### Added
+- **Headless Microsoft Edge WebView2 GPU MOAP Engine** (`indra/media_plugins/webview2_moap/`): Replaced offscreen CEF CPU pixel readbacks for in-world Shared Media (MOAP) with a hardware-accelerated WebView2 + D3D11 + `WGL_NV_DX_interop2` GPU-to-GPU blit pipeline (`Direct3D11CaptureFramePool`). Includes 1:1 raw-pixel DPI scaling, white-flash elimination (`mAllowDownsample = false`), full `0%–100%` Media/Master volume slider scaling across HTML5 `<video>`/`<audio>`, detached `new Audio()`, cross-origin `<iframe>`s, and Web Audio API `AudioContext` gain nodes.
+- **Prism Media Settings & Instance Budget**: Added Media settings category under Prism settings and honored `PluginInstancesTotal` for 5+ simultaneous active MOAP screens.
+
+### Performance
+- **Driver Sync Stall Elimination & Uniform Caching (`nvoglv64.dll` -9.8%, +30% Live FPS)**: Removed synchronous `glGetIntegerv` / `glIsEnabled` / `glCheckFramebufferStatus` queries in `WebView2MoapHost`, ring-buffered pre-skin task uploads in `llvertexbuffer.cpp`, cached `LLGLSLShader` uniform lookups (`uniform1f` -81%), and throttled `LLReflectionMap::doOcclusion` polling.
+- **BC7 GPU Upload Async PBOs & Per-Frame Budget**: Removed synchronous `glGetIntegerv` state queries and `glGetError` queue drains (gated behind `gDebugGL`) in `LLBC7Compressor::compress2D()` / `downscaleBC7()`, orphaned upload PBOs with `glBufferData(nullptr) + glBufferSubData`, doubled scratch/source rings, and added a 1M-texel/frame upload budget in `LLViewerTextureList::updateImagesCreateTextures()` to eliminate `17.5 ms` streaming mipmap spikes.
+- **Zero-Cost Empty FBO Pass Skipping**: Made `LLViewerDynamicTexture::updateAllInstances()` lazily bind/clear/flush `mPreviewScreen` and `mBakeMap` only when at least one dynamic texture returns `needsRender() == true`, and skipped empty above-water `LLDrawPoolWater` and `LLPipeline::doWaterHaze()` FBO copies when `mDrawFace.empty()`.
+- **UI Hover Throttling**: Throttled `LLToast::updateClass()` hover checks to 120 ms (`0.466s` -> `0.000s` CPU).
+
 ## [1.0.9] - 2026-12-12
 
 ### Fixed

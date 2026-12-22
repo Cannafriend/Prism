@@ -8,8 +8,8 @@ IDR_INSTALLER_HTML RCDATA "installer_ui.html"
 1 RT_MANIFEST "bootstrapper.manifest"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,1,0,0
- PRODUCTVERSION 1,1,0,0
+ FILEVERSION 1,1,1,0
+ PRODUCTVERSION 1,1,1,0
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS VOS_NT_WINDOWS32
@@ -22,12 +22,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "Prism"
             VALUE "FileDescription", "Prism Viewer Setup"
-            VALUE "FileVersion", "1.1.0.0"
+            VALUE "FileVersion", "1.1.1.0"
             VALUE "InternalName", "PrismSetup"
             VALUE "LegalCopyright", "LGPL-2.1-only"
-            VALUE "OriginalFilename", "Prism-1.1.0-x64-Setup.exe"
+            VALUE "OriginalFilename", "Prism-1.1.1-x64-Setup.exe"
             VALUE "ProductName", "Prism"
-            VALUE "ProductVersion", "1.1.0"
+            VALUE "ProductVersion", "1.1.1"
         END
     END
     BLOCK "VarFileInfo"

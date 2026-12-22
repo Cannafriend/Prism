@@ -142,7 +142,7 @@
         <rect x="101" y="109" width="16" height="38" rx="8" fill="#0A7285" transform="rotate(20 109 128)"/>
         <rect x="139" y="109" width="16" height="38" rx="8" fill="#0A7285" transform="rotate(20 147 128)"/>
       </svg>
-      <span class="titlebar-title">Prism Setup &mdash; v1.1.0</span>
+      <span class="titlebar-title">Prism Setup &mdash; v1.1.1</span>
     </div>
     <div class="win-btns">
       <button class="win-btn" onclick="post({cmd:'minimize'})" title="Minimize">&#8211;</button>
@@ -231,7 +231,7 @@
     return `<div class="sidebar">
       <svg class="sidebar-bg" viewBox="0 0 250 430" preserveAspectRatio="none"><polygon points="0,0 250,90 0,210" fill="#C7E8F0"/><polygon points="250,180 0,310 250,430" fill="#FFF"/></svg>
       <div class="sidebar-hero">${HERO_SVG}<div class="brand-name">PRISM</div><div class="brand-sub">Second Life Viewer</div></div>
-      <div class="sidebar-foot"><div class="badge">${badge}</div><div class="ver-line">v1.1.0 &bull; OpenGL 4.6 &bull; AVX2</div></div>
+      <div class="sidebar-foot"><div class="badge">${badge}</div><div class="ver-line">v1.1.1 &bull; OpenGL 4.6 &bull; AVX2</div></div>
     </div>`;
   }
 
@@ -251,7 +251,7 @@
       body.innerHTML = sidebar(state.avx2 ? 'AVX2 CPU Verified \u2713' : 'AVX2 Not Detected') +
         `<div class="pane"><div class="pane-pad">
           <div>
-            <span class="pill">Release 1.1.0</span>
+            <span class="pill">Release 1.1.1</span>
             <h1>Welcome to Prism</h1>
             <p class="lead">This wizard will guide you through installing Prism on your computer. Click Get Started to continue.</p>
           </div>
@@ -302,7 +302,7 @@
               <span style="color:#9AC5D0">Available Disk Space</span>
               <span style="font-family:Consolas,monospace;color:#C7E8F0">${state.freeGb}</span>
             </div>
-            <div style="font-size:11px;color:#7FAAB5">Required for Prism 1.1.0: ~820 MB</div>
+            <div style="font-size:11px;color:#7FAAB5">Required for Prism 1.1.1: ~820 MB</div>
           </div>
         </div></div>`;
     } else if (state.step === 3) {
@@ -320,7 +320,7 @@
     } else if (state.step === 4) {
       next.textContent = 'Installing\u2026';
       next.disabled = true;
-      body.innerHTML = `<div class="pane">${hdr('Installing Prism 1.1.0', 'Installing to ' + state.dir)}
+      body.innerHTML = `<div class="pane">${hdr('Installing Prism 1.1.1', 'Installing to ' + state.dir)}
         <div class="pane-pad" style="justify-content:center;gap:16px">
           <div class="row-between" style="font-size:12px">
             <span id="lblText" style="font-family:Consolas,monospace;color:#C7E8F0">Preparing installation\u2026</span>
@@ -334,7 +334,7 @@
         `<div class="pane"><div class="pane-pad">
           <div>
             <span class="pill green">Ready to Launch</span>
-            <h1>Prism 1.1.0 is Ready</h1>
+            <h1>Prism 1.1.1 is Ready</h1>
             <p class="lead">Prism has been installed to <span style="font-family:Consolas,monospace;color:#C7E8F0">${state.dir}</span>.</p>
           </div>
           <label class="chk-row divider-top" style="align-items:center">
