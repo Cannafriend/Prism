@@ -11642,6 +11642,10 @@ void LLPipeline::doWaterHaze()
     { // do not attempt water haze on impostors
         return;
     }
+    if (!sUnderWaterRender && (!mWaterPool || !mWaterPool->isFacePool() || static_cast<LLFacePool*>(mWaterPool)->mDrawFace.empty()))
+    {
+        return;
+    }
 
     if (RenderDeferredAtmospheric)
     {

@@ -100,6 +100,11 @@ void LLDrawPoolWater::prerender()
 
 S32 LLDrawPoolWater::getNumPostDeferredPasses()
 {
+    if (mDrawFace.empty())
+    {
+        return 0;
+    }
+
     if (LLViewerCamera::getInstance()->getOrigin().mV[2] < 1024.f)
     {
         return 1;

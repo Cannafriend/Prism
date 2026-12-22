@@ -1173,6 +1173,7 @@ F32 LLViewerTextureList::updateImagesCreateTextures(F32 max_time)
     //
 
     LLTimer create_timer;
+    S64 uploaded_texels = 0;
 
     while (!mCreateTextureList.empty())
     {
@@ -1197,6 +1198,12 @@ F32 LLViewerTextureList::updateImagesCreateTextures(F32 max_time)
         if (!redundant_load)
         {
            imagep->createTexture();
+           const S32 uploaded_w = imagep->getWidth();
+           const S32 uploaded_h = imagep->getHeight();
+           if (uploaded_w > 0 && uploaded_h > 0)
+           {
+               uploaded_texels += static_cast<S64>(uploaded_w) * static_cast<S64>(uploaded_h);
+           }
         }
 
         imagep->postCreateTexture();
@@ -1212,7 +1219,7 @@ F32 LLViewerTextureList::updateImagesCreateTextures(F32 max_time)
             imagep->scaleDown();
         }
 
-        if (create_timer.getElapsedTimeF32() > max_time)
+        if (create_timer.getElapsedTimeF32() > max_time || (max_time <= 0.010f && uploaded_texels >= (1024LL * 1024LL)))
         {
             break;
         }

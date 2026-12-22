@@ -205,19 +205,27 @@ bool LLViewerDynamicTexture::updateAllInstances()
     llassert(bake_target.getWidth() >= (U32) LLAvatarAppearanceDefines::SCRATCH_TEX_WIDTH);
     llassert(bake_target.getHeight() >= (U32) LLAvatarAppearanceDefines::SCRATCH_TEX_HEIGHT);
 
-    preview_target.bindTarget();
-    preview_target.clear();
-
-    LLGLSLShader::unbind();
-    LLVertexBuffer::unbind();
-
     bool result = false;
-    bool ret = false ;
-    auto update_func = [&](LLViewerDynamicTexture* dynamicTexture, LLRenderTarget& renderTarget, S32 width, S32 height)
+    bool ret = false;
+    bool any_target_bound = false;
+    auto update_func = [&](LLViewerDynamicTexture* dynamicTexture, LLRenderTarget& renderTarget, S32 width, S32 height, bool& target_bound, bool unbind_shader_on_bind)
         {
             LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
             if (dynamicTexture->needsRender())
             {
+                if (!target_bound)
+                {
+                    renderTarget.bindTarget();
+                    renderTarget.clear();
+                    if (unbind_shader_on_bind)
+                    {
+                        LLGLSLShader::unbind();
+                        LLVertexBuffer::unbind();
+                    }
+                    target_bound = true;
+                    any_target_bound = true;
+                }
+
                 LL_PROFILE_ZONE_NAMED_CATEGORY_TEXTURE("needsRender");
                 llassert(dynamicTexture->getFullWidth() <= width);
                 llassert(dynamicTexture->getFullHeight() <= height);
@@ -248,31 +256,39 @@ bool LLViewerDynamicTexture::updateAllInstances()
         };
 
     // ORDER_FIRST is unused, ORDER_MIDDLE is various ui preview
+    bool preview_bound = false;
     for(S32 order = 0; order < ORDER_LAST; ++order)
     {
         for (LLViewerDynamicTexture* dynamicTexture : LLViewerDynamicTexture::sInstances[order])
         {
-            update_func(dynamicTexture, preview_target, LLPipeline::MAX_PREVIEW_WIDTH, LLPipeline::MAX_PREVIEW_WIDTH);
+            update_func(dynamicTexture, preview_target, LLPipeline::MAX_PREVIEW_WIDTH, LLPipeline::MAX_PREVIEW_WIDTH, preview_bound, true);
         }
     }
-    preview_target.flush();
+    if (preview_bound)
+    {
+        preview_target.flush();
+    }
 
     // ORDER_LAST is baked skin preview, ORDER_RESET resets appearance parameters and does not render.
-    bake_target.bindTarget();
-    bake_target.clear();
-
+    bool bake_bound = false;
     result = false;
     ret = false;
     for (S32 order = ORDER_LAST; order < ORDER_COUNT; ++order)
     {
         for (LLViewerDynamicTexture* dynamicTexture : LLViewerDynamicTexture::sInstances[order])
         {
-            update_func(dynamicTexture, bake_target, LLAvatarAppearanceDefines::SCRATCH_TEX_WIDTH, LLAvatarAppearanceDefines::SCRATCH_TEX_HEIGHT);
+            update_func(dynamicTexture, bake_target, LLAvatarAppearanceDefines::SCRATCH_TEX_WIDTH, LLAvatarAppearanceDefines::SCRATCH_TEX_HEIGHT, bake_bound, !preview_bound);
         }
     }
-    bake_target.flush();
+    if (bake_bound)
+    {
+        bake_target.flush();
+    }
 
-    gGL.flush();
+    if (any_target_bound)
+    {
+        gGL.flush();
+    }
 
     return ret;
 }

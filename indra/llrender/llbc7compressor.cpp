@@ -2,6 +2,7 @@
 #include "llbc7compressor.h"
 #include "llgl.h"
 #include "llglheaders.h"
+#include "llglslshader.h"
 #include "llrender.h"
 
 #include <algorithm>
@@ -26,11 +27,11 @@ namespace
     GLint  sBC1LocSz = -1;
     bool   sHasS3TC = false;
 
-    static constexpr U32 SCRATCH_RING_SIZE = 8;
-    static constexpr U32 SRC_BUCKET_RING = 4;
+    static constexpr U32 SCRATCH_RING_SIZE = 16;
+    static constexpr U32 SRC_BUCKET_RING = 8;
     struct ScratchSrcBucket
     {
-        GLuint tex[SRC_BUCKET_RING] = { 0, 0, 0, 0 };
+        GLuint tex[SRC_BUCKET_RING] = {};
         S32 levels = 0;
         U32 cursor = 0;
     };
@@ -38,7 +39,7 @@ namespace
     std::unordered_map<U64, ScratchSrcBucket> sScratchSrcBuckets;
     ScratchOutSlot sScratchOutPool[SCRATCH_RING_SIZE];
     ScratchOutSlot sScratchBC1OutPool[SCRATCH_RING_SIZE];
-    GLuint sUploadPBO[SCRATCH_RING_SIZE] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+    GLuint sUploadPBO[SCRATCH_RING_SIZE] = {};
     U32 sScratchRingCursor = 0;
 
     S32    sSupportedState = -1; // -1 = untested, 0 = unsupported, 1 = supported
@@ -484,14 +485,12 @@ bool LLBC7Compressor::compress2D(
         *out_internal_format = dst_internal_fmt;
     }
 
-    // Save minimal GL state we touch
-    GLint prev_prog = 0;
-    GLint prev_active_unit = 0;
-    GLint prev_tex0 = 0;
-    glGetIntegerv(GL_CURRENT_PROGRAM, &prev_prog);
-    glGetIntegerv(GL_ACTIVE_TEXTURE, &prev_active_unit);
-    glActiveTexture(GL_TEXTURE0);
-    glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev_tex0);
+    // Capture shadow GL state without synchronous glGetIntegerv driver round-trips
+    const GLuint prev_prog = LLGLSLShader::sCurBoundShader;
+    const U32 prev_active_unit = gGL.getCurrentTexUnitIndex();
+    LLTexUnit* unit0 = gGL.getTexUnit(0);
+    const U32 prev_tex0 = unit0->getCurrTexture();
+    unit0->activate();
 
     // 1. Pick size-keyed immutable ping-pong scratch source texture + ring PBO/output slot
     const U32 slot_idx = (sScratchRingCursor++) & (SCRATCH_RING_SIZE - 1u);
@@ -535,21 +534,20 @@ bool LLBC7Compressor::compress2D(
     }
     const GLuint src_tex = bucket.tex[ping];
 
-    // Stage via orphaned PBO so glTexSubImage2D + glGenerateMipmap never stall waiting on CPU memory copy
+    // Stage via orphaned PBO without synchronous glGetIntegerv queries so glTexSubImage2D + glGenerateMipmap run asynchronously
     if (sUploadPBO[slot_idx] == 0)
     {
         glGenBuffers(1, &sUploadPBO[slot_idx]);
     }
-    GLint prev_pbo = 0;
-    glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &prev_pbo);
     const GLsizeiptr upload_bytes = static_cast<GLsizeiptr>(width) * static_cast<GLsizeiptr>(height)
         * (src_format == GL_RGBA ? 4 : 3);
     glBindBuffer(GL_PIXEL_UNPACK_BUFFER, sUploadPBO[slot_idx]);
-    glBufferData(GL_PIXEL_UNPACK_BUFFER, upload_bytes, data_in, GL_STREAM_DRAW);
+    glBufferData(GL_PIXEL_UNPACK_BUFFER, upload_bytes, nullptr, GL_STREAM_DRAW);
+    glBufferSubData(GL_PIXEL_UNPACK_BUFFER, 0, upload_bytes, data_in);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, src_format, GL_UNSIGNED_BYTE, nullptr);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, static_cast<GLuint>(prev_pbo));
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
 
     if (generate_mips && num_mips > 1)
     {
@@ -621,8 +619,10 @@ bool LLBC7Compressor::compress2D(
 
     glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL_TEXTURE_UPDATE_BARRIER_BIT);
 
-    // Drain any unrelated pre-existing GL error before checking our copies
-    while (glGetError() != GL_NO_ERROR) {}
+    if (gDebugGL)
+    {
+        while (glGetError() != GL_NO_ERROR) {}
+    }
 
     mw = width;
     mh = height;
@@ -638,16 +638,19 @@ bool LLBC7Compressor::compress2D(
         mh >>= 1;
     }
 
-    const GLenum copy_err = glGetError();
+    const GLenum copy_err = gDebugGL ? glGetError() : GL_NO_ERROR;
 
     // Ensure destination BC7 texture is visible to subsequent sampling and scratch ring is safe for reuse
     glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL_TEXTURE_UPDATE_BARRIER_BIT);
 
-    // Restore GL state
+    // Restore GL state via tracked shadow state
     glBindImageTexture(0, 0, 0, GL_FALSE, 0, GL_WRITE_ONLY, scratch_fmt);
-    glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(prev_tex0));
-    glActiveTexture(static_cast<GLenum>(prev_active_unit));
-    glUseProgram(static_cast<GLuint>(prev_prog));
+    glBindTexture(GL_TEXTURE_2D, prev_tex0);
+    if (prev_active_unit != 0)
+    {
+        gGL.getTexUnit(prev_active_unit)->activate();
+    }
+    glUseProgram(prev_prog);
 
     if (copy_err != GL_NO_ERROR)
     {
@@ -696,11 +699,10 @@ bool LLBC7Compressor::downscaleBC7(
     }
     out_dst_mip_levels = dst_mips;
 
-    GLint prev_active_unit = 0;
-    GLint prev_tex0 = 0;
-    glGetIntegerv(GL_ACTIVE_TEXTURE, &prev_active_unit);
-    glActiveTexture(GL_TEXTURE0);
-    glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev_tex0);
+    const U32 prev_active_unit = gGL.getCurrentTexUnitIndex();
+    LLTexUnit* unit0 = gGL.getTexUnit(0);
+    const U32 prev_tex0 = unit0->getCurrTexture();
+    unit0->activate();
 
     glBindTexture(GL_TEXTURE_2D, dst_tex_name);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
@@ -723,7 +725,10 @@ bool LLBC7Compressor::downscaleBC7(
         mh >>= 1;
     }
 
-    while (glGetError() != GL_NO_ERROR) {}
+    if (gDebugGL)
+    {
+        while (glGetError() != GL_NO_ERROR) {}
+    }
 
     // Pass 2: Copy compressed BC7 blocks from src_tex_name into the now-complete dst_tex_name
     mw = dst_width;
@@ -738,11 +743,14 @@ bool LLBC7Compressor::downscaleBC7(
         mh >>= 1;
     }
 
-    const GLenum copy_err = glGetError();
+    const GLenum copy_err = gDebugGL ? glGetError() : GL_NO_ERROR;
 
     glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT | GL_TEXTURE_UPDATE_BARRIER_BIT);
-    glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(prev_tex0));
-    glActiveTexture(static_cast<GLenum>(prev_active_unit));
+    glBindTexture(GL_TEXTURE_2D, prev_tex0);
+    if (prev_active_unit != 0)
+    {
+        gGL.getTexUnit(prev_active_unit)->activate();
+    }
 
     if (copy_err != GL_NO_ERROR)
     {
