@@ -74,6 +74,7 @@
 #include "lllightconstants.h"
 #include "llmeshrepository.h"
 #include "llpipelinelistener.h"
+#include "prismframetracker.h"
 #include "llresmgr.h"
 #include "llselectmgr.h"
 #include "llsky.h"
@@ -1364,6 +1365,7 @@ void LLPipeline::refreshCachedSettings()
 void LLPipeline::releaseGLBuffers()
 {
     assertInitialized();
+    PrismFrameTracker::instance().releaseGLQueries();
 
     if (mNoiseMap)
     {

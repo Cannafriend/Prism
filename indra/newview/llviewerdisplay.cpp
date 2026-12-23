@@ -868,8 +868,11 @@ namespace
         }
     }
 
+    static U32 sLastPreSkinTaskCount = 0u;
+
     void dispatch_rigged_compute_preskinning()
     {
+        sLastPreSkinTaskCount = 0u;
         // GPU Compute Pre-Skinning (1x per frame for all active MEGA_RIGGED avatar meshes).
         // Eliminates redundant vertex skinning across Shadow C0/C1/Spot, PreZ, GBuf, and AlphaPostW.
         static LLCachedControl<bool> enable_preskin(gSavedSettings, "RenderComputePreSkinning", false);
@@ -913,6 +916,7 @@ namespace
             LLVOAvatar::bindBoneSSBO();
             LLVertexBuffer::dispatchRiggedPreSkinning(
                 sPreSkinTasks.data(), static_cast<U32>(sPreSkinTasks.size()), total_verts);
+            sLastPreSkinTaskCount = static_cast<U32>(sPreSkinTasks.size());
         }
         else
         {
@@ -1234,7 +1238,7 @@ namespace
         PrismFrameTracker::instance().endFrame(
             gFrameCount,
             static_cast<U32>(llmax(LLVOAvatar::sNumVisibleAvatars, 0)),
-            0u,
+            sLastPreSkinTaskCount,
             vram_mb);
     }
 

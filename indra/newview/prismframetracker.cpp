@@ -192,13 +192,8 @@ void PrismFrameTracker::endFrame(U32 frame_count, U32 visible_avatars, U32 presk
     mActiveThisFrame = false;
 }
 
-void PrismFrameTracker::shutdown()
+void PrismFrameTracker::releaseGLQueries()
 {
-    if (mCsvFile)
-    {
-        std::fclose(static_cast<FILE*>(mCsvFile));
-        mCsvFile = nullptr;
-    }
     if (mQueriesReady)
     {
         if (gGLManager.mInited && glDeleteQueries)
@@ -209,7 +204,26 @@ void PrismFrameTracker::shutdown()
         }
         mQueriesReady = false;
     }
+    for (U32 f = 0u; f < kFrames; ++f)
+    {
+        for (U32 s = 0u; s < STAGE_COUNT; ++s)
+        {
+            mQueries[f][s][0] = 0u;
+            mQueries[f][s][1] = 0u;
+            mStageRecorded[f][s] = false;
+        }
+    }
     mWriteIdx = 0u;
     mFramesSubmitted = 0u;
     mActiveThisFrame = false;
+}
+
+void PrismFrameTracker::shutdown()
+{
+    if (mCsvFile)
+    {
+        std::fclose(static_cast<FILE*>(mCsvFile));
+        mCsvFile = nullptr;
+    }
+    releaseGLQueries();
 }

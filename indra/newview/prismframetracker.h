@@ -25,6 +25,7 @@ public:
     void beginStage(Stage stage);
     void endStage(Stage stage);
     void endFrame(U32 frame_count, U32 visible_avatars, U32 preskin_tasks, U32 vram_used_mb);
+    void releaseGLQueries();
     void shutdown();
 
 private:
