@@ -1210,7 +1210,12 @@ namespace
         if (run_inline_passes)
         {
             render_ui();
+            LLVOAvatar::lockBoneUboRegions();
             swap();
+        }
+        else
+        {
+            LLVOAvatar::lockBoneUboRegions();
         }
 
         LLSpatialGroup::sNoDelete = false;

@@ -1048,6 +1048,7 @@ public:
     // Bind the persistent bone UBO/SSBO for this cached palette
     static void bindMatrixPaletteUBO(const MatrixPaletteCache& mpc);
     static void bindBoneSSBO();
+    static void lockBoneUboRegions();
     static inline U32 getBoneBaseInstance(const MatrixPaletteCache& mpc) { return (mpc.mUboOffset != 0xFFFFFFFFu) ? (mpc.mUboOffset >> 4) : 0u; }
     static void cleanupBoneUboRing();
 

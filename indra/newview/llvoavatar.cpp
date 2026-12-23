@@ -11392,8 +11392,8 @@ namespace
     {
         static constexpr U32 kRegionCount = 4u;
         GLsync mRegionFences[kRegionCount] = {};
+        U32 mWrittenRegionsMask = 0u;
         U32 mCurrentRegion = 0u;
-        bool mRegionDirty = false;
 
         static void computeRegionSpan(U32 range_start, U32 range_len, U32& out_first, U32& out_last)
         {
@@ -11445,50 +11445,59 @@ namespace
             computeRegionSpan(range_start, range_len, first_reg, last_reg);
             if (wrapped)
             {
-                if (mRegionDirty)
-                {
-                    lockRegion(mCurrentRegion);
-                    mRegionDirty = false;
-                }
+                // Fence any regions written earlier before wrapping back to offset 0,
+                // then wait only on regions we are about to overwrite.
+                lockPendingRegions();
                 for (U32 r = first_reg; r <= last_reg; ++r)
                 {
                     waitAndClearRegion(r);
                 }
+                mCurrentRegion = last_reg;
                 return;
             }
             if (last_reg > mCurrentRegion)
             {
                 for (U32 r = mCurrentRegion + 1u; r <= last_reg; ++r)
                 {
+                    if ((mWrittenRegionsMask & (1u << r)) != 0u)
+                    {
+                        lockRegion(r);
+                        mWrittenRegionsMask &= ~(1u << r);
+                    }
                     waitAndClearRegion(r);
                 }
+                mCurrentRegion = last_reg;
             }
         }
 
-        void endWrite(U32 range_start, U32 range_len, bool wrapped)
+        void endWrite(U32 range_start, U32 range_len, bool /*wrapped*/)
         {
+            // Mark regions dirty; actual glFenceSync is deferred until lockBoneUboRegions()
+            // at end-of-frame AFTER all shadow/deferred/alpha/pre-skin draws are queued.
             U32 first_reg = 0u;
             U32 last_reg = 0u;
             computeRegionSpan(range_start, range_len, first_reg, last_reg);
-            if (wrapped)
+            for (U32 r = first_reg; r <= last_reg; ++r)
             {
-                for (U32 r = first_reg; r < last_reg; ++r)
-                {
-                    lockRegion(r);
-                }
-                mCurrentRegion = last_reg;
-                mRegionDirty = true;
+                mWrittenRegionsMask |= (1u << r);
+            }
+        }
+
+        void lockPendingRegions()
+        {
+            U32 mask = mWrittenRegionsMask;
+            if (mask == 0u)
+            {
                 return;
             }
-            if (last_reg > mCurrentRegion)
+            for (U32 r = 0u; r < kRegionCount; ++r)
             {
-                for (U32 r = mCurrentRegion; r < last_reg; ++r)
+                if ((mask & (1u << r)) != 0u)
                 {
                     lockRegion(r);
                 }
-                mCurrentRegion = last_reg;
             }
-            mRegionDirty = true;
+            mWrittenRegionsMask = 0u;
         }
 
         void cleanup(bool exiting)
@@ -11504,8 +11513,8 @@ namespace
                     mRegionFences[r] = nullptr;
                 }
             }
+            mWrittenRegionsMask = 0u;
             mCurrentRegion = 0u;
-            mRegionDirty = false;
         }
     };
     BoneRingFenceTracker sBoneUboFences;
@@ -11660,6 +11669,11 @@ void LLVOAvatar::bindBoneSSBO()
         sBoneSsboBound = true;
     }
     LLVertexBuffer::resetBindlessDrawData();
+}
+
+void LLVOAvatar::lockBoneUboRegions()
+{
+    sBoneUboFences.lockPendingRegions();
 }
 
 void LLVOAvatar::updateAllCachedMatrixPalettesCPU()
