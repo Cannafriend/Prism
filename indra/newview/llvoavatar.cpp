@@ -11388,6 +11388,128 @@ namespace
     bool sBoneUboInitAttempted = false;
     bool sBoneSsboBound = false;
 
+    struct BoneRingFenceTracker
+    {
+        static constexpr U32 kRegionCount = 4u;
+        GLsync mRegionFences[kRegionCount] = {};
+        U32 mCurrentRegion = 0u;
+        bool mRegionDirty = false;
+
+        static void computeRegionSpan(U32 range_start, U32 range_len, U32& out_first, U32& out_last)
+        {
+            if (range_len == 0u || kBoneUboRingBytes == 0u)
+            {
+                out_first = 0u;
+                out_last = 0u;
+                return;
+            }
+            const U64 end_off = llmin<U64>(static_cast<U64>(range_start) + range_len - 1u, kBoneUboRingBytes - 1u);
+            out_first = llmin(static_cast<U32>((static_cast<U64>(range_start) * kRegionCount) / kBoneUboRingBytes), kRegionCount - 1u);
+            out_last = llmin(static_cast<U32>((end_off * kRegionCount) / kBoneUboRingBytes), kRegionCount - 1u);
+        }
+
+        void waitAndClearRegion(U32 region)
+        {
+            GLsync& sync = mRegionFences[region];
+            if (!sync) return;
+            if (glClientWaitSync)
+            {
+                GLenum res = glClientWaitSync(sync, GL_SYNC_FLUSH_COMMANDS_BIT, 0);
+                while (res == GL_TIMEOUT_EXPIRED)
+                {
+                    res = glClientWaitSync(sync, 0, 1000000ull);
+                }
+            }
+            if (glDeleteSync)
+            {
+                glDeleteSync(sync);
+            }
+            sync = nullptr;
+        }
+
+        void lockRegion(U32 region)
+        {
+            if (!glFenceSync) return;
+            GLsync& sync = mRegionFences[region];
+            if (sync && glDeleteSync)
+            {
+                glDeleteSync(sync);
+            }
+            sync = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+        }
+
+        void beginWrite(U32 range_start, U32 range_len, bool wrapped)
+        {
+            U32 first_reg = 0u;
+            U32 last_reg = 0u;
+            computeRegionSpan(range_start, range_len, first_reg, last_reg);
+            if (wrapped)
+            {
+                if (mRegionDirty)
+                {
+                    lockRegion(mCurrentRegion);
+                    mRegionDirty = false;
+                }
+                for (U32 r = first_reg; r <= last_reg; ++r)
+                {
+                    waitAndClearRegion(r);
+                }
+                return;
+            }
+            if (last_reg > mCurrentRegion)
+            {
+                for (U32 r = mCurrentRegion + 1u; r <= last_reg; ++r)
+                {
+                    waitAndClearRegion(r);
+                }
+            }
+        }
+
+        void endWrite(U32 range_start, U32 range_len, bool wrapped)
+        {
+            U32 first_reg = 0u;
+            U32 last_reg = 0u;
+            computeRegionSpan(range_start, range_len, first_reg, last_reg);
+            if (wrapped)
+            {
+                for (U32 r = first_reg; r < last_reg; ++r)
+                {
+                    lockRegion(r);
+                }
+                mCurrentRegion = last_reg;
+                mRegionDirty = true;
+                return;
+            }
+            if (last_reg > mCurrentRegion)
+            {
+                for (U32 r = mCurrentRegion; r < last_reg; ++r)
+                {
+                    lockRegion(r);
+                }
+                mCurrentRegion = last_reg;
+            }
+            mRegionDirty = true;
+        }
+
+        void cleanup(bool exiting)
+        {
+            for (U32 r = 0u; r < kRegionCount; ++r)
+            {
+                if (mRegionFences[r])
+                {
+                    if (!exiting && glDeleteSync)
+                    {
+                        glDeleteSync(mRegionFences[r]);
+                    }
+                    mRegionFences[r] = nullptr;
+                }
+            }
+            mCurrentRegion = 0u;
+            mRegionDirty = false;
+        }
+    };
+    BoneRingFenceTracker sBoneUboFences;
+
     void ensureBoneUboRing()
     {
         if (sBoneUboInitAttempted)
@@ -11505,6 +11627,7 @@ namespace
 
 void LLVOAvatar::cleanupBoneUboRing()
 {
+    sBoneUboFences.cleanup(LLApp::isExiting());
     if (sBoneUbo)
     {
         if (sBoneUboMapped)
@@ -11697,19 +11820,23 @@ const LLVOAvatar::MatrixPaletteCache& LLVOAvatar::updateSkinInfoMatrixPalette(co
     {
         const U32 raw_bytes = count * 12u * sizeof(F32);
         const U32 aligned_bytes = (raw_bytes + sBoneUboAlign - 1u) & ~(sBoneUboAlign - 1u);
-        if (sBoneUboHead + kBoneUboBlockSize > kBoneUboRingBytes)
+        const bool wrapped = (sBoneUboHead + kBoneUboBlockSize > kBoneUboRingBytes);
+        if (wrapped)
         {
             const U32 skip = kBoneUboRingBytes - sBoneUboHead;
             sBoneUboTotalWritten += skip;
             sBoneUboHead = 0u;
             sLastBoundBoneUboOffset = 0xFFFFFFFFu;
         }
-        entry.mUboOffset = sBoneUboHead;
+        const U32 write_off = sBoneUboHead;
+        sBoneUboFences.beginWrite(write_off, aligned_bytes, wrapped);
+        entry.mUboOffset = write_off;
         entry.mUboGen = sBoneUboGen;
         entry.mUboWrittenCursor = sBoneUboTotalWritten;
         entry.mUboPoseSerial = mPoseSerial;
         // Single sequential memcpy from L1-cached CPU buffer into Write-Combined UBO memory
-        memcpy(sBoneUboMapped + sBoneUboHead, entry.mGLMp.data(), raw_bytes);
+        memcpy(sBoneUboMapped + write_off, entry.mGLMp.data(), raw_bytes);
+        sBoneUboFences.endWrite(write_off, aligned_bytes, wrapped);
         sBoneUboHead += aligned_bytes;
         sBoneUboTotalWritten += aligned_bytes;
     }
