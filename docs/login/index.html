@@ -3,25 +3,23 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Prism â€” Second Life Viewer</title>
+  <title>Prism — Second Life Viewer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg-top: #0D1923;
-      --bg-bot: #081017;
-      --card-bg: rgba(13, 25, 35, 0.78);
-      --card-stroke: #1B3240;
-      --pill-bg: #102935;
-      --pill-bg-hover: #143747;
-      --teal: #0A7285;
-      --teal-bright: #0F94AB;
-      --teal-border: #1E7B8F;
-      --ice: #C7E8F0;
-      --text-0: #FFFFFF;
-      --text-1: #A6C4D2;
-      --text-2: #6B8E9F;
-      --ok: #34D399;
-      --warn: #FBBF24;
-      --err: #F87171;
+      --bg-obsidian: #05080d;
+      --bg-deep: #09131d;
+      --ice-0: #eef8fc;
+      --ice-1: #bfe6f2;
+      --ice-2: #8ecce0;
+      --text-0: #ffffff;
+      --text-1: #a8c3cf;
+      --text-2: #7694a3;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --err: #f87171;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -29,11 +27,12 @@
     html, body {
       height: 100%;
       width: 100%;
-      overflow-x: hidden;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      color: var(--text-0);
-      background: linear-gradient(135deg, var(--bg-top) 0%, var(--bg-bot) 100%);
+      overflow: hidden;
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--ice-0);
+      background: var(--bg-obsidian);
       -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
     }
 
     body {
@@ -42,64 +41,104 @@
       flex-direction: column;
       align-items: center;
       justify-content: space-between;
-      padding: 22px 28px 26px;
-      gap: 16px;
+      padding: 20px 28px 24px;
+      gap: 14px;
+      user-select: none;
+    }
+
+    .display {
+      font-family: "Space Grotesk", "Plus Jakarta Sans", sans-serif;
     }
 
     .mono {
       font-family: ui-monospace, SFMono-Regular, "Cascadia Code", Consolas, monospace;
     }
 
-    /* Full-bleed Geometric Facet Backdrop */
-    .facet-bg {
+    /* === OBSIDIAN STUDIO ATMOSPHERE === */
+    .atmo-bg {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background: radial-gradient(125% 105% at 50% 42%, #0c1722 0%, #070d14 48%, #04070b 100%);
+    }
+
+    .atmo-light-ur {
+      position: fixed;
+      top: -22vh;
+      right: -14vw;
+      width: 68vw;
+      height: 78vh;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 0;
+      filter: blur(110px);
+      background: radial-gradient(ellipse at 68% 28%, rgba(196, 236, 248, 0.22) 0%, rgba(114, 194, 218, 0.10) 38%, rgba(20, 72, 92, 0.03) 70%, transparent 100%);
+    }
+
+    .atmo-shaft {
+      position: fixed;
+      top: -10vh;
+      right: -8vw;
+      width: 58vw;
+      height: 90vh;
+      transform: rotate(-24deg);
+      pointer-events: none;
+      z-index: 0;
+      filter: blur(88px);
+      background: linear-gradient(215deg, rgba(214, 242, 252, 0.12) 0%, rgba(138, 206, 226, 0.05) 45%, transparent 78%);
+    }
+
+    .atmo-vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+      background:
+        radial-gradient(76% 64% at 49% 44%, transparent 46%, rgba(4, 7, 12, 0.34) 78%, rgba(3, 5, 9, 0.84) 100%),
+        radial-gradient(50% 45% at 0% 100%, rgba(3, 5, 9, 0.78) 0%, transparent 72%);
+    }
+
+    .film-grain {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+      opacity: 0.025;
+      mix-blend-mode: overlay;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+    }
+
+    /* Fullscreen Interactive Particle Mascot Canvas */
+    #particle-canvas {
       position: fixed;
       inset: 0;
       width: 100%;
       height: 100%;
       pointer-events: none;
-      z-index: 0;
-    }
-
-    /* Subtle Drifting Crystal Motes */
-    .motes {
-      position: fixed;
-      inset: 0;
-      overflow: hidden;
-      pointer-events: none;
-      z-index: 0;
-    }
-
-    .mote {
-      position: absolute;
-      border-radius: 50%;
-      background: radial-gradient(circle, rgba(199, 232, 240, 0.75) 0%, rgba(15, 148, 171, 0) 70%);
-      animation: drift var(--dur, 14s) ease-in-out infinite alternate;
-      opacity: var(--op, 0.35);
-    }
-
-    @keyframes drift {
-      0%   { transform: translate(0, 0) scale(1); }
-      100% { transform: translate(var(--dx, 18px), var(--dy, -26px)) scale(1.25); }
-    }
-
-    /* Slim Floating Top Status Pill */
-    .status-pill {
-      position: relative;
       z-index: 2;
+    }
+
+    /* === FLOATING TOP STATUS CRYSTAL BAR === */
+    .status-bar {
+      position: relative;
+      z-index: 10;
       display: inline-flex;
       align-items: center;
-      gap: 16px;
-      flex-wrap: wrap;
       justify-content: center;
-      padding: 9px 18px;
+      flex-wrap: wrap;
+      gap: 14px;
+      padding: 9px 22px;
+      font-size: 12px;
+      color: var(--text-1);
+      background: linear-gradient(145deg, rgba(164, 222, 242, 0.10) 0%, rgba(10, 22, 34, 0.72) 48%, rgba(5, 11, 18, 0.88) 100%);
+      border: 1px solid rgba(190, 232, 246, 0.18);
       border-radius: 999px;
-      background: var(--card-bg);
-      border: 1.5px solid var(--card-stroke);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
-      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
-      font-size: 12.5px;
-      color: var(--text-1);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.18),
+        0 12px 32px rgba(0, 0, 0, 0.55);
     }
 
     .status-item {
@@ -116,175 +155,160 @@
 
     .status-sep {
       width: 1px;
-      height: 14px;
-      background: var(--card-stroke);
+      height: 13px;
+      background: rgba(180, 224, 240, 0.18);
     }
 
     .badge {
-      font-size: 10.5px;
+      font-size: 10px;
       font-weight: 700;
       padding: 2px 8px;
       border-radius: 999px;
-      letter-spacing: 0.02em;
+      letter-spacing: 0.03em;
     }
-    .badge-ok  { background: rgba(52, 211, 153, 0.14); color: var(--ok); border: 1px solid rgba(52, 211, 153, 0.4); }
-    .badge-upd { background: var(--teal); color: var(--text-0); border: 1px solid var(--teal-bright); text-decoration: none; }
+    .badge-ok  { background: rgba(52, 211, 153, 0.14); color: var(--ok); border: 1px solid rgba(52, 211, 153, 0.35); }
+    .badge-upd { background: #eaf6fa; color: #06111a; text-decoration: none; }
+    .badge-upd:hover { background: #ffffff; }
 
     .dot {
-      width: 8px;
-      height: 8px;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
       background: var(--ok);
-      box-shadow: 0 0 9px rgba(52, 211, 153, 0.8);
+      box-shadow: 0 0 8px rgba(52, 211, 153, 0.8);
       flex-shrink: 0;
     }
-    .dot.warn { background: var(--warn); box-shadow: 0 0 9px rgba(251, 191, 36, 0.8); }
-    .dot.err  { background: var(--err);  box-shadow: 0 0 9px rgba(248, 113, 113, 0.8); }
+    .dot.warn { background: var(--warn); box-shadow: 0 0 8px rgba(251, 191, 36, 0.8); }
+    .dot.err  { background: var(--err);  box-shadow: 0 0 8px rgba(248, 113, 113, 0.8); }
 
-    /* Center Playful Hero */
-    .hero {
+    /* === CENTER HERO COPY (sits cleanly beneath the particle mascot) === */
+    .hero-stage {
       position: relative;
-      z-index: 2;
+      z-index: 8;
+      flex: 1;
+      width: 100%;
       display: flex;
+      flex-direction: column;
       align-items: center;
-      justify-content: center;
-      gap: 26px;
-      padding: 10px 16px;
-      margin: auto 0;
-    }
-
-    .mascot-wrap {
-      position: relative;
-      width: 112px;
-      height: 112px;
-      flex-shrink: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .mascot-aura {
-      position: absolute;
-      inset: -18px;
-      border-radius: 50%;
-      background: radial-gradient(circle, rgba(15, 148, 171, 0.36) 0%, rgba(199, 232, 240, 0.10) 45%, transparent 72%);
-      filter: blur(8px);
-      animation: pulse-aura 4.5s ease-in-out infinite;
-    }
-
-    @keyframes pulse-aura {
-      0%, 100% { transform: scale(0.96); opacity: 0.85; }
-      50%      { transform: scale(1.06); opacity: 1; }
-    }
-
-    .prism-logo {
-      position: relative;
-      z-index: 1;
-      width: 108px;
-      height: 108px;
-      filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.45));
-      animation: float-bob 4.5s ease-in-out infinite;
-    }
-
-    @keyframes float-bob {
-      0%, 100% { transform: translateY(0px); }
-      50%      { transform: translateY(-7px); }
-    }
-
-    /* Playful occasional blink on the Prism Sprite's tilted pill eyes */
-    .prism-eye {
-      transform-box: fill-box;
-      transform-origin: center;
-      animation: sprite-blink 6.2s infinite;
-    }
-
-    @keyframes sprite-blink {
-      0%, 92%, 100% { transform: rotate(20deg) scaleY(1); }
-      95%           { transform: rotate(20deg) scaleY(0.12); }
-      98%           { transform: rotate(20deg) scaleY(1); }
+      justify-content: flex-end;
+      padding-bottom: 10px;
+      pointer-events: none;
     }
 
     .hero-copy {
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
+      text-align: center;
+      pointer-events: auto;
     }
 
     .wordmark-row {
-      display: flex;
+      display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 12px;
     }
 
     .wordmark {
-      font-size: 54px;
-      font-weight: 800;
-      letter-spacing: -1.2px;
+      font-size: clamp(36px, 4.4vw, 52px);
+      font-weight: 700;
+      letter-spacing: -0.035em;
       line-height: 1;
       color: var(--text-0);
-      text-shadow: 0 4px 24px rgba(10, 114, 133, 0.35);
-    }
-
-    .platform-badge {
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.05em;
-      color: var(--ice);
-      background: #103642;
-      border: 1px solid var(--teal-border);
-      border-radius: 6px;
-      padding: 4px 10px;
+      text-shadow: 0 6px 28px rgba(0, 0, 0, 0.65);
     }
 
     .tagline {
-      font-size: 15.5px;
-      color: var(--text-1);
-      letter-spacing: 0.01em;
+      margin-top: 6px;
+      font-size: 14.5px;
+      color: var(--ice-1);
+      letter-spacing: 0.005em;
     }
 
-    /* Bottom 2-Column Glass Dock */
+    /* === 3D BEVELED CRYSTAL DOCK === */
     .dock {
       position: relative;
-      z-index: 2;
+      z-index: 10;
       width: 100%;
-      max-width: 940px;
+      max-width: 980px;
       display: grid;
-      grid-template-columns: 1.45fr 1fr;
-      gap: 16px;
+      grid-template-columns: 1.42fr 1fr;
+      gap: 20px;
     }
 
-    .card {
-      background: var(--card-bg);
-      border: 1.5px solid var(--card-stroke);
-      border-radius: 16px;
-      padding: 17px 20px;
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+    .crystal-shell {
+      position: relative;
+      filter: drop-shadow(0 20px 36px rgba(0, 0, 0, 0.72));
+    }
+
+    .crystal-shell::before {
+      content: "";
+      position: absolute;
+      bottom: -8px;
+      left: 50%;
+      width: 72%;
+      height: 24px;
+      transform: translateX(-50%);
+      border-radius: 50%;
+      filter: blur(20px);
+      background: radial-gradient(ellipse at center, rgba(168, 232, 250, 0.32) 0%, rgba(18, 134, 158, 0.10) 60%, transparent 100%);
+      pointer-events: none;
+    }
+
+    .crystal-body {
+      position: relative;
+      height: 100%;
+      overflow: hidden;
+      clip-path: polygon(3.5% 0%, 95.5% 0%, 100% 14%, 97.5% 92%, 93% 100%, 5% 100%, 0% 85%, 1.8% 12%);
+      background: radial-gradient(125% 115% at 85% 8%, rgba(154, 224, 246, 0.19) 0%, rgba(12, 34, 50, 0.84) 44%, rgba(5, 11, 19, 0.95) 100%);
+      padding: 26px 34px 24px;
       display: flex;
       flex-direction: column;
       gap: 11px;
+    }
+
+    .crystal-body--highlight {
+      background: radial-gradient(125% 115% at 84% 8%, rgba(176, 236, 255, 0.24) 0%, rgba(16, 46, 66, 0.86) 44%, rgba(5, 13, 21, 0.96) 100%);
+    }
+
+    .crystal-bevel-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .crystal-content {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      height: 100%;
     }
 
     .card-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      border-bottom: 1px solid var(--card-stroke);
-      padding-bottom: 9px;
+      gap: 10px;
     }
 
     .card-title {
-      font-size: 11.5px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.1em;
-      color: var(--ice);
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      color: var(--text-0);
     }
 
-    .card-meta {
-      font-size: 11.5px;
-      color: var(--text-2);
+    .version-chip {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: #c9eef9;
+      background: rgba(11, 31, 45, 0.85);
+      border: 1px solid rgba(155, 214, 230, 0.30);
+      border-radius: 999px;
+      padding: 2px 10px;
     }
 
     .notes-list {
@@ -292,13 +316,19 @@
       display: flex;
       flex-direction: column;
       gap: 7px;
-      font-size: 13px;
+      font-size: 12.5px;
       color: var(--text-1);
-      line-height: 1.45;
-      max-height: 132px;
+      line-height: 1.48;
+      max-height: 118px;
       overflow-y: auto;
-      padding-right: 4px;
+      padding-right: 6px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(155, 214, 230, 0.35) rgba(8, 18, 28, 0.45);
     }
+
+    .notes-list::-webkit-scrollbar { width: 5px; }
+    .notes-list::-webkit-scrollbar-track { background: rgba(8, 18, 28, 0.45); border-radius: 999px; }
+    .notes-list::-webkit-scrollbar-thumb { background: rgba(155, 214, 230, 0.35); border-radius: 999px; }
 
     .notes-list li {
       position: relative;
@@ -308,58 +338,70 @@
     .notes-list li::before {
       content: "";
       position: absolute;
-      left: 0;
+      left: 1px;
       top: 7px;
       width: 5px;
       height: 5px;
-      border-radius: 50%;
-      background: var(--teal-bright);
+      transform: rotate(45deg);
+      background: var(--ice-2);
     }
 
     .notes-footer {
       margin-top: auto;
       padding-top: 2px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
     }
 
-    .text-link {
-      color: var(--ice);
-      text-decoration: none;
-      font-size: 12.5px;
+    .crystal-link-btn {
+      background: none;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      color: #d6f2fa;
+      font-family: inherit;
+      font-size: 12px;
       font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: color 0.2s ease;
     }
-    .text-link:hover { color: var(--text-0); text-decoration: underline; }
+    .crystal-link-btn:hover { color: #ffffff; }
 
     /* Quick Links 2x2 Grid */
     .links-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 10px;
+      gap: 9px;
+      margin-top: 2px;
     }
 
     .link-btn {
       display: flex;
       align-items: center;
-      gap: 11px;
-      padding: 12px 13px;
-      border-radius: 12px;
-      background: var(--pill-bg);
-      border: 1px solid var(--card-stroke);
+      gap: 10px;
+      padding: 11px 13px;
+      background: linear-gradient(145deg, rgba(164, 224, 244, 0.08) 0%, rgba(10, 24, 36, 0.72) 100%);
+      border: 1px solid rgba(180, 226, 242, 0.14);
+      border-radius: 10px;
       text-decoration: none;
       color: var(--text-0);
-      transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+      transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
     }
 
     .link-btn:hover {
-      background: var(--pill-bg-hover);
-      border-color: var(--teal-border);
+      background: linear-gradient(145deg, rgba(186, 236, 252, 0.16) 0%, rgba(14, 34, 50, 0.85) 100%);
+      border-color: rgba(196, 238, 252, 0.34);
       transform: translateY(-2px);
-      box-shadow: 0 6px 16px rgba(10, 114, 133, 0.25);
     }
 
     .link-icon {
-      width: 20px;
-      height: 20px;
-      color: var(--ice);
+      width: 17px;
+      height: 17px;
+      color: #bfe8f6;
+      filter: drop-shadow(0 0 8px rgba(155, 224, 245, 0.35));
       flex-shrink: 0;
     }
 
@@ -371,51 +413,157 @@
     }
 
     .link-text strong {
-      font-size: 13px;
-      font-weight: 700;
+      font-size: 12.5px;
+      font-weight: 600;
       color: var(--text-0);
     }
 
     .link-text span {
-      font-size: 11px;
-      color: var(--text-1);
+      font-size: 10.5px;
+      color: var(--text-2);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
 
+    /* === IN-PAGE CHANGELOG CRYSTAL MODAL === */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: rgba(3, 7, 12, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal-crystal {
+      position: relative;
+      width: 100%;
+      max-width: 820px;
+      max-height: 82vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      clip-path: polygon(2.5% 0%, 96% 0%, 100% 6%, 99% 94%, 96% 100%, 3% 100%, 0% 93%, 0.8% 6%);
+      background: linear-gradient(150deg, rgba(168, 226, 246, 0.14) 0%, rgba(10, 22, 34, 0.95) 36%, rgba(5, 10, 16, 0.98) 100%);
+      box-shadow: 0 32px 90px rgba(0, 0, 0, 0.9);
+      padding: 20px 28px 24px;
+    }
+
+    .modal-header {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      padding-bottom: 14px;
+      flex-shrink: 0;
+    }
+
+    .modal-close {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(11, 25, 38, 0.85);
+      color: #d7edf4;
+      cursor: pointer;
+      font-size: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-close:hover { border-color: rgba(214, 238, 245, 0.45); color: #fff; }
+
+    .modal-grid {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: 185px 1fr;
+      min-height: 0;
+      flex: 1;
+      overflow: hidden;
+      padding-top: 14px;
+      gap: 18px;
+    }
+
+    .modal-tabs {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      overflow-y: auto;
+      padding-right: 10px;
+      border-right: 1px solid rgba(255, 255, 255, 0.07);
+      scrollbar-width: thin;
+      scrollbar-color: rgba(155, 214, 230, 0.35) transparent;
+    }
+
+    .modal-tab {
+      text-align: left;
+      cursor: pointer;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      background: rgba(7, 17, 26, 0.65);
+      color: #9bb6c3;
+      font-family: inherit;
+      transition: all 0.16s ease;
+    }
+    .modal-tab:hover { border-color: rgba(255, 255, 255, 0.18); color: #fff; }
+    .modal-tab.active {
+      border-color: rgba(155, 214, 230, 0.42);
+      background: rgba(16, 38, 54, 0.9);
+      color: #fff;
+    }
+    .modal-tab-tag { font-size: 12px; font-weight: 600; display: block; }
+    .modal-tab-date { font-size: 10.5px; color: #7694a3; margin-top: 2px; display: block; }
+
+    .modal-body {
+      overflow-y: auto;
+      padding-right: 10px;
+      padding-bottom: 12px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(155, 214, 230, 0.38) rgba(8, 18, 28, 0.45);
+    }
+    .modal-body::-webkit-scrollbar { width: 6px; }
+    .modal-body::-webkit-scrollbar-track { background: rgba(8, 18, 28, 0.45); border-radius: 999px; }
+    .modal-body::-webkit-scrollbar-thumb { background: rgba(155, 214, 230, 0.38); border-radius: 999px; }
+
+    .modal-rel-title { font-size: 20px; font-weight: 600; color: #fff; }
+    .modal-rel-date { font-size: 11.5px; color: #84a2b0; margin-top: 4px; }
+    .modal-rel-notes { list-style: none; margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+    .modal-rel-notes li { position: relative; padding-left: 14px; font-size: 12.5px; line-height: 1.55; color: #b5ceda; }
+    .modal-rel-notes li::before { content: ""; position: absolute; left: 1px; top: 7px; width: 5px; height: 5px; transform: rotate(45deg); background: #9bd6e6; }
+    .modal-rel-heading { font-size: 13px; font-weight: 600; color: #cdecf5; margin-top: 12px; }
+
     @media (max-width: 780px) {
+      body { padding: 14px 16px 18px; }
       .dock { grid-template-columns: 1fr; }
-      .hero { flex-direction: column; text-align: center; gap: 14px; }
-      .wordmark-row { justify-content: center; }
       .status-sep { display: none; }
+      .modal-grid { grid-template-columns: 1fr; }
+      .modal-tabs { flex-direction: row; border-right: none; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 10px; }
     }
   </style>
 </head>
 <body>
-  <!-- Geometric Prism Facet Backdrop -->
-  <svg class="facet-bg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <polygon points="1040,0 1440,0 1440,900 880,900" fill="#0A7285" fill-opacity="0.08"/>
-    <polygon points="1200,0 1440,0 1440,560 1090,410" fill="#0F94AB" fill-opacity="0.10"/>
-    <polygon points="1090,410 1440,560 1440,900 1010,900" fill="#C7E8F0" fill-opacity="0.04"/>
-    <polygon points="0,0 320,0 140,340 0,240" fill="#0A7285" fill-opacity="0.06"/>
-    <line x1="1040" y1="0" x2="880" y2="900" stroke="#1E7B8F" stroke-width="1" stroke-opacity="0.25"/>
-    <line x1="1200" y1="0" x2="1090" y2="410" stroke="#C7E8F0" stroke-width="1" stroke-opacity="0.14"/>
-    <line x1="1090" y1="410" x2="1440" y2="560" stroke="#C7E8F0" stroke-width="1" stroke-opacity="0.14"/>
-    <line x1="320" y1="0" x2="140" y2="340" stroke="#1E7B8F" stroke-width="1" stroke-opacity="0.18"/>
-  </svg>
+  <!-- Obsidian Studio Atmosphere -->
+  <div class="atmo-bg" aria-hidden="true"></div>
+  <div class="atmo-light-ur" aria-hidden="true"></div>
+  <div class="atmo-shaft" aria-hidden="true"></div>
+  <div class="atmo-vignette" aria-hidden="true"></div>
+  <div class="film-grain" aria-hidden="true"></div>
 
-  <!-- Subtle Drifting Light Motes -->
-  <div class="motes" aria-hidden="true">
-    <span class="mote" style="width:8px;height:8px;top:18%;left:14%;--dur:11s;--dx:24px;--dy:-18px;--op:0.45;"></span>
-    <span class="mote" style="width:5px;height:5px;top:34%;left:28%;--dur:15s;--dx:-16px;--dy:-24px;--op:0.35;"></span>
-    <span class="mote" style="width:10px;height:10px;top:24%;right:20%;--dur:13s;--dx:-22px;--dy:20px;--op:0.4;"></span>
-    <span class="mote" style="width:6px;height:6px;top:52%;right:12%;--dur:16s;--dx:18px;--dy:-22px;--op:0.35;"></span>
-    <span class="mote" style="width:7px;height:7px;bottom:28%;left:22%;--dur:12s;--dx:20px;--dy:16px;--op:0.3;"></span>
-  </div>
+  <!-- Live Interactive GPU/2D Particle Prism Sprite Mascot -->
+  <canvas id="particle-canvas" aria-label="Interactive Prism Sprite particle mascot"></canvas>
 
-  <!-- Slim Floating Top Status Pill -->
-  <header class="status-pill">
+  <!-- Floating Top Status Pill -->
+  <header class="status-bar">
     <div class="status-item">
       <span>Your Version:</span>
       <strong class="mono" id="your-version">Prism 1.1.1</strong>
@@ -435,99 +583,399 @@
     </div>
   </header>
 
-  <!-- Playful Center Hero -->
-  <section class="hero">
-    <div class="mascot-wrap">
-      <div class="mascot-aura"></div>
-      <svg class="prism-logo" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg" aria-label="Prism Logo">
-        <defs>
-          <clipPath id="prism-hex">
-            <path d="M 119.3 45 Q 128 40 136.7 45 L 195.5 79 Q 204.2 84 204.2 94 L 204.2 162 Q 204.2 172 195.5 177 L 136.7 211 Q 128 216 119.3 211 L 60.5 177 Q 51.8 172 51.8 162 L 51.8 94 Q 51.8 84 60.5 79 Z"/>
-          </clipPath>
-        </defs>
-        <rect x="8" y="8" width="240" height="240" rx="54" fill="#0A7285"/>
-        <g clip-path="url(#prism-hex)">
-          <rect x="40" y="32" width="176" height="192" fill="#C7E8F0"/>
-          <polygon points="51.8,84 88,108 88,148" fill="#B1DFEB"/>
-          <polygon points="204.2,172 168,148 168,108" fill="#B1DFEB"/>
-          <polygon points="51.8,84 51.8,172 88,148" fill="#FFFFFF"/>
-          <polygon points="204.2,84 204.2,172 168,108" fill="#FFFFFF"/>
-          <path d="M 128 40 L 163 99.5 Q 168 108 168 118 L 168 138 Q 168 148 163 156.5 L 128 216 L 93 156.5 Q 88 148 88 138 L 88 118 Q 88 108 93 99.5 Z" fill="#FFFFFF"/>
-        </g>
-        <rect class="prism-eye" x="101" y="109" width="16" height="38" rx="8" fill="#0A7285"/>
-        <rect class="prism-eye" x="139" y="109" width="16" height="38" rx="8" fill="#0A7285"/>
-      </svg>
-    </div>
-
+  <!-- Center Hero Copy (below the floating particle mascot) -->
+  <section class="hero-stage">
     <div class="hero-copy">
       <div class="wordmark-row">
-        <div class="wordmark">Prism</div>
-        <span class="platform-badge mono">WINDOWS x64</span>
+        <div class="wordmark display">Prism</div>
       </div>
-      <div class="tagline">High-FPS Second Life Viewer</div>
+      <div class="tagline">Smooth 60+ FPS, even in packed clubs.</div>
     </div>
   </section>
 
-  <!-- Airy 2-Column Bottom Dock -->
+  <!-- 2-Column 3D Beveled Crystal Dock -->
   <section class="dock">
-    <div class="card">
-      <div class="card-header">
-        <div class="card-title">What's New</div>
-        <div class="card-meta mono" id="notes-tag">v0.1.0</div>
-      </div>
-      <ul class="notes-list" id="notes-list">
-        <li>Single-pass planar mirrors with distance/occlusion culling and adaptive pacing.</li>
-        <li>Optimized SSR raymarching, reflection probe gating, and deferred local light culling.</li>
-        <li>Two-stage login/teleport burst loader and folder-rooted Open in New Tab.</li>
-        <li>Staggered far shadow cascades to eliminate walking microstutters.</li>
-      </ul>
-      <div class="notes-footer">
-        <a class="text-link" id="release-link" href="https://github.com/bella-by-design/Prism/releases" target="_blank" rel="noopener">View full changelog on GitHub &rarr;</a>
+    <!-- Left Crystal: What's New -->
+    <div class="crystal-shell">
+      <div class="crystal-body crystal-body--highlight">
+        <svg class="crystal-bevel-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="rim-left" x1="100%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#ffffff" stop-opacity="0.88" />
+              <stop offset="38%" stop-color="#9ee4f7" stop-opacity="0.48" />
+              <stop offset="72%" stop-color="#8fa8f8" stop-opacity="0.24" />
+              <stop offset="100%" stop-color="#35677b" stop-opacity="0.30" />
+            </linearGradient>
+          </defs>
+          <polygon points="3.5,0 95.5,0 92.6,3.2 6.4,3.2" fill="rgba(218,246,255,0.28)" />
+          <polygon points="95.5,0 100,14 96.8,16.5 92.6,3.2" fill="rgba(218,246,255,0.34)" />
+          <polygon points="100,14 97.5,92 94.4,89.4 96.8,16.5" fill="rgba(130,210,234,0.16)" />
+          <polygon points="97.5,92 93,100 90.2,96.8 94.4,89.4" fill="rgba(4,16,26,0.58)" />
+          <polygon points="93,100 5,100 7.8,96.8 90.2,96.8" fill="rgba(4,16,26,0.72)" />
+          <polygon points="5,100 0,85 3.4,82.6 7.8,96.8" fill="rgba(4,16,26,0.68)" />
+          <polygon points="0,85 1.8,12 5.0,14.8 3.4,82.6" fill="rgba(130,210,234,0.12)" />
+          <polygon points="1.8,12 3.5,0 6.4,3.2 5.0,14.8" fill="rgba(180,232,248,0.18)" />
+          <polygon points="6.4,3.2 92.6,3.2 96.8,16.5 94.4,89.4 90.2,96.8 7.8,96.8 3.4,82.6 5.0,14.8" fill="none" stroke="rgba(218,246,255,0.20)" stroke-width="0.9" vector-effect="non-scaling-stroke" />
+          <polygon points="3.5,0 95.5,0 100,14 97.5,92 93,100 5,100 0,85 1.8,12" fill="none" stroke="url(#rim-left)" stroke-width="1.8" vector-effect="non-scaling-stroke" />
+        </svg>
+
+        <div class="crystal-content">
+          <div class="card-header">
+            <div class="card-title display">What&apos;s New</div>
+            <div class="version-chip mono" id="notes-tag">v1.1.1</div>
+          </div>
+          <ul class="notes-list" id="notes-list">
+            <li>Locked 60+ FPS performance in packed 70–80 avatar clubs with Ultra lighting on.</li>
+            <li>Smooth reflections, dynamic club spotlights, and crisp shadows without stutter.</li>
+            <li>Faster scene recovery when teleporting into busy venues.</li>
+          </ul>
+          <div class="notes-footer">
+            <button type="button" class="crystal-link-btn" id="open-changelog-btn">
+              <span>Open Changelog Crystal</span>
+              <span>&#8599;</span>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-header">
-        <div class="card-title">Quick Links</div>
-        <div class="card-meta mono">PRISM &amp; SL</div>
-      </div>
-      <div class="links-grid">
-        <a class="link-btn" href="https://github.com/bella-by-design/Prism/releases" target="_blank" rel="noopener">
-          <svg class="link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <div class="link-text">
-            <strong>Releases</strong>
-            <span>Downloads</span>
-          </div>
-        </a>
+    <!-- Right Crystal: Quick Links -->
+    <div class="crystal-shell">
+      <div class="crystal-body">
+        <svg class="crystal-bevel-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="rim-right" x1="100%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#ffffff" stop-opacity="0.78" />
+              <stop offset="38%" stop-color="#9ee4f7" stop-opacity="0.40" />
+              <stop offset="72%" stop-color="#8fa8f8" stop-opacity="0.22" />
+              <stop offset="100%" stop-color="#35677b" stop-opacity="0.28" />
+            </linearGradient>
+          </defs>
+          <polygon points="3.5,0 95.5,0 92.6,3.2 6.4,3.2" fill="rgba(218,246,255,0.22)" />
+          <polygon points="95.5,0 100,14 96.8,16.5 92.6,3.2" fill="rgba(218,246,255,0.28)" />
+          <polygon points="100,14 97.5,92 94.4,89.4 96.8,16.5" fill="rgba(130,210,234,0.14)" />
+          <polygon points="97.5,92 93,100 90.2,96.8 94.4,89.4" fill="rgba(4,16,26,0.58)" />
+          <polygon points="93,100 5,100 7.8,96.8 90.2,96.8" fill="rgba(4,16,26,0.72)" />
+          <polygon points="5,100 0,85 3.4,82.6 7.8,96.8" fill="rgba(4,16,26,0.68)" />
+          <polygon points="0,85 1.8,12 5.0,14.8 3.4,82.6" fill="rgba(130,210,234,0.11)" />
+          <polygon points="1.8,12 3.5,0 6.4,3.2 5.0,14.8" fill="rgba(180,232,248,0.15)" />
+          <polygon points="6.4,3.2 92.6,3.2 96.8,16.5 94.4,89.4 90.2,96.8 7.8,96.8 3.4,82.6 5.0,14.8" fill="none" stroke="rgba(218,246,255,0.18)" stroke-width="0.9" vector-effect="non-scaling-stroke" />
+          <polygon points="3.5,0 95.5,0 100,14 97.5,92 93,100 5,100 0,85 1.8,12" fill="none" stroke="url(#rim-right)" stroke-width="1.8" vector-effect="non-scaling-stroke" />
+        </svg>
 
-        <a class="link-btn" href="https://github.com/bella-by-design/Prism/issues" target="_blank" rel="noopener">
-          <svg class="link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-          <div class="link-text">
-            <strong>Report a Bug</strong>
-            <span>GitHub Issues</span>
+        <div class="crystal-content">
+          <div class="card-header">
+            <div class="card-title display">Quick Links</div>
           </div>
-        </a>
+          <div class="links-grid">
+            <a class="link-btn" href="https://github.com/bella-by-design/Prism/releases" target="_blank" rel="noopener">
+              <svg class="link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <div class="link-text">
+                <strong>Releases</strong>
+                <span>Downloads</span>
+              </div>
+            </a>
 
-        <a class="link-btn" href="https://github.com/bella-by-design/Prism/blob/master/PRIVACY.md" target="_blank" rel="noopener">
-          <svg class="link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          <div class="link-text">
-            <strong>Privacy</strong>
-            <span>TPVP Policy</span>
-          </div>
-        </a>
+            <a class="link-btn" href="https://github.com/bella-by-design/Prism/issues" target="_blank" rel="noopener">
+              <svg class="link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+              <div class="link-text">
+                <strong>Report a Bug</strong>
+                <span>Feedback</span>
+              </div>
+            </a>
 
-        <a class="link-btn" href="https://marketplace.secondlife.com/" target="_blank" rel="noopener">
-          <svg class="link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
-          <div class="link-text">
-            <strong>Marketplace</strong>
-            <span>Second Life</span>
+            <a class="link-btn" href="https://github.com/bella-by-design/Prism/blob/master/PRIVACY.md" target="_blank" rel="noopener">
+              <svg class="link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              <div class="link-text">
+                <strong>Privacy</strong>
+                <span>TPVP Policy</span>
+              </div>
+            </a>
+
+            <a class="link-btn" href="https://marketplace.secondlife.com/" target="_blank" rel="noopener">
+              <svg class="link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+              <div class="link-text">
+                <strong>Marketplace</strong>
+                <span>Second Life</span>
+              </div>
+            </a>
           </div>
-        </a>
+        </div>
       </div>
     </div>
   </section>
+
+  <!-- In-Page Faceted Changelog Crystal Modal -->
+  <div class="modal-backdrop" id="changelog-modal" role="dialog" aria-modal="true" aria-label="Prism Changelogs">
+    <div class="modal-crystal" id="modal-crystal">
+      <svg class="crystal-bevel-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <polygon points="2.5,0.5 96,0.5 99.6,6 99,94 96,99.5 3,99.5 0.4,93 0.8,6" fill="none" stroke="#bfe8f6" stroke-opacity="0.34" stroke-width="1.2" vector-effect="non-scaling-stroke" />
+      </svg>
+      <div class="modal-header">
+        <span class="mono" style="font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#9bd6e6;">Prism Changelogs</span>
+        <button type="button" class="modal-close" id="close-changelog-btn" aria-label="Close changelogs">&times;</button>
+      </div>
+      <div class="modal-grid">
+        <div class="modal-tabs" id="modal-tabs"></div>
+        <div class="modal-body" id="modal-body"></div>
+      </div>
+    </div>
+  </div>
 
   <script>
+    /* =====================================================================
+     * 1. INTERACTIVE PARTICLE PRISM SPRITE MASCOT (Self-Contained 60 FPS)
+     * ===================================================================== */
+    (function () {
+      const canvas = document.getElementById("particle-canvas");
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      const COUNT = 4400;
+      let width = window.innerWidth;
+      let height = window.innerHeight;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6d2b79f5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function sdRoundedHex(x, y, r, cr) {
+        const kx = -0.866025404, ky = 0.5, kz = 0.577350269;
+        let px = Math.abs(y), py = Math.abs(x);
+        const dot = 2.0 * Math.min(kx * px + ky * py, 0.0);
+        px -= dot * kx;
+        py -= dot * ky;
+        px -= Math.max(-kz * r, Math.min(kz * r, px));
+        py -= r;
+        return Math.hypot(px, py) * Math.sign(py) - cr;
+      }
+
+      function sdTiltedPill(x, y, cx, cy, hw, hh, ang) {
+        const dx = x - cx, dy = y - cy;
+        const c = Math.cos(ang), s = Math.sin(ang);
+        const lx = dx * c + dy * s;
+        const ly = -dx * s + dy * c;
+        const py = Math.max(-hh, Math.min(hh, ly));
+        return Math.hypot(lx, ly - py) - hw;
+      }
+
+      function getEyeSDF(x, y) {
+        const ang = (20 * Math.PI) / 180; // screen Y points down -> +20deg matches SVG
+        return Math.min(
+          sdTiltedPill(x, y, -0.215, 0.0, 0.082, 0.118, ang),
+          sdTiltedPill(x, y, 0.215, 0.0, 0.082, 0.118, ang)
+        );
+      }
+
+      const rand = mulberry32(20261222);
+      const hx = new Float32Array(COUNT);
+      const hy = new Float32Array(COUNT);
+      const px = new Float32Array(COUNT);
+      const py = new Float32Array(COUNT);
+      const vx = new Float32Array(COUNT);
+      const vy = new Float32Array(COUNT);
+      const heat = new Float32Array(COUNT);
+      const sz = new Float32Array(COUNT);
+      const seed = new Float32Array(COUNT);
+      const baseR = new Uint8Array(COUNT);
+      const baseG = new Uint8Array(COUNT);
+      const baseB = new Uint8Array(COUNT);
+      const baseA = new Float32Array(COUNT);
+
+      const HEX_R = 0.785, HEX_CR = 0.085;
+      let idx = 0;
+
+      function pushP(nx, ny, size, alpha, boost) {
+        if (idx >= COUNT) return;
+        hx[idx] = nx;
+        hy[idx] = ny;
+        px[idx] = nx;
+        py[idx] = ny;
+        sz[idx] = size;
+        seed[idx] = rand();
+
+        const light = Math.max(-1, Math.min(1, nx * 0.62 - ny * 0.78));
+        const coreHalfW = 0.455 * (1.0 - Math.min(1.0, Math.abs(ny) * 0.92));
+        const inCore = Math.abs(nx) <= coreHalfW;
+
+        let r, g, b;
+        if (inCore) {
+          const t = 0.5 + 0.5 * light;
+          r = 215 + t * 40; g = 238 + t * 17; b = 248 + t * 7;
+        } else if (nx > 0 && ny < 0.2) {
+          r = 210 + light * 30; g = 235 + light * 16; b = 246 + light * 8;
+        } else if (nx < 0 && ny < 0.15) {
+          r = 162 + light * 22; g = 212 + light * 16; b = 230 + light * 12;
+        } else {
+          r = 122 + (light + 1) * 24; g = 182 + (light + 1) * 20; b = 208 + (light + 1) * 16;
+        }
+
+        baseR[idx] = Math.min(255, Math.max(80, r + boost));
+        baseG[idx] = Math.min(255, Math.max(120, g + boost));
+        baseB[idx] = Math.min(255, Math.max(150, b + boost));
+        baseA[idx] = alpha;
+        idx++;
+      }
+
+      // Eye rims
+      let tries = 0;
+      while (idx < 450 && tries < 60000) {
+        tries++;
+        const nx = (rand() - 0.5) * 1.1, ny = (rand() - 0.5) * 0.9;
+        const de = getEyeSDF(nx, ny);
+        if (de > 0.005 && de < 0.036) pushP(nx, ny, 1.35 + rand() * 0.8, 0.95, 22);
+      }
+
+      // Outer bevel & ridges
+      tries = 0;
+      while (idx < 1050 && tries < 90000) {
+        tries++;
+        const nx = (rand() - 0.5) * 2.05, ny = (rand() - 0.5) * 2.15;
+        const dh = sdRoundedHex(nx, ny, HEX_R, HEX_CR);
+        if (getEyeSDF(nx, ny) < 0.015) continue;
+        if (dh <= 0.006 && dh >= -0.042) pushP(nx, ny, 1.3 + rand() * 0.9, 0.92, 18);
+      }
+
+      // Faceted interior
+      tries = 0;
+      while (idx < 3700 && tries < 150000) {
+        tries++;
+        const nx = (rand() - 0.5) * 2.0, ny = (rand() - 0.5) * 2.1;
+        const dh = sdRoundedHex(nx, ny, HEX_R, HEX_CR);
+        if (dh > 0 || getEyeSDF(nx, ny) < 0.014) continue;
+        pushP(nx, ny, 1.0 + rand() * 1.25, 0.82, 0);
+      }
+
+      // Airy halo & micro-shards
+      tries = 0;
+      while (idx < COUNT && tries < 90000) {
+        tries++;
+        const ang = rand() * Math.PI * 2;
+        const rad = 0.86 + Math.pow(rand(), 1.7) * 0.65;
+        const nx = Math.cos(ang) * rad * 0.96;
+        const ny = Math.sin(ang) * rad * 1.02;
+        if (sdRoundedHex(nx, ny, HEX_R, HEX_CR) < 0.02) continue;
+        pushP(nx, ny, 0.8 + rand() * 1.15, 0.45, 10);
+      }
+
+      let centerX = width * 0.5;
+      let centerY = height * 0.36;
+      let radiusPx = Math.min(width, height) * 0.20;
+
+      function resize() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        centerX = width * 0.5;
+        centerY = height * 0.34;
+        radiusPx = Math.max(92, Math.min(width * 0.16, height * 0.21));
+      }
+      resize();
+      window.addEventListener("resize", resize);
+
+      let mouseX = 9999, mouseY = 9999, prevMx = 9999, prevMy = 9999;
+      let mouseActive = false;
+
+      window.addEventListener("pointermove", (e) => {
+        const nx = (e.clientX - centerX) / radiusPx;
+        const ny = (e.clientY - centerY) / radiusPx;
+        if (!mouseActive) { prevMx = nx; prevMy = ny; }
+        mouseX = nx; mouseY = ny;
+        mouseActive = true;
+      }, { passive: true });
+
+      document.addEventListener("pointerleave", () => { mouseActive = false; });
+
+      let last = performance.now();
+      const start = last;
+
+      function frame(now) {
+        requestAnimationFrame(frame);
+        const dt = Math.min(0.032, (now - last) * 0.001);
+        last = now;
+        const t = (now - start) * 0.001;
+
+        const mvx = mouseActive ? Math.max(-12, Math.min(12, (mouseX - prevMx) / Math.max(dt, 0.008))) : 0;
+        const mvy = mouseActive ? Math.max(-12, Math.min(12, (mouseY - prevMy) / Math.max(dt, 0.008))) : 0;
+        prevMx = mouseX; prevMy = mouseY;
+
+        const speed = Math.hypot(mvx, mvy);
+        const interactR = 0.46 + Math.min(0.24, speed * 0.018);
+        const interactRSq = interactR * interactR;
+        const damp = Math.pow(0.88, dt * 60);
+
+        ctx.clearRect(0, 0, width, height);
+
+        for (let i = 0; i < COUNT; i++) {
+          let x = px[i], y = py[i];
+          let ux = vx[i], uy = vy[i];
+          let h = heat[i];
+
+          if (mouseActive) {
+            const dx = x - mouseX;
+            const dy = y - mouseY;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < interactRSq) {
+              const dist = Math.sqrt(d2) + 0.0001;
+              const norm = 1.0 - dist / interactR;
+              const fall = norm * norm * (3.0 - 2.0 * norm);
+              const nx = dx / dist, ny = dy / dist;
+              const sw = seed[i] > 0.5 ? 1 : -1;
+              const boost = 1 + speed * 0.12;
+              ux += (nx * fall * 5.2 * boost - ny * sw * fall * 3.8 + mvx * fall * 0.35) * dt;
+              uy += (ny * fall * 5.2 * boost + nx * sw * fall * 3.8 + mvy * fall * 0.35) * dt;
+              h = Math.min(1, Math.max(h, fall));
+            }
+          }
+
+          ux += (hx[i] - x) * 6.4 * dt;
+          uy += (hy[i] - y) * 6.4 * dt;
+          ux *= damp;
+          uy *= damp;
+          x += ux * dt;
+          y += uy * dt;
+
+          px[i] = x; py[i] = y;
+          vx[i] = ux; vy[i] = uy;
+          h = Math.max(0, h - dt * 1.9);
+          heat[i] = h;
+
+          // Subtle idle organic shimmer
+          const ph = seed[i] * 6.283;
+          const ox = Math.sin(t * 0.75 + ph + y * 2.2) * 0.01;
+          const oy = Math.cos(t * 0.65 + ph * 1.2 + x * 2.0) * 0.01 + Math.sin(t * 0.9) * 0.012;
+
+          const sx = centerX + (x + ox) * radiusPx;
+          const sy = centerY + (y + oy) * radiusPx;
+
+          const r = Math.round(baseR[i] + (126 - baseR[i]) * h * 0.55);
+          const g = Math.round(baseG[i] + (240 - baseG[i]) * h * 0.7);
+          const b = Math.round(baseB[i] + (255 - baseB[i]) * h * 0.8);
+          const a = Math.min(1, baseA[i] + h * 0.2);
+
+          ctx.fillStyle = `rgba(${r},${g},${b},${a.toFixed(2)})`;
+          const s = sz[i] * (1 + h * 0.3);
+          ctx.fillRect(sx - s * 0.5, sy - s * 0.5, s, s);
+        }
+      }
+
+      requestAnimationFrame(frame);
+    })();
+
+    /* =====================================================================
+     * 2. VERSION, LIVE GITHUB CHANGELOGS CRYSTAL & SL GRID STATUS
+     * ===================================================================== */
     (function () {
       const qs = new URLSearchParams(window.location.search);
       const rawVer = qs.get("version") || "";
@@ -562,21 +1010,77 @@
         return 0;
       }
 
-      fetch("https://api.github.com/repos/bella-by-design/Prism/releases?per_page=1")
+      let allReleases = [];
+
+      function formatDate(iso) {
+        if (!iso) return "";
+        try {
+          return new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+        } catch (_) { return ""; }
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function renderModalRelease(index) {
+        const rel = allReleases[index];
+        if (!rel) return;
+        const tabs = document.querySelectorAll(".modal-tab");
+        tabs.forEach((btn, i) => btn.classList.toggle("active", i === index));
+
+        const bodyEl = document.getElementById("modal-body");
+        bodyEl.scrollTop = 0;
+        const lines = (rel.body || "").split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        let html = '<div class="modal-rel-title display">' + escapeHtml(rel.name || rel.tag_name) + '</div>';
+        if (rel.published_at) {
+          html += '<div class="modal-rel-date">Released ' + escapeHtml(formatDate(rel.published_at)) + '</div>';
+        }
+        html += '<ul class="modal-rel-notes">';
+        lines.forEach(line => {
+          const clean = line.replace(/\*\*/g, "").replace(/`/g, "");
+          if (/^#{1,4}\s+/.test(clean)) {
+            html += '<div class="modal-rel-heading display">' + escapeHtml(clean.replace(/^#{1,4}\s+/, "")) + '</div>';
+          } else if (/^[-*•]\s+/.test(clean)) {
+            html += '<li>' + escapeHtml(clean.replace(/^[-*•]\s+/, "")) + '</li>';
+          } else {
+            html += '<li>' + escapeHtml(clean) + '</li>';
+          }
+        });
+        html += '</ul>';
+        bodyEl.innerHTML = html;
+      }
+
+      const modal = document.getElementById("changelog-modal");
+      document.getElementById("open-changelog-btn").addEventListener("click", () => {
+        if (allReleases.length > 0) {
+          modal.classList.add("open");
+          renderModalRelease(0);
+        } else {
+          window.open("https://github.com/bella-by-design/Prism/releases", "_blank", "noopener");
+        }
+      });
+      document.getElementById("close-changelog-btn").addEventListener("click", () => modal.classList.remove("open"));
+      modal.addEventListener("click", (e) => { if (e.target === modal) modal.classList.remove("open"); });
+      window.addEventListener("keydown", (e) => { if (e.key === "Escape") modal.classList.remove("open"); });
+
+      fetch("https://api.github.com/repos/bella-by-design/Prism/releases?per_page=8")
         .then(r => r.ok ? r.json() : null)
         .then(list => {
           if (!Array.isArray(list) || list.length === 0) {
-            document.getElementById("latest-version").textContent = "v1.1.1";
+            document.getElementById("latest-version").textContent = "1.1.1";
             return;
           }
+          allReleases = list;
           const rel = list[0];
-          const tag = rel.tag_name || "v1.1.1";
+          const tag = rel.tag_name || "1.1.1";
           const latestClean = tag.replace(/^v/i, "");
           document.getElementById("latest-version").textContent = tag;
           document.getElementById("notes-tag").textContent = tag;
-          if (rel.html_url) {
-            document.getElementById("release-link").href = rel.html_url;
-          }
 
           const badge = document.getElementById("version-badge");
           if (shortVer) {
@@ -592,8 +1096,8 @@
               .split(/\r?\n/)
               .map(l => l.trim())
               .filter(l => l.startsWith("- ") || l.startsWith("* "))
-              .map(l => l.replace(/^[-*]\s+/, "").replace(/\*\*(.*?)\*\*/g, "$1"))
-              .slice(0, 5);
+              .map(l => l.replace(/^[-*]\s+/, "").replace(/\*\*(.*?)\*\*/g, "$1").replace(/`/g, ""))
+              .slice(0, 4);
             if (lines.length > 0) {
               const ul = document.getElementById("notes-list");
               ul.innerHTML = "";
@@ -604,9 +1108,21 @@
               });
             }
           }
+
+          const tabsEl = document.getElementById("modal-tabs");
+          tabsEl.innerHTML = "";
+          list.forEach((item, i) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "modal-tab" + (i === 0 ? " active" : "");
+            btn.innerHTML = '<span class="modal-tab-tag display">' + (item.tag_name || ("v" + (i + 1))) + '</span>' +
+              '<span class="modal-tab-date">' + formatDate(item.published_at) + '</span>';
+            btn.addEventListener("click", () => renderModalRelease(i));
+            tabsEl.appendChild(btn);
+          });
         })
         .catch(() => {
-          document.getElementById("latest-version").textContent = "v1.1.1";
+          document.getElementById("latest-version").textContent = "1.1.1";
         });
 
       fetch("https://status.secondlifegrid.net/api/v2/summary.json")
