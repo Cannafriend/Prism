@@ -648,9 +648,13 @@ void LLViewerTexture::updateClass()
     static LLCachedControl<F32> minimized_discard_time(gSavedSettings, "TextureDiscardMinimizedTime", 1.f);
     static LLCachedControl<F32> backgrounded_discard_time(gSavedSettings, "TextureDiscardBackgroundedTime", 60.f);
     static LLCachedControl<bool> bg_trim_vram(gSavedSettings, "PrismBackgroundTrimVRAM", true);
+    static LLCachedControl<bool> pause_world_unfocused(gSavedSettings, "RenderPauseWorldWhenUnfocused", false);
+    static bool sReleasedBackgroundTargets = false;
 
-    bool in_background = (gViewerWindow && !gViewerWindow->getWindow()->getVisible()) || !gFocusMgr.getAppHasFocus();
+    bool is_hidden     = gViewerWindow && !gViewerWindow->getWindow()->getVisible();
+    bool in_background = is_hidden || !gFocusMgr.getAppHasFocus();
     bool is_minimized  = gViewerWindow && gViewerWindow->getWindow()->getMinimized() && in_background;
+    bool world_paused  = is_minimized || is_hidden || (pause_world_unfocused() && !gFocusMgr.getAppHasFocus());
     if (in_background)
     {
         F32 discard_time = is_minimized ? minimized_discard_time : backgrounded_discard_time;
@@ -663,16 +667,19 @@ void LLViewerTexture::updateClass()
 
                 last_desired_discard_bias = sDesiredDiscardBias;
                 was_backgrounded = true;
-                if (bg_trim_vram())
-                {
-                    LLVertexBuffer::trimMegaArena();
-                    gPipeline.mSceneMap.release();
-                    gPipeline.mPostPingMap.release();
-                    gPipeline.mPostPongMap.release();
-                    gPipeline.mHeroProbeRT.screen.release();
-                    gPipeline.mHeroProbeRT.deferredScreen.release();
-                    gPipeline.mHeroProbeRT.deferredLight.release();
-                }
+            }
+            // Only release active render targets / trim Mega-Arenas when 3D rendering is actually paused.
+            // Unfocused viewers still visible on a second monitor keep rendering into mPostPingMap/mPostPongMap/mHeroProbeRT.
+            if (bg_trim_vram() && world_paused && !sReleasedBackgroundTargets)
+            {
+                LLVertexBuffer::trimMegaArena();
+                gPipeline.mSceneMap.release();
+                gPipeline.mPostPingMap.release();
+                gPipeline.mPostPongMap.release();
+                gPipeline.mHeroProbeRT.screen.release();
+                gPipeline.mHeroProbeRT.deferredScreen.release();
+                gPipeline.mHeroProbeRT.deferredLight.release();
+                sReleasedBackgroundTargets = true;
             }
             sDesiredDiscardBias = 5.f;
         }
@@ -685,11 +692,12 @@ void LLViewerTexture::updateClass()
             LL_INFOS() << "Viewer is no longer backgrounded or minimized, resuming normal texture usage." << LL_ENDL;
             was_backgrounded = false;
             sDesiredDiscardBias = last_desired_discard_bias;
-            if (bg_trim_vram())
-            {
-                gResizeScreenTexture = true;
-            }
         }
+    }
+    if (!world_paused && sReleasedBackgroundTargets)
+    {
+        sReleasedBackgroundTargets = false;
+        gResizeScreenTexture = true;
     }
 
     sDesiredDiscardBias = llclamp(sDesiredDiscardBias, 1.f, 4.f);

@@ -1022,6 +1022,10 @@ namespace
         {
             if (run_inline_passes)
             {
+                // Clear backbuffer before drawing UI so tooltips/notifications don't smear on double/triple-buffered swapchains.
+                LLRenderTarget::ensureBackbufferBound();
+                glClearColor(0.f, 0.f, 0.f, 1.f);
+                glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
                 render_ui();
                 swap();
             }
