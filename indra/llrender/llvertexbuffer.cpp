@@ -1356,7 +1356,7 @@ void main()
         {
             sPreSkinTaskCap = kMaxPreSkinTasksPerFrame;
             glBindBuffer(GL_SHADER_STORAGE_BUFFER, sPreSkinTaskBuf);
-            if (glMapBufferRange)
+            if (glBufferStorage && glMapBufferRange)
             {
                 const GLbitfield flags = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
                 glBufferStorage(GL_SHADER_STORAGE_BUFFER, static_cast<GLsizeiptr>(kPreSkinTaskRingBytes), nullptr, flags);
@@ -1768,6 +1768,7 @@ bool LLVertexBuffer::dispatchRiggedPreSkinning(const PreSkinTask* tasks, U32 num
     }
 
     U32 dispatch_tasks = num_tasks;
+    U32 dispatch_total_verts = total_verts;
     U32 active_slot = 0u;
     GLintptr task_byte_off = 0;
     size_t task_copy_bytes = 0u;
@@ -1778,6 +1779,16 @@ bool LLVertexBuffer::dispatchRiggedPreSkinning(const PreSkinTask* tasks, U32 num
             LL_WARNS_ONCE("RenderInit") << "Pre-skin task count " << dispatch_tasks
                 << " exceeded ring cap " << kMaxPreSkinTasksPerFrame << "; clamping." << LL_ENDL;
             dispatch_tasks = kMaxPreSkinTasksPerFrame;
+            dispatch_total_verts = 0u;
+            for (U32 i = 0u; i < dispatch_tasks; ++i)
+            {
+                dispatch_total_verts += tasks[i].vertCount;
+            }
+            if (dispatch_total_verts == 0u)
+            {
+                setRiggedPreSkinActive(false);
+                return false;
+            }
         }
         active_slot = sPreSkinRingSlot;
         sPreSkinRingSlot = (sPreSkinRingSlot + 1u) % kPreSkinRingFrames;
@@ -1818,7 +1829,7 @@ bool LLVertexBuffer::dispatchRiggedPreSkinning(const PreSkinTask* tasks, U32 num
     LLGLSLShader::sCurBoundShaderPtr = nullptr;
 
     glUniform1ui(sPreSkinLocNumTasks, dispatch_tasks);
-    glUniform1ui(sPreSkinLocTotalVerts, total_verts);
+    glUniform1ui(sPreSkinLocTotalVerts, dispatch_total_verts);
 
     // Binding 0 (AvatarBonePaletteSSBO) is already bound by LLVOAvatar::bindBoneSSBO().
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, sRiggedMegaArena.attrBuf[TYPE_VERTEX]);
@@ -1840,9 +1851,9 @@ bool LLVertexBuffer::dispatchRiggedPreSkinning(const PreSkinTask* tasks, U32 num
     // Chunk dispatches to <= 65535 workgroups (16.77M verts/batch) to stay within GL_MAX_COMPUTE_WORK_GROUP_COUNT.
     constexpr U32 kMaxGroupsPerBatch = 65535u;
     constexpr U32 kMaxVertsPerBatch = kMaxGroupsPerBatch * 256u;
-    for (U32 offset = 0u; offset < total_verts; offset += kMaxVertsPerBatch)
+    for (U32 offset = 0u; offset < dispatch_total_verts; offset += kMaxVertsPerBatch)
     {
-        const U32 remain = total_verts - offset;
+        const U32 remain = dispatch_total_verts - offset;
         const U32 batch_verts = (remain < kMaxVertsPerBatch) ? remain : kMaxVertsPerBatch;
         const U32 groups = (batch_verts + 255u) >> 8u;
         glUniform1ui(sPreSkinLocBatchOffset, offset);
