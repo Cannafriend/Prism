@@ -43,6 +43,8 @@ namespace
     U32 sScratchRingCursor = 0;
 
     S32    sSupportedState = -1; // -1 = untested, 0 = unsupported, 1 = supported
+    thread_local bool sInBatch = false;
+    thread_local bool sBatchDirty = false;
 
     // OpenGL 4.3 Compute Shader: Fast Opaque BC1 (DXT1 4-color) Encoder (1 thread = 4x4 block -> 8-byte uvec2)
     // Used for opaque 3-channel GL_RGB textures: 0.5 B/px (2x less VRAM & bandwidth than BC7, 8x less than RGBA8).
@@ -595,7 +597,10 @@ bool LLBC7Compressor::compress2D(
     }
 
     // 4. Synchronize prior texture/copy ops, then batch-dispatch BC7/BC1 compute across all mip levels
-    glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL_TEXTURE_UPDATE_BARRIER_BIT);
+    if (!sInBatch)
+    {
+        glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL_TEXTURE_UPDATE_BARRIER_BIT);
+    }
 
     glUseProgram(use_bc1 ? sBC1Program : sBC7Program);
     glBindTexture(GL_TEXTURE_2D, src_tex);
@@ -617,7 +622,7 @@ bool LLBC7Compressor::compress2D(
         mh >>= 1;
     }
 
-    glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL_TEXTURE_UPDATE_BARRIER_BIT);
+    glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
 
     if (gDebugGL)
     {
@@ -640,8 +645,16 @@ bool LLBC7Compressor::compress2D(
 
     const GLenum copy_err = gDebugGL ? glGetError() : GL_NO_ERROR;
 
-    // Ensure destination BC7 texture is visible to subsequent sampling and scratch ring is safe for reuse
-    glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL_TEXTURE_UPDATE_BARRIER_BIT);
+    // Ensure destination BC7 texture is visible to subsequent sampling and scratch ring is safe for reuse.
+    // Inside a batch, defer the visibility barrier until endBatch() (once per frame instead of per texture).
+    if (sInBatch)
+    {
+        sBatchDirty = true;
+    }
+    else
+    {
+        glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL_TEXTURE_UPDATE_BARRIER_BIT);
+    }
 
     // Restore GL state via tracked shadow state
     glBindImageTexture(0, 0, 0, GL_FALSE, 0, GL_WRITE_ONLY, scratch_fmt);
@@ -771,8 +784,33 @@ U64 LLBC7Compressor::getDownscaleCount()     { return sBC7DownscaleCount.load(st
 U64 LLBC7Compressor::getDownscaleErrorCount(){ return sBC7DownscaleErrors.load(std::memory_order_relaxed); }
 U32 LLBC7Compressor::getLastGLError()        { return sBC7LastGLError.load(std::memory_order_relaxed); }
 
+void LLBC7Compressor::beginBatch()
+{
+    sInBatch = true;
+    sBatchDirty = false;
+}
+
+void LLBC7Compressor::endBatch()
+{
+    if (!sInBatch)
+    {
+        return;
+    }
+    sInBatch = false;
+    if (sBatchDirty)
+    {
+        sBatchDirty = false;
+        if (glMemoryBarrier)
+        {
+            glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL_TEXTURE_UPDATE_BARRIER_BIT);
+        }
+    }
+}
+
 void LLBC7Compressor::cleanupGL()
 {
+    sInBatch = false;
+    sBatchDirty = false;
     if (sBC7Program) { glDeleteProgram(sBC7Program); sBC7Program = 0; }
     if (sBC1Program) { glDeleteProgram(sBC1Program); sBC1Program = 0; }
     sLocMip = -1;

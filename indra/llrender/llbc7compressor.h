@@ -46,6 +46,16 @@ public:
         S32& out_dst_mip_levels,
         LLGLenum internal_format = GL_COMPRESSED_RGBA_BPTC_UNORM);
 
+    static void beginBatch();
+    static void endBatch();
+    struct ScopedBatch
+    {
+        ScopedBatch()  { LLBC7Compressor::beginBatch(); }
+        ~ScopedBatch() { LLBC7Compressor::endBatch(); }
+        ScopedBatch(const ScopedBatch&) = delete;
+        ScopedBatch& operator=(const ScopedBatch&) = delete;
+    };
+
     static void cleanupGL();
 
     // Lightweight diagnostic counters (lock-free atomics)

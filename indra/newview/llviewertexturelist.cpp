@@ -31,6 +31,7 @@
 #include "llviewertexturelist.h"
 
 #include "llagent.h"
+#include "llbc7compressor.h"
 #include "llgl.h" // fot gathering stats from GL
 #include "llimagegl.h"
 #include "llimagebmp.h"
@@ -1174,54 +1175,57 @@ F32 LLViewerTextureList::updateImagesCreateTextures(F32 max_time)
 
     LLTimer create_timer;
     S64 uploaded_texels = 0;
-
-    while (!mCreateTextureList.empty())
     {
-        // Hold a smart pointer to keep the texture alive throughout processing,
-        // even if side effects (e.g. pipeline rebuilds, GL operations) indirectly
-        // cause other references to be released. (see: #5426)
-        LLPointer<LLViewerFetchedTexture> imagep = mCreateTextureList.front();
-        mCreateTextureList.pop();
+        LLBC7Compressor::ScopedBatch bc7_batch;
 
-        if (!imagep)
+        while (!mCreateTextureList.empty())
         {
-            continue;
-        }
+            // Hold a smart pointer to keep the texture alive throughout processing,
+            // even if side effects (e.g. pipeline rebuilds, GL operations) indirectly
+            // cause other references to be released. (see: #5426)
+            LLPointer<LLViewerFetchedTexture> imagep = mCreateTextureList.front();
+            mCreateTextureList.pop();
 
-        llassert(imagep->mCreatePending);
+            if (!imagep)
+            {
+                continue;
+            }
 
-        // desired discard may change while an image is being decoded. If the texture in VRAM is sufficient
-        // for the current desired discard level, skip the texture creation.  This happens more often than it probably
-        // should
-        bool redundant_load = imagep->hasGLTexture() && imagep->getDiscardLevel() <= imagep->getDesiredDiscardLevel();
+            llassert(imagep->mCreatePending);
 
-        if (!redundant_load)
-        {
-           imagep->createTexture();
-           const S32 uploaded_w = imagep->getWidth();
-           const S32 uploaded_h = imagep->getHeight();
-           if (uploaded_w > 0 && uploaded_h > 0)
-           {
-               uploaded_texels += static_cast<S64>(uploaded_w) * static_cast<S64>(uploaded_h);
-           }
-        }
+            // desired discard may change while an image is being decoded. If the texture in VRAM is sufficient
+            // for the current desired discard level, skip the texture creation.  This happens more often than it probably
+            // should
+            bool redundant_load = imagep->hasGLTexture() && imagep->getDiscardLevel() <= imagep->getDesiredDiscardLevel();
 
-        imagep->postCreateTexture();
-        imagep->mCreatePending = false;
+            if (!redundant_load)
+            {
+                imagep->createTexture();
+                const S32 uploaded_w = imagep->getWidth();
+                const S32 uploaded_h = imagep->getHeight();
+                if (uploaded_w > 0 && uploaded_h > 0)
+                {
+                    uploaded_texels += static_cast<S64>(uploaded_w) * static_cast<S64>(uploaded_h);
+                }
+            }
 
-        if (imagep->hasGLTexture() && imagep->getDiscardLevel() < imagep->getDesiredDiscardLevel() &&
-           (imagep->getDesiredDiscardLevel() <= MAX_DISCARD_LEVEL))
-        {
-            // NOTE: this may happen if the desired discard reduces while a decode is in progress and does not
-            // necessarily indicate a problem, but if log occurrences excede that of dsiplay_stats: FPS,
-            // something has probably gone wrong.
-            LL_WARNS_ONCE("Texture") << "Texture will be downscaled immediately after loading." << LL_ENDL;
-            imagep->scaleDown();
-        }
+            imagep->postCreateTexture();
+            imagep->mCreatePending = false;
 
-        if (create_timer.getElapsedTimeF32() > max_time || (max_time <= 0.010f && uploaded_texels >= (1024LL * 1024LL)))
-        {
-            break;
+            if (imagep->hasGLTexture() && imagep->getDiscardLevel() < imagep->getDesiredDiscardLevel() &&
+                (imagep->getDesiredDiscardLevel() <= MAX_DISCARD_LEVEL))
+            {
+                // NOTE: this may happen if the desired discard reduces while a decode is in progress and does not
+                // necessarily indicate a problem, but if log occurrences excede that of dsiplay_stats: FPS,
+                // something has probably gone wrong.
+                LL_WARNS_ONCE("Texture") << "Texture will be downscaled immediately after loading." << LL_ENDL;
+                imagep->scaleDown();
+            }
+
+            if (create_timer.getElapsedTimeF32() > max_time || (max_time <= 0.010f && uploaded_texels >= (1024LL * 1024LL)))
+            {
+                break;
+            }
         }
     }
 
