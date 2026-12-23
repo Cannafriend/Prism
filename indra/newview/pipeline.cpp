@@ -1084,6 +1084,18 @@ bool LLPipeline::allocateScreenBufferInternal(U32 resX, U32 resY)
         mPostPingMap.allocate(resX, resY, post_color_fmt);
         mPostPongMap.allocate(resX, resY, post_color_fmt);
         } // <FS:Beq/> improve Tracy scoping 
+
+        static LLCachedControl<bool> render_half_res_ssao(gSavedSettings, "RenderHalfResSSAO", true);
+        if (ssao && render_half_res_ssao())
+        {
+            const U32 half_w = llmax(resX >> 1u, 1u);
+            const U32 half_h = llmax(resY >> 1u, 1u);
+            mHalfResAOMap.allocate(half_w, half_h, GL_RG16F);
+        }
+        else
+        {
+            mHalfResAOMap.release();
+        }
         // The water exclusion mask needs its own depth buffer so we can take care of the problem of multiple water planes.
         // Should we ever make water not just a plane, it also aids with that as well as the water planes will be rendered into the mask.
         // Why do we do this? Because it saves us some janky logic in the exclusion shader when we generate the mask.
@@ -1399,6 +1411,7 @@ void LLPipeline::releaseGLBuffers()
 
     mPostPingMap.release();
     mPostPongMap.release();
+    mHalfResAOMap.release();
 
     mFXAAMap.release();
 
@@ -11055,7 +11068,86 @@ void LLPipeline::renderDeferredLighting()
         tc_moon = mat * tc_moon;
         mTransformedMoonDir.set(tc_moon);
 
-        if ((RenderDeferredSSAO && !gCubeSnapshot) || RenderShadowDetail > 0)
+        static LLCachedControl<bool> render_half_res_ssao(gSavedSettings, "RenderHalfResSSAO", true);
+        const bool use_half_res_ao = RenderDeferredSSAO
+            && !gCubeSnapshot
+            && render_half_res_ssao()
+            && mHalfResAOMap.isComplete()
+            && gDeferredHalfResAOProgram.isComplete()
+            && gDeferredHalfResAOUpsampleProgram.isComplete();
+
+        if (use_half_res_ao)
+        {
+            // 1. Directional & spot shadows only (col.g = 1.0) into deferredLight
+            deferred_light_target->bindTarget();
+            if (RenderShadowDetail > 0 && gDeferredSunProbeProgram.isComplete())
+            {
+                LL_PROFILE_GPU_ZONE("sun shadow only");
+                LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("renderDeferredLighting - sun shadow");
+                bindDeferredShader(gDeferredSunProbeProgram, deferred_light_target);
+                mScreenTriangleVB->setBuffer();
+                gDeferredSunProbeProgram.uniform2f(LLShaderMgr::DEFERRED_SCREEN_RES,
+                    (GLfloat)deferred_light_target->getWidth(),
+                    (GLfloat)deferred_light_target->getHeight());
+                {
+                    LLGLDisable   blend(GL_BLEND);
+                    LLGLDepthTest depth(GL_TRUE, GL_FALSE, GL_ALWAYS);
+                    mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
+                }
+                unbindDeferredShader(gDeferredSunProbeProgram);
+            }
+            else
+            {
+                glClearColor(1.f, 1.f, 1.f, 1.f);
+                deferred_light_target->clear(GL_COLOR_BUFFER_BIT);
+            }
+            deferred_light_target->flush();
+
+            // 2. Half-resolution AO + linear view depth into RG16F target (4x fewer pixels)
+            {
+                LL_PROFILE_GPU_ZONE("half-res AO");
+                LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("renderDeferredLighting - half-res AO");
+                mHalfResAOMap.bindTarget();
+                bindDeferredShader(gDeferredHalfResAOProgram, nullptr);
+                mScreenTriangleVB->setBuffer();
+                // Pass FULL-res screen_res so AO radius and noise tiling match full-res SSAO
+                gDeferredHalfResAOProgram.uniform2f(LLShaderMgr::DEFERRED_SCREEN_RES,
+                    (GLfloat)deferred_light_target->getWidth(),
+                    (GLfloat)deferred_light_target->getHeight());
+                {
+                    LLGLDisable   blend(GL_BLEND);
+                    LLGLDepthTest depth(GL_TRUE, GL_FALSE, GL_ALWAYS);
+                    mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
+                }
+                unbindDeferredShader(gDeferredHalfResAOProgram);
+                mHalfResAOMap.flush();
+            }
+
+            // 3. Depth-aware 2x2 bilateral upsample into deferredLight.g only (preserve .r/.b/.a shadows)
+            {
+                LL_PROFILE_GPU_ZONE("half-res AO upsample");
+                LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("renderDeferredLighting - half-res AO upsample");
+                deferred_light_target->bindTarget();
+                bindDeferredShader(gDeferredHalfResAOUpsampleProgram, &mHalfResAOMap);
+                mScreenTriangleVB->setBuffer();
+                gDeferredHalfResAOUpsampleProgram.uniform2f(LLShaderMgr::DEFERRED_SCREEN_RES,
+                    (GLfloat)deferred_light_target->getWidth(),
+                    (GLfloat)deferred_light_target->getHeight());
+                {
+                    LLGLDisable   blend(GL_BLEND);
+                    LLGLDepthTest depth(GL_TRUE, GL_FALSE, GL_ALWAYS);
+                    gGL.flush();
+                    glColorMask(GL_FALSE, GL_TRUE, GL_FALSE, GL_FALSE);
+                    mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
+                    gGL.flush();
+                    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+                    gGL.setColorMask(true, true);
+                }
+                unbindDeferredShader(gDeferredHalfResAOUpsampleProgram);
+                deferred_light_target->flush();
+            }
+        }
+        else if ((RenderDeferredSSAO && !gCubeSnapshot) || RenderShadowDetail > 0)
         {
             LL_PROFILE_GPU_ZONE("sun program");
             deferred_light_target->bindTarget();

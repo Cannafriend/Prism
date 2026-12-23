@@ -769,6 +769,7 @@ public:
     // tonemapped and gamma corrected render ready for post
     LLRenderTarget          mPostPingMap;
     LLRenderTarget          mPostPongMap;
+    LLRenderTarget          mHalfResAOMap;
 
     // FXAA helper target
     LLRenderTarget          mFXAAMap;

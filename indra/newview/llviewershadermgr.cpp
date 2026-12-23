@@ -160,6 +160,8 @@ LLGLSLShader            gDeferredSpotLightProgram;
 LLGLSLShader            gDeferredMultiSpotLightProgram;
 LLGLSLShader            gDeferredSunProgram;
 LLGLSLShader            gDeferredSunProbeProgram;
+LLGLSLShader            gDeferredHalfResAOProgram;
+LLGLSLShader            gDeferredHalfResAOUpsampleProgram;
 LLGLSLShader            gHazeProgram;
 LLGLSLShader            gHazeWaterProgram;
 LLGLSLShader            gDeferredBlurLightProgram;
@@ -425,6 +427,8 @@ void LLViewerShaderMgr::finalizeShaderList()
     mShaderList.push_back(&gUnderWaterProgram);
     mShaderList.push_back(&gDeferredSunProgram);
     mShaderList.push_back(&gDeferredSunProbeProgram);
+    mShaderList.push_back(&gDeferredHalfResAOProgram);
+    mShaderList.push_back(&gDeferredHalfResAOUpsampleProgram);
     mShaderList.push_back(&gHazeProgram);
     mShaderList.push_back(&gHazeWaterProgram);
     mShaderList.push_back(&gDeferredSoftenProgram);
@@ -1181,6 +1185,8 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredSpotLightProgram.unload();
         gDeferredMultiSpotLightProgram.unload();
         gDeferredSunProgram.unload();
+        gDeferredHalfResAOProgram.unload();
+        gDeferredHalfResAOUpsampleProgram.unload();
         gDeferredBlurLightProgram.unload();
         gDeferredSoftenProgram.unload();
         gDeferredShadowProgram.unload();
@@ -1822,6 +1828,32 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         add_common_permutations(&gDeferredSunProbeProgram);
 
         success = gDeferredSunProbeProgram.createShader();
+        llassert(success);
+    }
+
+    if (success)
+    {
+        gDeferredHalfResAOProgram.mName = "Deferred Half-Res AO Shader";
+        gDeferredHalfResAOProgram.mFeatures.isDeferred = true;
+        gDeferredHalfResAOProgram.mShaderFiles.clear();
+        gDeferredHalfResAOProgram.mShaderFiles.push_back(make_pair("deferred/sunLightV.glsl", GL_VERTEX_SHADER));
+        gDeferredHalfResAOProgram.mShaderFiles.push_back(make_pair("deferred/halfResAOF.glsl", GL_FRAGMENT_SHADER));
+        gDeferredHalfResAOProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
+        add_common_permutations(&gDeferredHalfResAOProgram);
+        success = gDeferredHalfResAOProgram.createShader();
+        llassert(success);
+    }
+
+    if (success)
+    {
+        gDeferredHalfResAOUpsampleProgram.mName = "Deferred Half-Res AO Upsample Shader";
+        gDeferredHalfResAOUpsampleProgram.mFeatures.isDeferred = true;
+        gDeferredHalfResAOUpsampleProgram.mShaderFiles.clear();
+        gDeferredHalfResAOUpsampleProgram.mShaderFiles.push_back(make_pair("deferred/sunLightV.glsl", GL_VERTEX_SHADER));
+        gDeferredHalfResAOUpsampleProgram.mShaderFiles.push_back(make_pair("deferred/halfResAOUpsampleF.glsl", GL_FRAGMENT_SHADER));
+        gDeferredHalfResAOUpsampleProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
+        add_common_permutations(&gDeferredHalfResAOUpsampleProgram);
+        success = gDeferredHalfResAOUpsampleProgram.createShader();
         llassert(success);
     }
 
