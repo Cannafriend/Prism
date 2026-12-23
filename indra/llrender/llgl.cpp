@@ -36,6 +36,7 @@
 #include "llgl.h"
 #include "llglstates.h"
 #include "llrender.h"
+#include "llvrambudget.h"
 
 #include "llerror.h"
 #include "llerrorcontrol.h"
@@ -1650,6 +1651,7 @@ void LLGLManager::asLLSD(LLSD& info)
 
 void LLGLManager::shutdownGL()
 {
+    LLVRAMBudget::shutdown();
     if (mInited)
     {
         glFinish();

@@ -5,6 +5,10 @@
 #include "llglheaders.h"
 #include "lltimer.h"
 
+#include <algorithm>
+#include <cctype>
+#include <string>
+
 #if LL_WINDOWS
 #include <windows.h>
 #include <dxgi1_4.h>
@@ -13,14 +17,15 @@
 namespace
 {
     constexpr F64 kPollIntervalSec = 1.0;
-    constexpr F64 kBudgetFloorHoldSec = 60.0;
+    constexpr U32 kBudgetRingSize = 60u; // 60 samples at 1 Hz = true 60-second sliding minimum
 
     LLVRAMBudget::Snapshot sLastSnapshot;
     LLTimer sPollTimer;
-    LLTimer sFloorHoldTimer;
     bool sPolledOnce = false;
-    bool sFloorInited = false;
-    F32 sFloorBudgetMB = 0.f;
+
+    F32 sBudgetRing[kBudgetRingSize] = {};
+    U32 sBudgetRingCount = 0u;
+    U32 sBudgetRingIdx = 0u;
 
 #if LL_WINDOWS
     using CreateDXGIFactory1Fn = HRESULT(WINAPI*)(REFIID, void**);
@@ -28,6 +33,65 @@ namespace
     IDXGIFactory4* sDxgiFactory = nullptr;
     IDXGIAdapter3* sDxgiAdapter = nullptr;
     bool sDxgiInitAttempted = false;
+
+    std::string toLowerAscii(const std::string& src)
+    {
+        std::string out = src;
+        std::transform(out.begin(), out.end(), out.begin(),
+            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return out;
+    }
+
+    std::string wideDescToLowerAscii(const WCHAR* wdesc)
+    {
+        if (!wdesc)
+        {
+            return {};
+        }
+        std::string out;
+        for (const WCHAR* p = wdesc; *p != L'\0'; ++p)
+        {
+            const unsigned char c = (*p < 128) ? static_cast<unsigned char>(*p) : static_cast<unsigned char>('?');
+            out.push_back(static_cast<char>(std::tolower(c)));
+        }
+        return out;
+    }
+
+    bool matchesGLRenderer(const std::string& gl_renderer_lower, const std::string& dxgi_desc_lower)
+    {
+        if (gl_renderer_lower.empty() || dxgi_desc_lower.empty())
+        {
+            return false;
+        }
+        if (gl_renderer_lower.find(dxgi_desc_lower) != std::string::npos
+            || dxgi_desc_lower.find(gl_renderer_lower) != std::string::npos)
+        {
+            return true;
+        }
+        // Match alphanumeric model tokens (e.g., "4060", "6700", "7900", "3080") when vendor strings differ.
+        size_t i = 0u;
+        while (i < dxgi_desc_lower.size())
+        {
+            while (i < dxgi_desc_lower.size() && !std::isdigit(static_cast<unsigned char>(dxgi_desc_lower[i])))
+            {
+                ++i;
+            }
+            const size_t start = i;
+            while (i < dxgi_desc_lower.size() && std::isdigit(static_cast<unsigned char>(dxgi_desc_lower[i])))
+            {
+                ++i;
+            }
+            if ((i - start) >= 3u)
+            {
+                const std::string token = dxgi_desc_lower.substr(start, i - start);
+                if (gl_renderer_lower.find(token) != std::string::npos)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
 
     void releaseDXGI()
     {
@@ -82,9 +146,11 @@ namespace
             return false;
         }
 
-        // Select the discrete adapter with the largest dedicated VRAM to avoid hybrid iGPU misreporting.
-        SIZE_T best_dedicated = 0u;
-        IDXGIAdapter3* best_adapter = nullptr;
+        const std::string gl_renderer_lower = toLowerAscii(gGLManager.mGLRenderer);
+        IDXGIAdapter3* matched_adapter = nullptr;
+        IDXGIAdapter3* largest_adapter = nullptr;
+        SIZE_T largest_dedicated = 0u;
+
         for (UINT idx = 0u; ; ++idx)
         {
             IDXGIAdapter1* adapter1 = nullptr;
@@ -98,14 +164,20 @@ namespace
                 IDXGIAdapter3* adapter3 = nullptr;
                 if (SUCCEEDED(adapter1->QueryInterface(__uuidof(IDXGIAdapter3), reinterpret_cast<void**>(&adapter3))) && adapter3)
                 {
-                    if (!best_adapter || desc.DedicatedVideoMemory > best_dedicated)
+                    const std::string desc_lower = wideDescToLowerAscii(desc.Description);
+                    if (!matched_adapter && matchesGLRenderer(gl_renderer_lower, desc_lower))
                     {
-                        if (best_adapter)
+                        adapter3->AddRef();
+                        matched_adapter = adapter3;
+                    }
+                    if (!largest_adapter || desc.DedicatedVideoMemory > largest_dedicated)
+                    {
+                        if (largest_adapter)
                         {
-                            best_adapter->Release();
+                            largest_adapter->Release();
                         }
-                        best_adapter = adapter3;
-                        best_dedicated = desc.DedicatedVideoMemory;
+                        largest_adapter = adapter3;
+                        largest_dedicated = desc.DedicatedVideoMemory;
                     }
                     else
                     {
@@ -116,14 +188,23 @@ namespace
             adapter1->Release();
         }
 
-        if (!best_adapter)
+        if (matched_adapter)
         {
-            releaseDXGI();
-            sDxgiInitAttempted = true;
-            return false;
+            if (largest_adapter)
+            {
+                largest_adapter->Release();
+            }
+            sDxgiAdapter = matched_adapter;
+            return true;
         }
-        sDxgiAdapter = best_adapter;
-        return true;
+        if (largest_adapter)
+        {
+            sDxgiAdapter = largest_adapter;
+            return true;
+        }
+        releaseDXGI();
+        sDxgiInitAttempted = true;
+        return false;
     }
 
     bool queryDXGI(LLVRAMBudget::Snapshot& out)
@@ -198,18 +279,22 @@ namespace
         {
             return;
         }
-        if (!sFloorInited || snap.rawBudgetMB < sFloorBudgetMB)
+        // True 60-element sliding minimum across the last 60 1 Hz samples.
+        sBudgetRing[sBudgetRingIdx] = snap.rawBudgetMB;
+        sBudgetRingIdx = (sBudgetRingIdx + 1u) % kBudgetRingSize;
+        if (sBudgetRingCount < kBudgetRingSize)
         {
-            sFloorBudgetMB = snap.rawBudgetMB;
-            sFloorHoldTimer.reset();
-            sFloorInited = true;
+            ++sBudgetRingCount;
         }
-        else if (sFloorHoldTimer.getElapsedTimeF64() >= kBudgetFloorHoldSec)
+        F32 min_mb = sBudgetRing[0];
+        for (U32 i = 1u; i < sBudgetRingCount; ++i)
         {
-            sFloorBudgetMB = snap.rawBudgetMB;
-            sFloorHoldTimer.reset();
+            if (sBudgetRing[i] < min_mb)
+            {
+                min_mb = sBudgetRing[i];
+            }
         }
-        snap.floorBudgetMB = sFloorBudgetMB;
+        snap.floorBudgetMB = min_mb;
     }
 }
 
@@ -245,6 +330,6 @@ void LLVRAMBudget::shutdown()
 #endif
     sLastSnapshot = {};
     sPolledOnce = false;
-    sFloorInited = false;
-    sFloorBudgetMB = 0.f;
+    sBudgetRingCount = 0u;
+    sBudgetRingIdx = 0u;
 }
