@@ -907,6 +907,7 @@ set(viewer_SOURCE_FILES
     pieseparator.cpp
     pieslice.cpp
     pipeline.cpp
+    prismframetracker.cpp
     prismupdater.cpp
     qtoolalign.cpp
     quickprefs.cpp

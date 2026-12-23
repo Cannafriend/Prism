@@ -57,6 +57,7 @@
 #include "llparcel.h"
 #include "llperfstats.h"
 #include "llrender.h"
+#include "prismframetracker.h"
 #include "llscenemonitor.h"
 #include "llsdjson.h"
 #include "llselectmgr.h"
@@ -1027,6 +1028,9 @@ namespace
             gPipeline.mHeroProbeManager.renderProbes();
         }
 
+        static LLCachedControl<bool> prism_frame_csv(gSavedSettings, "PrismFrameTelemetryCSV", false);
+        PrismFrameTracker::instance().beginFrame(prism_frame_csv());
+
         LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("display - 1");
         LLAppViewer::instance()->pingMainloopTimeout("Display:Update");
         disable_hud_render_types();
@@ -1101,7 +1105,9 @@ namespace
 
             LLGLState::checkStates();
 
+            PrismFrameTracker::instance().beginStage(PrismFrameTracker::STAGE_PRESKIN);
             dispatch_rigged_compute_preskinning();
+            PrismFrameTracker::instance().endStage(PrismFrameTracker::STAGE_PRESKIN);
 
             if (run_inline_passes)
             {
@@ -1178,12 +1184,16 @@ namespace
             LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("display - 5")
             LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_WORLD;
 
+            PrismFrameTracker::instance().beginStage(PrismFrameTracker::STAGE_PREZ);
             (void)run_mega_depth_prepass();
+            PrismFrameTracker::instance().endStage(PrismFrameTracker::STAGE_PREZ);
 
             gGL.setColorMask(true, true);
             {
                 LLGLDepthTest gbuf_depth(GL_TRUE, GL_TRUE, GL_LEQUAL);
+                PrismFrameTracker::instance().beginStage(PrismFrameTracker::STAGE_GBUF);
                 gPipeline.renderGeomDeferred(camera, true);
+                PrismFrameTracker::instance().endStage(PrismFrameTracker::STAGE_GBUF);
             }
         }
 
@@ -1196,7 +1206,9 @@ namespace
 
         if (LLPipeline::sRenderDeferred)
         {
+            PrismFrameTracker::instance().beginStage(PrismFrameTracker::STAGE_SSAO_SUN);
             gPipeline.renderDeferredLighting();
+            PrismFrameTracker::instance().endStage(PrismFrameTracker::STAGE_SSAO_SUN);
         }
 
         LLPipeline::sUnderWaterRender = false;
@@ -1216,6 +1228,14 @@ namespace
         LLSpatialGroup::sNoDelete = false;
 
         gPipeline.clearReferences();
+
+        const U32 vram_mb = static_cast<U32>(
+            (LLImageGL::getTextureBytesAllocated() + LLVertexBuffer::getBytesAllocated() + LLVertexBuffer::getArenaBytesAllocated()) >> 20);
+        PrismFrameTracker::instance().endFrame(
+            gFrameCount,
+            static_cast<U32>(llmax(LLVOAvatar::sNumVisibleAvatars, 0)),
+            0u,
+            vram_mb);
     }
 
     void dump_shader_profile_report()
@@ -2245,5 +2265,6 @@ void render_disconnected_background()
 
 void display_cleanup()
 {
+    PrismFrameTracker::instance().shutdown();
     gDisconnectedImagep = nullptr;
 }
