@@ -1130,6 +1130,14 @@ namespace
     GLuint sPreSkinTanBuf = 0;
     GLuint sPreSkinTaskBuf = 0;
     U32    sPreSkinTaskCap = 0;
+    static constexpr U32 kPreSkinRingFrames = 3u;
+    static constexpr U32 kMaxPreSkinTasksPerFrame = 16384u;
+    static constexpr size_t kPreSkinTaskRingBytes =
+        static_cast<size_t>(kPreSkinRingFrames) * kMaxPreSkinTasksPerFrame * sizeof(LLVertexBuffer::PreSkinTask);
+    U8*    sPreSkinTaskMapped = nullptr;
+    U32    sPreSkinRingSlot = 0u;
+    GLsync sPreSkinRingFences[kPreSkinRingFrames] = {};
+    U32    sPreSkinEpoch = 1u;
     GLuint sPreSkinProg = 0;
     GLint  sPreSkinLocNumTasks = -1;
     GLint  sPreSkinLocTotalVerts = -1;
@@ -1214,14 +1222,33 @@ void main()
 
     void cleanupPreSkinResources(bool exiting)
     {
+        for (U32 i = 0u; i < kPreSkinRingFrames; ++i)
+        {
+            if (sPreSkinRingFences[i])
+            {
+                if (!exiting && glDeleteSync)
+                {
+                    glDeleteSync(sPreSkinRingFences[i]);
+                }
+                sPreSkinRingFences[i] = nullptr;
+            }
+        }
         if (!exiting)
         {
+            if (sPreSkinTaskBuf && sPreSkinTaskMapped)
+            {
+                glBindBuffer(GL_SHADER_STORAGE_BUFFER, sPreSkinTaskBuf);
+                glUnmapBuffer(GL_SHADER_STORAGE_BUFFER);
+                glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+            }
             if (sPreSkinPosBuf)  { glDeleteBuffers(1, &sPreSkinPosBuf); }
             if (sPreSkinNormBuf) { glDeleteBuffers(1, &sPreSkinNormBuf); }
             if (sPreSkinTanBuf)  { glDeleteBuffers(1, &sPreSkinTanBuf); }
             if (sPreSkinTaskBuf) { glDeleteBuffers(1, &sPreSkinTaskBuf); }
             if (sPreSkinProg)    { glDeleteProgram(sPreSkinProg); }
         }
+        sPreSkinTaskMapped = nullptr;
+        sPreSkinRingSlot = 0u;
         sPreSkinPosBuf = sPreSkinNormBuf = sPreSkinTanBuf = sPreSkinTaskBuf = 0;
         sPreSkinProg = 0;
         sPreSkinLocNumTasks = -1;
@@ -1229,6 +1256,11 @@ void main()
         sPreSkinLocBatchOffset = -1;
         sPreSkinTaskCap = 0;
         sPreSkinInited = false;
+        ++sPreSkinEpoch;
+        if (sPreSkinEpoch == 0u)
+        {
+            sPreSkinEpoch = 1u;
+        }
     }
 
     bool allocatePreSkinStorage(GLuint buf, GLsizeiptr bytes)
@@ -1322,10 +1354,29 @@ void main()
 
         if (alloc_ok)
         {
-            sPreSkinTaskCap = 16384u;
+            sPreSkinTaskCap = kMaxPreSkinTasksPerFrame;
             glBindBuffer(GL_SHADER_STORAGE_BUFFER, sPreSkinTaskBuf);
-            glBufferData(GL_SHADER_STORAGE_BUFFER, static_cast<GLsizeiptr>(sPreSkinTaskCap) * 16, nullptr, GL_STREAM_DRAW);
-            alloc_ok = (glGetError() == GL_NO_ERROR);
+            if (glMapBufferRange)
+            {
+                const GLbitfield flags = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
+                glBufferStorage(GL_SHADER_STORAGE_BUFFER, static_cast<GLsizeiptr>(kPreSkinTaskRingBytes), nullptr, flags);
+                sPreSkinTaskMapped = static_cast<U8*>(
+                    glMapBufferRange(GL_SHADER_STORAGE_BUFFER, 0, static_cast<GLsizeiptr>(kPreSkinTaskRingBytes), flags));
+            }
+            if (!sPreSkinTaskMapped)
+            {
+                // Recreate mutable fallback buffer if persistent mapping failed (storage is immutable after glBufferStorage).
+                glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+                glDeleteBuffers(1, &sPreSkinTaskBuf);
+                sPreSkinTaskBuf = 0;
+                glGenBuffers(1, &sPreSkinTaskBuf);
+                if (sPreSkinTaskBuf)
+                {
+                    glBindBuffer(GL_SHADER_STORAGE_BUFFER, sPreSkinTaskBuf);
+                    glBufferData(GL_SHADER_STORAGE_BUFFER, static_cast<GLsizeiptr>(sPreSkinTaskCap) * 16, nullptr, GL_STREAM_DRAW);
+                }
+            }
+            alloc_ok = (sPreSkinTaskBuf != 0) && (glGetError() == GL_NO_ERROR);
         }
         glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
 
@@ -1693,6 +1744,16 @@ void LLVertexBuffer::setRiggedPreSkinActive(bool active)
     }
 }
 
+U32 LLVertexBuffer::getPreSkinEpoch()
+{
+    return sPreSkinEpoch;
+}
+
+U32 LLVertexBuffer::getMaxPreSkinTasksPerFrame()
+{
+    return kMaxPreSkinTasksPerFrame;
+}
+
 bool LLVertexBuffer::dispatchRiggedPreSkinning(const PreSkinTask* tasks, U32 num_tasks, U32 total_verts)
 {
     if (!tasks || num_tasks == 0u || total_verts == 0u)
@@ -1706,22 +1767,57 @@ bool LLVertexBuffer::dispatchRiggedPreSkinning(const PreSkinTask* tasks, U32 num
         return false;
     }
 
-    if (num_tasks > sPreSkinTaskCap)
+    U32 dispatch_tasks = num_tasks;
+    U32 active_slot = 0u;
+    GLintptr task_byte_off = 0;
+    size_t task_copy_bytes = 0u;
+    if (sPreSkinTaskMapped)
     {
-        sPreSkinTaskCap = llmax(num_tasks, sPreSkinTaskCap * 2u);
+        if (dispatch_tasks > kMaxPreSkinTasksPerFrame)
+        {
+            LL_WARNS_ONCE("RenderInit") << "Pre-skin task count " << dispatch_tasks
+                << " exceeded ring cap " << kMaxPreSkinTasksPerFrame << "; clamping." << LL_ENDL;
+            dispatch_tasks = kMaxPreSkinTasksPerFrame;
+        }
+        active_slot = sPreSkinRingSlot;
+        sPreSkinRingSlot = (sPreSkinRingSlot + 1u) % kPreSkinRingFrames;
+        if (sPreSkinRingFences[active_slot])
+        {
+            if (glClientWaitSync)
+            {
+                GLenum res = glClientWaitSync(sPreSkinRingFences[active_slot], GL_SYNC_FLUSH_COMMANDS_BIT, 0);
+                while (res == GL_TIMEOUT_EXPIRED)
+                {
+                    res = glClientWaitSync(sPreSkinRingFences[active_slot], 0, 1000000ull);
+                }
+            }
+            if (glDeleteSync)
+            {
+                glDeleteSync(sPreSkinRingFences[active_slot]);
+            }
+            sPreSkinRingFences[active_slot] = nullptr;
+        }
+        task_byte_off = static_cast<GLintptr>(static_cast<size_t>(active_slot) * kMaxPreSkinTasksPerFrame * sizeof(PreSkinTask));
+        task_copy_bytes = static_cast<size_t>(dispatch_tasks) * sizeof(PreSkinTask);
+        memcpy(sPreSkinTaskMapped + task_byte_off, tasks, task_copy_bytes);
     }
-    // Orphan backing storage every dispatch so nvoglv64.dll renames the buffer
-    // without stalling on an in-flight compute read of the previous frame's tasks.
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER, sPreSkinTaskBuf);
-    glBufferData(GL_SHADER_STORAGE_BUFFER, static_cast<GLsizeiptr>(sPreSkinTaskCap) * 16, nullptr, GL_STREAM_DRAW);
-    glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, static_cast<GLsizeiptr>(num_tasks) * 16, tasks);
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+    else
+    {
+        if (dispatch_tasks > sPreSkinTaskCap)
+        {
+            sPreSkinTaskCap = llmax(dispatch_tasks, sPreSkinTaskCap * 2u);
+        }
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, sPreSkinTaskBuf);
+        glBufferData(GL_SHADER_STORAGE_BUFFER, static_cast<GLsizeiptr>(sPreSkinTaskCap) * 16, nullptr, GL_STREAM_DRAW);
+        glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, static_cast<GLsizeiptr>(dispatch_tasks) * 16, tasks);
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+    }
 
     glUseProgram(sPreSkinProg);
     LLGLSLShader::sCurBoundShader = 0;
     LLGLSLShader::sCurBoundShaderPtr = nullptr;
 
-    glUniform1ui(sPreSkinLocNumTasks, num_tasks);
+    glUniform1ui(sPreSkinLocNumTasks, dispatch_tasks);
     glUniform1ui(sPreSkinLocTotalVerts, total_verts);
 
     // Binding 0 (AvatarBonePaletteSSBO) is already bound by LLVOAvatar::bindBoneSSBO().
@@ -1732,7 +1828,14 @@ bool LLVertexBuffer::dispatchRiggedPreSkinning(const PreSkinTask* tasks, U32 num
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 5, sPreSkinPosBuf);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 6, sPreSkinNormBuf);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 7, sPreSkinTanBuf);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 8, sPreSkinTaskBuf);
+    if (sPreSkinTaskMapped)
+    {
+        glBindBufferRange(GL_SHADER_STORAGE_BUFFER, 8, sPreSkinTaskBuf, task_byte_off, static_cast<GLsizeiptr>(task_copy_bytes));
+    }
+    else
+    {
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 8, sPreSkinTaskBuf);
+    }
 
     // Chunk dispatches to <= 65535 workgroups (16.77M verts/batch) to stay within GL_MAX_COMPUTE_WORK_GROUP_COUNT.
     constexpr U32 kMaxGroupsPerBatch = 65535u;
@@ -1747,6 +1850,10 @@ bool LLVertexBuffer::dispatchRiggedPreSkinning(const PreSkinTask* tasks, U32 num
     }
 
     glMemoryBarrier(GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT);
+    if (sPreSkinTaskMapped && glFenceSync)
+    {
+        sPreSkinRingFences[active_slot] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    }
     glUseProgram(0);
     sBindlessDrawZeroBound = false;
     resetBindlessDrawData();
@@ -1812,7 +1919,10 @@ U64 LLVertexBuffer::getArenaBytesAllocated()
     }
     if (sPreSkinInited)
     {
-        total += static_cast<U64>(sRiggedMegaArena.vertCapacity) * 48u + static_cast<U64>(sPreSkinTaskCap) * 16u;
+        const U64 task_bytes = sPreSkinTaskMapped
+            ? static_cast<U64>(kPreSkinTaskRingBytes)
+            : static_cast<U64>(sPreSkinTaskCap) * 16u;
+        total += static_cast<U64>(sRiggedMegaArena.vertCapacity) * 48u + task_bytes;
     }
     return total;
 }
@@ -2919,6 +3029,10 @@ void LLVertexBuffer::flush_vbo(GLenum target, U32 start, U32 end, const void* da
                         start,
                         end,
                         static_cast<const U8*>(data));
+                    if (mMegaArenaKind == MEGA_RIGGED)
+                    {
+                        invalidatePreSkin();
+                    }
                 }
             }
             return;
@@ -3042,6 +3156,10 @@ void LLVertexBuffer::unmapMegaArenaBuffers()
                     region.mStart,
                     region.mEnd,
                     mMappedData + region.mStart);
+                if (mMegaArenaKind == MEGA_RIGGED)
+                {
+                    invalidatePreSkin();
+                }
             }
         }
         mMappedVertexRegions.clear();

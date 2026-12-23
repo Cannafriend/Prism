@@ -795,8 +795,11 @@ namespace
         LLVOAvatar* av,
         LLSpatialGroup* grp,
         std::vector<LLVertexBuffer::PreSkinTask>& tasks,
-        U32& total_verts)
+        U32& total_verts,
+        U32& active_preskin_vbs,
+        U32 max_tasks)
     {
+        const U64 pose_serial = av->getPoseSerial();
         for (const auto& kv : grp->mDrawMap)
         {
             for (const LLPointer<LLDrawInfo>& info_ptr : kv.second)
@@ -825,11 +828,25 @@ namespace
                 {
                     vb->unmapBuffer();
                 }
-                vb->setPreSkinnedFrame(gFrameCount);
+                const U32 bone_base = LLVOAvatar::getBoneBaseInstance(mpc);
+                // Skip GPU compute skinning for avatars/meshes whose pose and bone SSBO slot are unchanged
+                if (!vb->needsPreSkin(pose_serial, bone_base))
+                {
+                    vb->setPreSkinnedFrame(gFrameCount);
+                    ++active_preskin_vbs;
+                    continue;
+                }
+                if (tasks.size() >= max_tasks)
+                {
+                    vb->invalidatePreSkin();
+                    continue;
+                }
+                vb->markPreSkinned(gFrameCount, pose_serial, bone_base);
+                ++active_preskin_vbs;
                 tasks.push_back({
                     static_cast<U32>(vb->getMegaBaseVertex()),
                     nverts,
-                    LLVOAvatar::getBoneBaseInstance(mpc),
+                    bone_base,
                     total_verts
                 });
                 total_verts += nverts;
@@ -841,7 +858,9 @@ namespace
         LLVOAvatar* av,
         LLSpatialBridge* bridge,
         std::vector<LLVertexBuffer::PreSkinTask>& tasks,
-        U32& total_verts)
+        U32& total_verts,
+        U32& active_preskin_vbs,
+        U32 max_tasks)
     {
         if (!bridge || bridge->isDead() || !bridge->mOctree)
         {
@@ -857,7 +876,7 @@ namespace
             LLSpatialGroup* grp = static_cast<LLSpatialGroup*>(node->getListener(0));
             if (grp && !grp->isDead())
             {
-                collect_group_preskin_tasks(av, grp, tasks, total_verts);
+                collect_group_preskin_tasks(av, grp, tasks, total_verts, active_preskin_vbs, max_tasks);
             }
             const S32 child_count = node->getChildCount();
             for (S32 ci = 0; ci < child_count && sp < 64; ++ci)
@@ -869,8 +888,9 @@ namespace
 
     void dispatch_rigged_compute_preskinning()
     {
-        // GPU Compute Pre-Skinning (1x per frame for all active MEGA_RIGGED avatar meshes).
-        // Eliminates redundant vertex skinning across Shadow C0/C1/Spot, PreZ, GBuf, and AlphaPostW.
+        // GPU Compute Pre-Skinning (1x per pose change for all active MEGA_RIGGED avatar meshes).
+        // Eliminates redundant vertex skinning across Shadow C0/C1/Spot, PreZ, GBuf, and AlphaPostW,
+        // and skips compute dispatch completely for idle/stationary avatars.
         static LLCachedControl<bool> enable_preskin(gSavedSettings, "RenderComputePreSkinning", false);
         if (!enable_preskin || !gGLManager.mHasRiggedSSBO || !LLVertexBuffer::isRiggedPreSkinSupported())
         {
@@ -881,6 +901,8 @@ namespace
         static std::vector<LLVertexBuffer::PreSkinTask> sPreSkinTasks;
         sPreSkinTasks.clear();
         U32 total_verts = 0u;
+        U32 active_preskin_vbs = 0u;
+        const U32 max_tasks = LLVertexBuffer::getMaxPreSkinTasksPerFrame();
         static LLCachedControl<F32> max_av_load_dist(gSavedSettings, "RenderAvatarMaxLoadDistance", 0.f);
         const F32 max_d = max_av_load_dist();
         const F32 max_d_sq = max_d * max_d;
@@ -903,7 +925,7 @@ namespace
             for (const auto& bridge_drawable : av->mFlatAttachmentBridges)
             {
                 collect_bridge_preskin_tasks(
-                    av, static_cast<LLSpatialBridge*>(bridge_drawable.get()), sPreSkinTasks, total_verts);
+                    av, static_cast<LLSpatialBridge*>(bridge_drawable.get()), sPreSkinTasks, total_verts, active_preskin_vbs, max_tasks);
             }
         }
 
@@ -912,6 +934,10 @@ namespace
             LLVOAvatar::bindBoneSSBO();
             LLVertexBuffer::dispatchRiggedPreSkinning(
                 sPreSkinTasks.data(), static_cast<U32>(sPreSkinTasks.size()), total_verts);
+        }
+        else if (active_preskin_vbs > 0u)
+        {
+            LLVertexBuffer::setRiggedPreSkinActive(true);
         }
         else
         {

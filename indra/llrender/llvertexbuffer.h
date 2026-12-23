@@ -218,8 +218,29 @@ public:
         U32 vertOffset;
     };
     static bool dispatchRiggedPreSkinning(const PreSkinTask* tasks, U32 num_tasks, U32 total_verts);
+    static U32  getPreSkinEpoch();
+    static U32  getMaxPreSkinTasksPerFrame();
     void    setPreSkinnedFrame(U32 frame)   { mPreSkinnedFrame = frame; }
     bool    isPreSkinnedThisFrame(U32 frame) const { return mPreSkinnedFrame == frame; }
+    bool    needsPreSkin(U64 pose_serial, U32 bone_base) const
+            {
+                return mPreSkinnedEpoch != getPreSkinEpoch()
+                    || mPreSkinnedPoseSerial != pose_serial
+                    || mPreSkinnedBoneBase != bone_base;
+            }
+    void    markPreSkinned(U32 frame, U64 pose_serial, U32 bone_base)
+            {
+                mPreSkinnedFrame = frame;
+                mPreSkinnedEpoch = getPreSkinEpoch();
+                mPreSkinnedPoseSerial = pose_serial;
+                mPreSkinnedBoneBase = bone_base;
+            }
+    void    invalidatePreSkin()
+            {
+                mPreSkinnedEpoch = 0u;
+                mPreSkinnedPoseSerial = 0u;
+                mPreSkinnedBoneBase = 0xFFFFFFFFu;
+            }
     static void getMegaArenaStats(eMegaArenaKind kind, U32& usedVerts, U32& capVerts, U32& usedIndices, U32& capIndices, U64& failVerts, U64& failIndices);
     static void bindMegaArenaForDraw(U32 data_mask, eMegaArenaKind kind = MEGA_RIGGED);
     static void tickMegaArena(U32 frame_count);
@@ -408,6 +429,9 @@ private:
     S32  mMegaBaseVertex = 0;
     U32  mMegaFirstIndex = 0;
     U32  mPreSkinnedFrame = 0;
+    U32  mPreSkinnedEpoch = 0;
+    U64  mPreSkinnedPoseSerial = 0;
+    U32  mPreSkinnedBoneBase = 0xFFFFFFFFu;
 
 public:
 

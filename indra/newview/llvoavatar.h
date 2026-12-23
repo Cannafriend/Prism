@@ -796,6 +796,7 @@ public:
     U8          mClassicVisCacheMask = 0u;
     U32         mOverallAppCacheFrame = 0xFFFFFFFFu;
     AvatarOverallAppearance mOverallAppCacheValue = AOA_NORMAL;
+    U64         getPoseSerial() const { return mPoseSerial; }
     U64         mPoseSerial = 1u;
     bool        mPendingWasSitGroundConstrained = false;
     LLVector3d  mLastGroundInPos;
