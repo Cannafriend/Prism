@@ -2407,6 +2407,32 @@
       <key>Backup</key>
       <integer>0</integer>
     </map>
+    <key>RenderPauseWorldWhenUnfocused</key>
+    <map>
+      <key>Comment</key>
+      <string>Pause 3D world rendering when the viewer window does not have focus (keeps UI/network alive for multi-viewer setups).</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+      <key>Backup</key>
+      <integer>0</integer>
+    </map>
+    <key>PrismBackgroundTrimVRAM</key>
+    <map>
+      <key>Comment</key>
+      <string>Trim Mega-Arenas and release optional post-process/SSR scratch render targets while minimized or long-backgrounded; reallocated cleanly on focus restore.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+      <key>Backup</key>
+      <integer>1</integer>
+    </map>
     <key>BrowserIgnoreSSLCertErrors</key>
     <map>
       <key>Comment</key>

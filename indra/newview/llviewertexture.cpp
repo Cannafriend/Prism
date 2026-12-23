@@ -51,6 +51,7 @@
 #include "lltexturefetch.h"
 #include "llviewertexturelist.h"
 #include "llviewercontrol.h"
+#include "llviewerdisplay.h"
 #include "pipeline.h"
 #include "llappviewer.h"
 #include "llface.h"
@@ -646,6 +647,7 @@ void LLViewerTexture::updateClass()
     static LLFrameTimer backgrounded_timer;
     static LLCachedControl<F32> minimized_discard_time(gSavedSettings, "TextureDiscardMinimizedTime", 1.f);
     static LLCachedControl<F32> backgrounded_discard_time(gSavedSettings, "TextureDiscardBackgroundedTime", 60.f);
+    static LLCachedControl<bool> bg_trim_vram(gSavedSettings, "PrismBackgroundTrimVRAM", true);
 
     bool in_background = (gViewerWindow && !gViewerWindow->getWindow()->getVisible()) || !gFocusMgr.getAppHasFocus();
     bool is_minimized  = gViewerWindow && gViewerWindow->getWindow()->getMinimized() && in_background;
@@ -661,6 +663,16 @@ void LLViewerTexture::updateClass()
 
                 last_desired_discard_bias = sDesiredDiscardBias;
                 was_backgrounded = true;
+                if (bg_trim_vram())
+                {
+                    LLVertexBuffer::trimMegaArena();
+                    gPipeline.mSceneMap.release();
+                    gPipeline.mPostPingMap.release();
+                    gPipeline.mPostPongMap.release();
+                    gPipeline.mHeroProbeRT.screen.release();
+                    gPipeline.mHeroProbeRT.deferredScreen.release();
+                    gPipeline.mHeroProbeRT.deferredLight.release();
+                }
             }
             sDesiredDiscardBias = 5.f;
         }
@@ -673,6 +685,10 @@ void LLViewerTexture::updateClass()
             LL_INFOS() << "Viewer is no longer backgrounded or minimized, resuming normal texture usage." << LL_ENDL;
             was_backgrounded = false;
             sDesiredDiscardBias = last_desired_discard_bias;
+            if (bg_trim_vram())
+            {
+                gResizeScreenTexture = true;
+            }
         }
     }
 
