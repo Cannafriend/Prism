@@ -33,6 +33,7 @@ set(llrender_SOURCE_FILES
     lltexturemanagerbridge.cpp
     lluiimage.cpp
     llvertexbuffer.cpp
+    llvrambudget.cpp
     llglcommonfunc.cpp
     )
     
@@ -65,6 +66,7 @@ set(llrender_HEADER_FILES
     lluiimage.h
     lluiimage.inl
     llvertexbuffer.h
+    llvrambudget.h
     llglcommonfunc.h
     )
 

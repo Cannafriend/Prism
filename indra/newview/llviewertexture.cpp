@@ -34,6 +34,7 @@
 #include "llerror.h"
 #include "llgl.h"
 #include "llglheaders.h"
+#include "llvrambudget.h"
 #include "llhost.h"
 #include "llimage.h"
 #include "llimagebmp.h"
@@ -520,6 +521,7 @@ void LLViewerTexture::updateClass()
     static LLCachedControl<U32> max_vram_budget(gSavedSettings, "RenderMaxVRAMBudget", 0);
     static LLCachedControl<bool> max_vram_budget_enabled(gSavedSettings, "FSLimitTextureVRAMUsage"); // <FS:Ansariel> Expose max texture VRAM setting
     static LLCachedControl<bool> quality_scaled_vram(gSavedSettings, "PrismQualityScaledVRAMBudget", true);
+    static LLCachedControl<bool> live_vram_budget(gSavedSettings, "PrismLiveVRAMBudget", true);
     static LLCachedControl<U32> quality_level(gSavedSettings, "RenderQualityPerformance", 4);
 
     F64 texture_bytes_alloc = LLImageGL::getTextureBytesAllocated() / 1024.0 / 512.0;
@@ -531,6 +533,12 @@ void LLViewerTexture::updateClass()
     // NOTE: our metrics miss about half the vram we use, so this biases high but turns out to typically be within 5% of the real number
     F32 used = (F32)ll_round(texture_bytes_alloc + vertex_bytes_alloc + arena_mb_alloc);
 
+    const LLVRAMBudget::Snapshot* live_snap = live_vram_budget() ? &LLVRAMBudget::poll() : nullptr;
+    if (live_snap && live_snap->valid && live_snap->hasUsage)
+    {
+        used = live_snap->usageMB;
+    }
+
     // <FS:Ansariel> Expose max texture VRAM setting
     // For debugging purposes, it's useful to be able to set the VRAM budget manually.
     // But when manual control is not enabled, use the VRAM divisor.
@@ -540,7 +548,10 @@ void LLViewerTexture::updateClass()
     F32 budget = 0.f;
     if (!max_vram_budget_enabled)
     {
-        F32 auto_budget = (F32)gGLManager.mVRAM / (tex_vram_divisor() > 0.f ? tex_vram_divisor() : 1.f);
+        const F32 base_vram_mb = (live_snap && live_snap->valid && live_snap->floorBudgetMB > 0.f)
+            ? live_snap->floorBudgetMB
+            : (F32)gGLManager.mVRAM;
+        F32 auto_budget = base_vram_mb / (tex_vram_divisor() > 0.f ? tex_vram_divisor() : 1.f);
         if (quality_scaled_vram())
         {
             const U32 q = quality_level();
