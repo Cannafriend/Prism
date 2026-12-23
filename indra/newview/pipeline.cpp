@@ -1085,7 +1085,7 @@ bool LLPipeline::allocateScreenBufferInternal(U32 resX, U32 resY)
         mPostPongMap.allocate(resX, resY, post_color_fmt);
         } // <FS:Beq/> improve Tracy scoping 
 
-        static LLCachedControl<bool> render_half_res_ssao(gSavedSettings, "RenderHalfResSSAO", true);
+        static LLCachedControl<bool> render_half_res_ssao(gSavedSettings, "RenderHalfResSSAO", false);
         if (ssao && render_half_res_ssao())
         {
             const U32 half_w = llmax(resX >> 1u, 1u);
@@ -11068,7 +11068,18 @@ void LLPipeline::renderDeferredLighting()
         tc_moon = mat * tc_moon;
         mTransformedMoonDir.set(tc_moon);
 
-        static LLCachedControl<bool> render_half_res_ssao(gSavedSettings, "RenderHalfResSSAO", true);
+        static LLCachedControl<bool> render_half_res_ssao(gSavedSettings, "RenderHalfResSSAO", false);
+        if (RenderDeferredSSAO && !gCubeSnapshot && render_half_res_ssao())
+        {
+            const U32 half_w = llmax(deferred_light_target->getWidth() >> 1u, 1u);
+            const U32 half_h = llmax(deferred_light_target->getHeight() >> 1u, 1u);
+            if (!mHalfResAOMap.isComplete()
+                || mHalfResAOMap.getWidth() != half_w
+                || mHalfResAOMap.getHeight() != half_h)
+            {
+                mHalfResAOMap.allocate(half_w, half_h, GL_RG16F);
+            }
+        }
         const bool use_half_res_ao = RenderDeferredSSAO
             && !gCubeSnapshot
             && render_half_res_ssao()

@@ -12,16 +12,13 @@ in vec2 vary_fragcoord;
 
 uniform sampler2D lightMap; // half-res RG16F: r = ao, g = linear view depth
 
-// Provided by deferredUtil.glsl:
-uniform sampler2D depthMap;
-uniform mat4 inv_proj;
-uniform vec2 screen_res; // full-res screen dimensions
+// depthMap, inv_proj, and screen_res are provided by deferredUtil.glsl.
 
-float getLinearViewDepth(float depth)
+float getLinearViewDepth(vec2 uv, float depth)
 {
-    float ndc_z = 2.0 * depth - 1.0;
-    float z = (inv_proj[2][2] * ndc_z + inv_proj[3][2]) / (inv_proj[2][3] * ndc_z + inv_proj[3][3]);
-    return -z;
+    vec4 ndc = vec4(uv * 2.0 - 1.0, 2.0 * depth - 1.0, 1.0);
+    vec4 pos = inv_proj * ndc;
+    return -(pos.z / pos.w);
 }
 
 void main()
@@ -34,7 +31,7 @@ void main()
         return;
     }
 
-    float center_z = getLinearViewDepth(depth);
+    float center_z = getLinearViewDepth(uv, depth);
     if (center_z > 64.0 || center_z <= 0.0)
     {
         frag_color = vec4(1.0);

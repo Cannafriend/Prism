@@ -17,10 +17,7 @@ uniform float ssao_max_radius;
 uniform float ssao_factor;
 uniform float ssao_factor_inv;
 
-// Provided by deferredUtil.glsl:
-uniform sampler2D depthMap;
-uniform mat4 inv_proj;
-uniform vec2 screen_res;
+// depthMap, inv_proj, and screen_res are provided by deferredUtil.glsl.
 
 vec4 getNorm(vec2 pos_screen);
 
@@ -29,16 +26,12 @@ float getDepthFast(vec2 uv)
     return texture(depthMap, uv).r;
 }
 
-vec3 getViewPosFast(vec2 uv, float depth)
+vec3 getViewPosExact(vec2 uv, float depth)
 {
     vec2 sc = uv * 2.0 - 1.0;
-    float ndc_z = 2.0 * depth - 1.0;
-    float inv_w = 1.0 / (inv_proj[2][3] * ndc_z + inv_proj[3][3]);
-    return vec3(
-        (inv_proj[0][0] * sc.x) * inv_w,
-        (inv_proj[1][1] * sc.y) * inv_w,
-        (inv_proj[2][2] * ndc_z + inv_proj[3][2]) * inv_w
-    );
+    vec4 ndc = vec4(sc.x, sc.y, 2.0 * depth - 1.0, 1.0);
+    vec4 pos = inv_proj * ndc;
+    return pos.xyz / pos.w;
 }
 
 const vec2 AO_KERN[8] = vec2[8](
@@ -62,7 +55,7 @@ void main()
         return;
     }
 
-    vec3 pos_view = getViewPosFast(pos_screen, center_depth);
+    vec3 pos_view = getViewPosExact(pos_screen, center_depth);
     float view_dist = -pos_view.z;
     if (view_dist > 64.0 || view_dist <= 0.0)
     {
@@ -83,7 +76,7 @@ void main()
     {
         vec2 samp_uv = pos_screen + scale_uv * reflect(AO_KERN[i], noise_reflect);
         float samp_depth = getDepthFast(samp_uv);
-        vec3 samp_view = getViewPosFast(samp_uv, samp_depth);
+        vec3 samp_view = getViewPosExact(samp_uv, samp_depth);
 
         vec3 diff = pos_view - samp_view;
         float dist2 = max(dot(diff, diff), 1e-6);
